@@ -48,6 +48,21 @@
     let reachedEnd = false;
     let reportOnLoad = false; // a chapter change reports once the new chapter is laid out
 
+    // A comic's neighbours in its series (the server sends them only for
+    // comics): paging past either end carries on into them — forward from the
+    // next episode's first page, back onto the previous one's last page.
+    const prevBook = parseInt(root.dataset.prevBook, 10) || 0;
+    const nextBook = parseInt(root.dataset.nextBook, 10) || 0;
+    let leaving = false; // one crossing per page, however fast the keys repeat
+    const openBook = (id, at) => {
+      if (leaving) return;
+      leaving = true;
+      report(true); // this episode's place (and its completion) before it goes
+      const url = `/book/reader?id=${id}&${at}=1`;
+      if (window.Turbo && typeof window.Turbo.visit === 'function') window.Turbo.visit(url);
+      else window.location.assign(url);
+    };
+
     // ---- EPUB pages ----------------------------------------------------------
     // Each chapter is laid out as pages: the parent injects a style sheet into
     // the (same-origin, script-less) frame that gives the body the frame's
@@ -191,8 +206,8 @@ pre { white-space: pre-wrap !important; }
     const show = (load) => {
       const atStart = idx <= 0 && (!paged || page <= 0);
       const atEnd = idx >= entries.length - 1 && (!paged || page >= pages - 1);
-      setOff(prevBtn, atStart);
-      setOff(nextBtn, atEnd);
+      setOff(prevBtn, atStart && !prevBook);
+      setOff(nextBtn, atEnd && !nextBook);
       root.dataset.page = String(page);
       root.dataset.pages = String(pages);
       if (posLabel) {
@@ -215,7 +230,8 @@ pre { white-space: pre-wrap !important; }
     // its last page — what Prev means when it crosses back over a boundary.
     const step = (delta, toEnd) => {
       const next = idx + delta;
-      if (next < 0 || next >= entries.length) return;
+      if (next < 0) { if (prevBook) openBook(prevBook, 'end'); return; }
+      if (next >= entries.length) { if (nextBook) openBook(nextBook, 'begin'); return; }
       report(true); // flush the position we're leaving
       idx = next;
       restoreFraction = toEnd ? 1 : 0;

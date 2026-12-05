@@ -317,7 +317,7 @@ func (h *Handler) addEpisode(ctx context.Context, rawID string) (addResult, int)
 		return fail(http.StatusInternalServerError, "The episode was saved but couldn't be added to the library: "+err.Error())
 	}
 	slog.Info("pepper&carrot add", "episode", n, "outcome", state, "library_id", lib.ID, "book_id", bookID)
-	return addResult{OK: true, State: state, BookID: bookID, Href: fmt.Sprintf("/books/view?id=%d", bookID)}, http.StatusOK
+	return addResult{OK: true, State: state, BookID: bookID, Href: bookReaderHref(bookID)}, http.StatusOK
 }
 
 // downloadEpisode packs episode e into a hidden temp beside dst, checks the

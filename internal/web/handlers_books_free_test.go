@@ -266,7 +266,7 @@ func TestFreeBooksAddCopiesIngestsAndIsIdempotent(t *testing.T) {
 	if _, err := os.Stat(want); err != nil {
 		t.Fatalf("book not at %s: %v", want, err)
 	}
-	if res.Href != "/books/view?id="+strconv.FormatInt(res.BookID, 10) {
+	if res.Href != "/book/reader?id="+strconv.FormatInt(res.BookID, 10) {
 		t.Fatalf("href = %q", res.Href)
 	}
 	var title, format string

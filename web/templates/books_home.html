@@ -19,7 +19,7 @@
      identical markup. */}}
 {{define "book-cards"}}
 {{range .Cards}}
-<a href="/books/view?id={{.ID}}" class="band-album-card band-album-card--poster book-card" title="{{.Title}}{{if .Author}} · {{.Author}}{{end}}">
+<a href="/book/reader?id={{.ID}}" class="band-album-card band-album-card--poster book-card" title="{{.Title}}{{if .Author}} · {{.Author}}{{end}}">
   <div class="band-album-art">
     {{if .HasThumb}}
     <img src="/art/book/{{.ID}}" alt="{{.Title}}" loading="lazy" />

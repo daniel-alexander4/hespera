@@ -113,7 +113,7 @@
       <div class="artist-card-name" title="Episode {{.Number}}: {{.Title}}">{{.Number}}. {{.Title}}</div>
       <div class="artist-card-stats">{{.Pages}} pages</div>
       {{if .BookID}}
-      <a class="btn free-add is-done" href="/books/view?id={{.BookID}}">{{template "icon-check"}} Read</a>
+      <a class="btn free-add is-done" href="/book/reader?id={{.BookID}}">{{template "icon-check"}} Read</a>
       {{else if .InLibrary}}
       <span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
       {{else}}

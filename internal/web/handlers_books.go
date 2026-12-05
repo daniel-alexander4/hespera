@@ -7,11 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"hespera/internal/bookscan"
 	"hespera/internal/gutenberg"
@@ -126,6 +129,12 @@ func bookReadable(format string) bool {
 // through bookscan.ComicEntry, which picks the decoder from the bytes.
 func isComic(format string) bool { return format == "cbz" || format == "cbr" }
 
+// bookReaderHref is where every "open this book" link goes: straight into the
+// reader, which resumes at the stored place (and sends a format it can't read
+// on to the detail page). The detail page stays one step away, through the
+// reader's breadcrumb, for Start over and Delete.
+func bookReaderHref(id int64) string { return fmt.Sprintf("/book/reader?id=%d", id) }
+
 // bookView is the detail page: cover, metadata, Read/Resume.
 func (h *Handler) bookView(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("id")), 10, 64)
@@ -166,7 +175,12 @@ func (h *Handler) bookView(w http.ResponseWriter, r *http.Request) {
 // bookReader opens the reading surface for one book. EPUB and CBZ step
 // through zip entries (an iframe of spine documents / an image sequence); PDF
 // hands the whole file to Chromium's native viewer. ?begin=1 starts from the
-// top instead of the stored position.
+// top instead of the stored position; ?end=1 opens on the last page (Prev
+// stepping back from the next episode of a series).
+//
+// A comic is read as part of its series: the comics either side of it in the
+// same folder (comicNeighbors) are handed to the page, and paging past either
+// end of this one carries on into them.
 func (h *Handler) bookReader(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("id")), 10, 64)
 	if err != nil || id <= 0 {
@@ -206,14 +220,22 @@ func (h *Handler) bookReader(w http.ResponseWriter, r *http.Request) {
 	}
 
 	startIndex, startFrac := 0, 0.0
-	if r.URL.Query().Get("begin") != "1" {
+	if r.URL.Query().Get("end") == "1" {
+		startIndex, startFrac = len(entries)-1, 1
+	} else if r.URL.Query().Get("begin") != "1" {
 		spine, frac, _ := h.loadBookProgress(r.Context(), id)
 		if spine >= 0 && spine < len(entries) {
 			startIndex, startFrac = spine, frac
 		}
 	}
+	var prevBook, nextBook int64
+	if isComic(b.format) {
+		prevBook, nextBook = h.comicNeighbors(r.Context(), b)
+	}
 	entriesJSON, _ := json.Marshal(entries)
 	h.render(w, "book_reader.html", map[string]any{
+		"PrevBook":      prevBook,
+		"NextBook":      nextBook,
 		"Breadcrumb":    []crumb{bcHome, bcBooks, {Label: b.title, Href: fmt.Sprintf("/books/view?id=%d", b.id)}},
 		"Title":         b.title,
 		"ID":            b.id,
@@ -224,6 +246,56 @@ func (h *Handler) bookReader(w http.ResponseWriter, r *http.Request) {
 		"StartIndex":    startIndex,
 		"StartFraction": startFrac,
 	})
+}
+
+// comicNeighbors returns the comics before and after b in its own folder (0
+// where there is none): a series is a folder of episodes, ordered the way a
+// file manager lists them, so "Episode 2" comes before "Episode 10". Only the
+// folder itself counts, never one inside it, and only comics in b's library.
+func (h *Handler) comicNeighbors(ctx context.Context, b bookRow) (prev, next int64) {
+	dir := filepath.Dir(b.absPath)
+	prefix := dir + string(filepath.Separator)
+	// substr counts characters, so the prefix length is in runes, not bytes.
+	rows, err := h.db.QueryContext(ctx, `SELECT id, abs_path FROM books
+		WHERE format IN ('cbz','cbr') AND substr(abs_path, 1, ?) = ?
+		AND library_id = (SELECT library_id FROM books WHERE id=?)`,
+		utf8.RuneCountInString(prefix), prefix, b.id)
+	if err != nil {
+		slog.Warn("book reader: series lookup failed", "book_id", b.id, "err", err)
+		return 0, 0
+	}
+	defer rows.Close()
+	type ep struct {
+		id   int64
+		path string
+	}
+	var eps []ep
+	for rows.Next() {
+		var e ep
+		if rows.Scan(&e.id, &e.path) == nil && filepath.Dir(e.path) == dir {
+			eps = append(eps, e)
+		}
+	}
+	sort.Slice(eps, func(i, j int) bool {
+		a, c := filepath.Base(eps[i].path), filepath.Base(eps[j].path)
+		if a != c {
+			return bookscan.NaturalLess(a, c)
+		}
+		return eps[i].id < eps[j].id
+	})
+	for i, e := range eps {
+		if e.id != b.id {
+			continue
+		}
+		if i > 0 {
+			prev = eps[i-1].id
+		}
+		if i+1 < len(eps) {
+			next = eps[i+1].id
+		}
+		break
+	}
+	return prev, next
 }
 
 // bookAsset serves one zip entry of an EPUB/CBZ by exact name:

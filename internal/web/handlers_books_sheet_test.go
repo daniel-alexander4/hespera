@@ -408,7 +408,7 @@ func TestSheetMusicUploadFilesAPDF(t *testing.T) {
 	h, _, root := readySheetHandler(t)
 	rec := uploadPDF(t, h, `C:\Users\me\Downloads\IMSLP12345-Bach.pdf`, testPDF("upload"), "/books/sheet/imslp?title=X")
 	loc := rec.Header().Get("Location")
-	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/books/view?id=") {
+	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/book/reader?id=") {
 		t.Fatalf("upload = %d %s", rec.Code, loc)
 	}
 	if _, err := os.Stat(filepath.Join(root, "Sheet Music", "IMSLP12345-Bach.pdf")); err != nil {

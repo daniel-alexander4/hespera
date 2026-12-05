@@ -380,7 +380,7 @@ func TestComicsUploadFilesByContent(t *testing.T) {
 	}
 	for _, c := range cases {
 		rec := uploadComic(t, h, c.name, c.body)
-		if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/books/view?id=") {
+		if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/book/reader?id=") {
 			t.Fatalf("%s: %d %s", c.name, rec.Code, loc)
 		}
 		if _, err := os.Stat(filepath.Join(root, "Comics", c.want)); err != nil {
@@ -550,7 +550,7 @@ func TestIncomingEndToEnd(t *testing.T) {
 	}
 	rec = httptest.NewRecorder()
 	h.booksIncoming(rec, loopbackReq(http.MethodGet, "/books/incoming?kind=comics", nil))
-	if body := rec.Body.String(); !strings.Contains(body, `data-armed="1"`) || !strings.Contains(body, `Spirit.cbz|/books/view?id=`) ||
+	if body := rec.Body.String(); !strings.Contains(body, `data-armed="1"`) || !strings.Contains(body, `Spirit.cbz|/book/reader?id=`) ||
 		!strings.Contains(body, `Broken.cbz||that file isn&#39;t a comic`) {
 		t.Fatalf("tray: %s", body)
 	}

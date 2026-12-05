@@ -5,6 +5,8 @@
      data-entry-count="{{.EntryCount}}"
      data-start-index="{{.StartIndex}}"
      data-start-fraction="{{.StartFraction}}"
+     {{if .PrevBook}}data-prev-book="{{.PrevBook}}"{{end}}
+     {{if .NextBook}}data-next-book="{{.NextBook}}"{{end}}
      {{if .EntriesJSON}}data-entries="{{.EntriesJSON}}"{{end}}>
 
   {{if eq .Kind "pdf"}}

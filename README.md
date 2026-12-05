@@ -708,7 +708,9 @@ marked public domain there may not be public domain where you live.
 ### Comics
 
 The fourth Books tab, **Comics**, searches four free comic libraries at once.
-CBZ and CBR comics both open in the reader, page by page.
+CBZ and CBR comics both open in the reader, page by page. Comics kept in one
+folder read as a series: turning past the last page of an episode opens the
+next one.
 
 **Pepper&Carrot**, David Revoy's webcomic, is published under Creative Commons
 (CC BY 4.0). **Set up** downloads its episode list (a few KB) and creates the

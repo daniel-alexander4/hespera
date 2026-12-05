@@ -44,6 +44,10 @@ func CBZPages(filePath string) ([]string, error) {
 	return pages, nil
 }
 
+// NaturalLess is naturalLess for callers outside the package: the reader
+// orders a series' episodes ("Episode 2" before "Episode 10") with it.
+func NaturalLess(a, b string) bool { return naturalLess(a, b) }
+
 // naturalLess orders strings case-insensitively with digit runs compared as
 // numbers ("page2" < "page10").
 func naturalLess(a, b string) bool {

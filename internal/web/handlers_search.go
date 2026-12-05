@@ -157,7 +157,7 @@ WHERE lower(t.title) LIKE ?`+fmt.Sprintf(rank, "lower(t.title)", "lower(t.title)
 		if err := scan(&id, &title, &author); err != nil {
 			return searchRow{}, err
 		}
-		return searchRow{Href: fmt.Sprintf("/books/view?id=%d", id), Text: title, Context: author}, nil
+		return searchRow{Href: bookReaderHref(id), Text: title, Context: author}, nil
 	}, `SELECT id, title, author FROM books
 		WHERE title != '' AND (lower(title) LIKE ? OR lower(author) LIKE ?)`+
 		fmt.Sprintf(rank, "lower(title)", "lower(title)"), like, like, prefix, limit))

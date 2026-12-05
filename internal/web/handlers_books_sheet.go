@@ -589,7 +589,7 @@ func (h *Handler) addSheetPiece(ctx context.Context, rawID string) (addResult, i
 	}
 	h.enqueueBookThumbs(lib.ID, scanner)
 	slog.Info("mutopia add", "id", id, "outcome", state, "library_id", lib.ID, "book_id", bookID, "files", len(files))
-	return addResult{OK: true, State: state, BookID: bookID, Href: fmt.Sprintf("/books/view?id=%d", bookID)}, http.StatusOK
+	return addResult{OK: true, State: state, BookID: bookID, Href: bookReaderHref(bookID)}, http.StatusOK
 }
 
 // enqueueBookThumbs leaves cover thumbnails to the background: cosmetic, and

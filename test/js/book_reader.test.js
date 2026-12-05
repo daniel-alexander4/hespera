@@ -15,12 +15,12 @@ const readBlob = (env, blob) =>
 const beaconBodies = (env) =>
   Promise.all((env.window.__beacons || []).map((b) => (typeof b.data === 'string' ? b.data : readBlob(env, b.data))));
 
-function fixture({ kind = 'cbz', entries = ['p1.jpg', 'p2.jpg', 'p3.jpg'], startIndex = 0, startFraction = 0 } = {}) {
+function fixture({ kind = 'cbz', entries = ['p1.jpg', 'p2.jpg', 'p3.jpg'], startIndex = 0, startFraction = 0, prevBook = 0, nextBook = 0 } = {}) {
   const data = JSON.stringify(entries).replace(/"/g, '&quot;');
   return `
   <main>
     <div id="bookReader" data-book-id="7" data-kind="${kind}" data-entry-count="${entries.length}"
-         data-start-index="${startIndex}" data-start-fraction="${startFraction}" data-entries="${data}">
+         data-start-index="${startIndex}" data-start-fraction="${startFraction}" data-entries="${data}"${prevBook ? ` data-prev-book="${prevBook}"` : ''}${nextBook ? ` data-next-book="${nextBook}"` : ''}>
       <div class="book-reader-bar">
         <button id="bookPrevBtn"></button><span id="bookPos"></span><button id="bookNextBtn"></button>
       </div>
@@ -282,4 +282,51 @@ test('EPUB: the chapter is padded out to whole pages, so a partly filled last pa
   assert.ok(end, 'an end marker is placed');
   assert.strictEqual(end.style.left, '4999px', 'at the far edge of the last page');
   assert.strictEqual(end.parentNode.lastChild, end, 'after all the content');
+});
+
+// A comic in a series: paging past either end carries on into the next or
+// previous episode — forward onto its first page, back onto its last.
+async function bootSeries(opts) {
+  const env = await boot(opts);
+  env.visits = [];
+  env.window.Turbo = { visit: (url) => env.visits.push(url) };
+  return env;
+}
+const click = (env, id) => env.document.getElementById(id).dispatchEvent(new env.window.Event('click'));
+const press = (env, key) => env.document.getElementById('bookStage').dispatchEvent(
+  new env.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+test('series: Next on the last page opens the next episode from its first page', async () => {
+  const env = await bootSeries({ startIndex: 2, nextBook: 8 });
+  assert.strictEqual(env.document.getElementById('bookNextBtn').getAttribute('aria-disabled'), 'false', 'Next stays live with an episode after');
+  click(env, 'bookNextBtn');
+  assert.deepStrictEqual(env.visits, ['/book/reader?id=8&begin=1']);
+  await flush();
+  const bodies = (await beaconBodies(env)).map((b) => JSON.parse(b));
+  assert.ok(bodies.some((b) => b.book_id === 7 && b.completed === true), 'the finished episode is reported complete before leaving');
+  click(env, 'bookNextBtn');
+  press(env, 'ArrowRight');
+  assert.strictEqual(env.visits.length, 1, 'repeated presses cross once');
+});
+
+test('series: → on the last page crosses too, and Prev on page 1 opens the previous episode on its last page', async () => {
+  let env = await bootSeries({ startIndex: 2, nextBook: 8 });
+  press(env, 'ArrowRight');
+  assert.deepStrictEqual(env.visits, ['/book/reader?id=8&begin=1'], 'the remote pages straight on');
+  env = await bootSeries({ startIndex: 0, prevBook: 6 });
+  assert.strictEqual(env.document.getElementById('bookPrevBtn').getAttribute('aria-disabled'), 'false', 'Prev stays live with an episode before');
+  click(env, 'bookPrevBtn');
+  assert.deepStrictEqual(env.visits, ['/book/reader?id=6&end=1']);
+});
+
+test('series: mid-episode steps stay in the comic, and a lone comic still stops at its ends', async () => {
+  let env = await bootSeries({ startIndex: 1, prevBook: 6, nextBook: 8 });
+  click(env, 'bookNextBtn');
+  click(env, 'bookPrevBtn');
+  click(env, 'bookPrevBtn');
+  assert.deepStrictEqual(env.visits, [], 'pages inside the episode never leave it');
+  env = await bootSeries({ startIndex: 2 });
+  click(env, 'bookNextBtn');
+  assert.deepStrictEqual(env.visits, [], 'no next episode, no crossing');
+  assert.strictEqual(env.document.getElementById('bookNextBtn').getAttribute('aria-disabled'), 'true');
 });

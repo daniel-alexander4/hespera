@@ -655,7 +655,7 @@ func (h *Handler) addFreeBook(ctx context.Context, rawID string) (addResult, int
 		return scanner.GenerateThumbsMissing(ctx, jobID, libID)
 	})
 	slog.Info("gutenberg add", "id", id, "outcome", state, "library_id", lib.ID, "book_id", bookID)
-	return addResult{OK: true, State: state, BookID: bookID, Href: fmt.Sprintf("/books/view?id=%d", bookID)}, http.StatusOK
+	return addResult{OK: true, State: state, BookID: bookID, Href: bookReaderHref(bookID)}, http.StatusOK
 }
 
 // downloadFreeBook writes ebook id to dst: into a hidden temp file in the same

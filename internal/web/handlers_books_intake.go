@@ -265,7 +265,7 @@ func (h *Handler) incomingTray(r *http.Request, kind string) map[string]any {
 		}
 		row := incomingRow{Name: res.Name, Err: res.Err}
 		if res.BookID > 0 {
-			row.Href = fmt.Sprintf("/books/view?id=%d", res.BookID)
+			row.Href = bookReaderHref(res.BookID)
 		}
 		rows = append(rows, row)
 	}
@@ -380,7 +380,7 @@ func (h *Handler) booksUpload(w http.ResponseWriter, r *http.Request, k intakeKi
 		return
 	}
 	slog.Info("books upload", "kind", k.Key, "library_id", lib.ID, "book_id", bookID)
-	http.Redirect(w, r, fmt.Sprintf("/books/view?id=%d", bookID), http.StatusSeeOther)
+	http.Redirect(w, r, bookReaderHref(bookID), http.StatusSeeOther)
 }
 
 func (k intakeKind) receivePart(part *multipart.Part, dir string) (string, error) {
