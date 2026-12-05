@@ -26,8 +26,10 @@ Licensed under the [GNU AGPL v3](LICENSE); third-party attributions in
 - **Photos** — a capture-date timeline built from EXIF (with a folders view
   and year filters); home-video clips play through the same engine as TV.
 - **Books** — EPUB, CBZ comics, and PDF in an in-app reader with covers,
-  embedded metadata, and per-book resume; nothing to configure and no
-  external services (metadata comes from the files themselves).
+  embedded metadata, and per-book resume (metadata comes from the files
+  themselves). **Free books** browses Project Gutenberg's 78,000 public-domain
+  titles by category, author, subject or title and copies the ones you pick
+  into your Books library with one press each.
 - **Audiobooks** — chaptered m4b (and plain audio) with embedded covers,
   chapter skipping, variable speed, and resume to the second, played through
   the same transport as TV and movies.
@@ -628,14 +630,45 @@ recorded on the show rather than buried in a log. Cover art is displayed
 straight from the show's own host and never copied, so there is nothing to clean
 up when you unfollow — which also removes every episode and your place in them.
 
+### Free books from Project Gutenberg
+
+Books has two tabs: **My books** and **Free books**. Free books is Project
+Gutenberg, the archive of books whose copyright has run out (Conan, Sherlock
+Holmes, Austen, the pulp science-fiction magazines and about 78,000 more).
+
+The first visit shows a single **Set up** button. Pressing it creates a Books
+library in a `Books` folder inside your media folder (open *Save them somewhere
+else* to pick another folder inside it) and downloads Gutenberg's catalog,
+about 6 MB, which takes a few seconds. Nothing contacts gutenberg.org before
+you press it. From then on you can browse the catalog's categories, search by
+author, title or subject, filter by language, and open any author, subject or
+category as a list of books with their covers.
+
+Each book has an **Add** button. Pressing it downloads that book's EPUB from
+gutenberg.org into
+`<library>/Project Gutenberg/<Author>/<Title> (pg<number>).epub`, adds it to
+My books, and turns the button into **Read**. A short list also offers **Add
+all**, which adds the books one after another. If you have more than one Books
+library, the page has a menu to choose which one books are added to.
+
+Searching and browsing use the local copy of the catalog, so they work at the
+speed of your own machine and send nothing to Gutenberg. The catalog refreshes
+itself when it is more than a month old, or when you press **Update catalog**.
+It lives in its own file in the data directory (`gutenberg-catalog.sqlite`,
+around 45 MB), separate from Hespera's database; deleting it only means
+pressing Set up again. Requests to gutenberg.org go only to that one host over
+https, identify Hespera by name as Gutenberg asks automated clients to, and are
+size-capped. A download is checked to be an EPUB before it is moved into your
+library, so a failed or half-finished one never appears there.
+
 ### Security posture
 
 Hespera has **no authentication layer, by design** — it is a single-machine
 media app, and in app mode it is only reachable from your own computer.
 That means anyone who can reach the port in server mode has *full* access:
 not just playback, but the tag editor (writes into your music files), the
-integrity auto-repair (the one path that rewrites media files), settings,
-and shutdown. The built-in CSRF guard stops hostile web pages, not direct
+integrity auto-repair (the one path that rewrites media files), Free books
+(downloads new files into your Books library), settings, and shutdown. The built-in CSRF guard stops hostile web pages, not direct
 network peers. Hence the loopback default: exposing Hespera to a network is
 an explicit choice, and should only be made on a network you trust end to
 end. For anything beyond that (shared LAN, remote access), put a reverse

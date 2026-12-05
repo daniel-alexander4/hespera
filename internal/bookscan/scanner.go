@@ -158,6 +158,30 @@ func (s *Scanner) countEligibleFiles(root string) int {
 	return n
 }
 
+// ScanFile ingests one file into a books library now and returns its row id —
+// the per-file entry Free books' Add uses, so a downloaded book is readable the
+// moment it lands rather than after a library walk (music's scan.ScanFiles is
+// the same idea for the tag editor). The path is resolved exactly as ScanBooks
+// resolves it, so the walk that follows (the watcher's) sees the same abs_path
+// and fast-paths the row instead of inserting a second one.
+func (s *Scanner) ScanFile(ctx context.Context, libraryID int64, path string) (int64, error) {
+	format := bookFormat(path)
+	if format == "" {
+		return 0, fmt.Errorf("not a book file: %s", filepath.Base(path))
+	}
+	clean, err := pathguard.ResolveExistingUnderRoot(filepath.Clean(s.Cfg.MediaRoot), path)
+	if err != nil {
+		return 0, fmt.Errorf("book path: %w", err)
+	}
+	if err := s.scanFile(ctx, libraryID, clean, format); err != nil {
+		return 0, err
+	}
+	var id int64
+	err = s.DB.QueryRowContext(ctx,
+		"SELECT id FROM books WHERE library_id=? AND abs_path=?", libraryID, clean).Scan(&id)
+	return id, err
+}
+
 func (s *Scanner) scanFile(ctx context.Context, libraryID int64, path, format string) error {
 	st, err := os.Stat(path)
 	if err != nil {

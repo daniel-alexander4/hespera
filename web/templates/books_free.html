@@ -1,0 +1,153 @@
+{{define "content"}}
+{{template "books-tabs" "free"}}
+
+{{if .NeedsSetup}}
+{{/* First visit. One press does everything still missing — the Books library
+     (and its folder) and the catalog download. The button comes before the
+     folder field so a remote reaches it without passing through a text box
+     (a text field keeps the arrow keys); the field sits in a closed
+     <details>, which couch.js skips until it is opened. */}}
+<section class="form-card free-setup">
+  <h2 class="section-title">Free books from Project Gutenberg</h2>
+  <p>Project Gutenberg has over 78,000 books whose copyright has run out: classics, short stories, poetry, history and more. They're free to read and keep.</p>
+  <p>Hespera downloads Gutenberg's catalog once (about 6&nbsp;MB) so you can browse and search it here, then copies the books you choose into your library.</p>
+  <form method="post" action="/books/free/setup">
+    {{if .NeedsLibrary}}
+    <p>Books will be saved in <strong>{{.DefaultFolder}}</strong>.</p>
+    {{else}}
+    <p>Books will be saved in your <strong>{{.Library.Name}}</strong> library.</p>
+    {{end}}
+    {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">{{if .Error}}Try again{{else}}Set up{{end}}</button>
+    </div>
+    {{if .NeedsLibrary}}
+    <details class="free-folder">
+      <summary>Save them somewhere else</summary>
+      <div class="form-group">
+        <label for="free-folder">Folder</label>
+        <input type="text" id="free-folder" name="folder" class="input" value="{{.DefaultFolder}}"
+               autocomplete="off" autocapitalize="off" spellcheck="false" />
+        <small class="form-help">It must be inside your media folder ({{.MediaRoot}}). A Books library is created for it.</small>
+      </div>
+    </details>
+    {{end}}
+  </form>
+</section>
+
+{{else if .CatalogPending}}
+<div class="empty-state" data-free-pending>
+  <p><span class="free-spinner" aria-hidden="true"></span> Getting the Project Gutenberg catalog&hellip;</p>
+  <p class="form-help">This takes a few seconds. The page will open by itself.</p>
+</div>
+
+{{else}}
+<template data-free-icon="check">{{template "icon-check"}}</template>
+{{/* The search row puts the language choice first: from the tab bar, a remote
+     lands on the leftmost control of the next row, and a select is
+     transparent to the arrows until Enter engages it — so ↓ walks past the
+     search box to the categories. The text box is entered on purpose, with →. */}}
+<form method="get" action="/books/free" class="free-search" role="search">
+  <select name="lang" class="input free-lang" aria-label="Language" data-free-autosubmit>
+    <option value="en"{{if ne .Query.Lang "all"}} selected{{end}}>English</option>
+    <option value="all"{{if eq .Query.Lang "all"}} selected{{end}}>All languages</option>
+  </select>
+  <input type="search" name="q" class="input free-q" value="{{.Query.Q}}"
+         placeholder="Search by author, title or subject" aria-label="Search free books" autocomplete="off" />
+  <button type="submit" class="btn btn-primary">{{template "icon-search"}} Search</button>
+</form>
+
+<div class="free-target">
+  {{if gt (len .Libraries) 1}}
+  <form method="post" action="/books/free/library" class="free-target-form">
+    <input type="hidden" name="back" value="{{$.Back}}" />
+    <label for="free-library">Adding to</label>
+    <select id="free-library" name="library" class="input" data-free-autosubmit>
+      {{range .Libraries}}<option value="{{.ID}}"{{if eq .ID $.Library.ID}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+    <noscript><button type="submit" class="btn btn-sm">Use</button></noscript>
+  </form>
+  {{else}}
+  <span>Adding to your <strong>{{.Library.Name}}</strong> library</span>
+  {{end}}
+</div>
+
+{{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+
+{{if .Heading}}
+<div class="free-heading">
+  <h2 class="section-title">{{.Heading}} <span class="free-count">{{.Total}} {{if eq .Total 1}}book{{else}}books{{end}}</span></h2>
+  {{if .AddAll}}<button type="button" class="btn btn-primary" data-free-add-all>Add all {{.Total}}</button>{{end}}
+</div>
+{{end}}
+
+{{if .Searching}}
+  {{if .Authors}}
+  <h3 class="section-title">Authors</h3>
+  <div class="free-facets">
+    {{range .Authors}}<a class="btn free-facet" href="{{.Href}}">{{.Label}} <span class="free-count">{{.Count}}</span></a>{{end}}
+  </div>
+  {{end}}
+  {{if .Subjects}}
+  <h3 class="section-title">Subjects</h3>
+  <div class="free-facets">
+    {{range .Subjects}}<a class="btn free-facet" href="{{.Href}}">{{.Label}} <span class="free-count">{{.Count}}</span></a>{{end}}
+  </div>
+  {{end}}
+  {{if .Cards}}<h3 class="section-title">Books</h3>{{end}}
+  {{if not (or .Authors .Subjects .Cards)}}
+  <div class="empty-state"><p>Nothing found for &ldquo;{{.Query.Q}}&rdquo;.</p></div>
+  {{end}}
+{{end}}
+
+{{if .Categories}}
+<h2 class="section-title">Browse by category</h2>
+<div class="band-albums-grid free-categories">
+  {{range .Categories}}<a class="free-category" href="{{.Href}}"><span class="free-category-name">{{.Label}}</span> <span class="free-count">{{.Count}}</span></a>{{end}}
+</div>
+{{else if .Cards}}
+<div class="band-albums-grid book-grid" data-grid-pager data-page="{{.Page.Page}}" data-total-pages="{{.Page.TotalPages}}">
+  {{template "free-cards" .}}
+</div>
+{{template "grid-pager" .Page}}
+{{end}}
+
+<form method="post" action="/books/free/refresh" class="free-catalog-note">
+  <input type="hidden" name="back" value="{{$.Back}}" />
+  <span class="form-help">Catalog from {{.CatalogDate}}{{if .CatalogRefreshing}} · updating&hellip;{{end}}</span>
+  {{if not .CatalogRefreshing}}<button type="submit" class="btn btn-sm">Update catalog</button>{{end}}
+</form>
+{{end}}
+{{end}}
+
+{{/* Result cards, shared by the page and the ?grid=1 fragment. One control per
+     card — Add, or Read once the book is in the library — so the remote moves
+     card to card. Covers are hotlinked from gutenberg.org with no referrer,
+     the way podcast art is; a missing one falls back to the book icon
+     (book_catalog.js swaps it on the image's error event). */}}
+{{define "free-cards"}}
+{{range .Cards}}
+<div class="band-album-card band-album-card--poster free-card" data-free-card="{{.ID}}">
+  <div class="band-album-art">
+    <img src="{{.CoverURL}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />
+    <div class="album-art-ph" hidden>{{template "icon-book"}}</div>
+  </div>
+  <div class="band-album-meta">
+    <div class="artist-card-name" title="{{.Title}}">{{.Title}}</div>
+    {{if .Author}}<div class="artist-card-stats">{{.Author}}</div>{{end}}
+    {{if .BookID}}
+    <a class="btn free-add is-done" href="/books/view?id={{.BookID}}">{{template "icon-check"}} Read</a>
+    {{else if .InLibrary}}
+    <span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
+    {{else}}
+    <form method="post" action="/books/free/add" data-free-add>
+      <input type="hidden" name="id" value="{{.ID}}" />
+      <input type="hidden" name="back" value="{{$.Back}}" />
+      <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
+    </form>
+    <p class="form-error free-add-error" hidden></p>
+    {{end}}
+  </div>
+</div>
+{{end}}
+{{end}}

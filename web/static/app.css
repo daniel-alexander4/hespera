@@ -2835,3 +2835,48 @@ code {
    is that it can be found. */
 .card--unconfigured { opacity: 0.72; }
 .card--unconfigured:hover, .card--unconfigured:focus-visible { opacity: 1; }
+
+/* --- books: Free books (Project Gutenberg) ---------------------------------
+   Result cards are the books grid's cover cards plus one control each (Add,
+   then Read), so the remote moves card to card. Covers are hotlinked, so the
+   art box sizes the image itself. */
+.free-setup { max-width: 42rem; }
+.free-setup p { margin: 0 0 0.75rem; }
+.free-folder { margin-top: 1rem; }
+.free-folder summary { cursor: pointer; color: var(--text-muted); }
+.free-search { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; }
+.free-search .free-lang { width: auto; flex: 0 0 auto; }
+.free-search .free-q { flex: 1 1 18rem; width: auto; }
+.free-target { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1.25rem; color: var(--text-muted); font-size: 0.85rem; }
+.free-target-form { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
+.free-target-form label { margin: 0; }
+.free-target-form .input { width: auto; }
+.free-heading { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.free-heading .section-title { margin: 0; }
+.free-count { color: var(--text-muted); font-weight: 400; font-size: 0.85em; }
+.free-facets { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.25rem; }
+.free-categories { grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); margin-bottom: 1.5rem; }
+.free-category {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border-default); border-radius: 10px;
+  background: var(--surface-card); color: inherit; text-decoration: none;
+}
+.free-category:hover, .free-category:focus-visible { background: var(--accent-bg); }
+.free-category-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.free-card .band-album-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.free-card form { margin: 0; }
+.free-add { width: 100%; margin-top: 0.4rem; justify-content: center; }
+.free-add .icon { width: 1em; height: 1em; }
+/* Busy (book_catalog.js): looks disabled but stays focusable, so the remote's
+   ring isn't dropped while a download runs. */
+.free-add[aria-disabled="true"], [data-free-add-all][aria-disabled="true"] { opacity: 0.6; cursor: progress; }
+.free-add.is-done { background: var(--accent-bg); color: var(--accent); border-color: transparent; }
+.free-add-error, .free-setup .form-error, .form-error[role="alert"] { color: var(--danger); font-size: 0.8rem; margin: 0.35rem 0 0; }
+.free-catalog-note { display: flex; align-items: center; gap: 0.75rem; margin-top: 2rem; }
+.free-spinner {
+  display: inline-block; width: 1em; height: 1em; vertical-align: -0.15em;
+  border: 2px solid var(--border-default); border-top-color: var(--accent); border-radius: 50%;
+  animation: free-spin 0.9s linear infinite;
+}
+@keyframes free-spin { to { transform: rotate(360deg); } }

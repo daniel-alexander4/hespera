@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"hespera"
 	"hespera/internal/config"
 	"hespera/internal/display"
+	"hespera/internal/gutenberg"
 	"hespera/internal/jobs"
 	"hespera/internal/tmdb"
 )
@@ -72,6 +74,11 @@ type Handler struct {
 	// user supplied, so a test that reached the real one would make a live
 	// request to whatever a fixture named. nil → the real guarded client.
 	podcasts podcastFetcher
+	// gutenberg fetches from www.gutenberg.org (Books → Free books); a field so
+	// tests stub it. nil → the real client. catalog is the local copy of
+	// Gutenberg's catalog that every search reads.
+	gutenberg gutenbergFetcher
+	catalog   *gutenberg.Store
 	// powerOff halts the machine (the home screen's power button → POST
 	// /poweroff). A field so tests can stub it — a test that reached the real
 	// systemctl would halt the machine running the suite.
@@ -140,6 +147,7 @@ func New(d Deps) (*Handler, error) {
 		"photo_view.html",
 		"photo_player.html",
 		"books_home.html",
+		"books_free.html",
 		"book_view.html",
 		"book_reader.html",
 		"audiobooks_home.html",
@@ -229,6 +237,7 @@ func New(d Deps) (*Handler, error) {
 		displayAvailable: display.Available,
 		displayOutputs:   display.Outputs,
 		displaySetMode:   display.SetMode,
+		catalog:          gutenberg.OpenStore(filepath.Join(d.Cfg.DataDir, "gutenberg-catalog.sqlite")),
 	}
 
 	// Boot auto-resume: re-kick the scan chain of any library whose jobs the
@@ -252,6 +261,9 @@ func New(d Deps) (*Handler, error) {
 func (h *Handler) Shutdown() {
 	if h.jobs != nil {
 		h.jobs.Shutdown()
+	}
+	if h.catalog != nil {
+		_ = h.catalog.Close()
 	}
 }
 

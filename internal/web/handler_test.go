@@ -40,7 +40,7 @@ var stubPages = []string{
 	"settings_tags.html", "tv_home.html", "tv_series.html",
 	"tv_season.html", "tv_match_review.html", "tv_player.html", "person.html",
 	"photos_home.html", "photo_view.html", "photo_player.html",
-	"books_home.html", "book_view.html", "book_reader.html",
+	"books_home.html", "books_free.html", "book_view.html", "book_reader.html",
 	"audiobooks_home.html", "audiobook_player.html",
 	"podcasts_home.html", "podcast_show.html", "podcast_player.html",
 	"movies_home.html", "movie_detail.html", "movie_match_review.html", "movie_player.html",
@@ -105,6 +105,18 @@ func stubAssetsFS() fs.FS {
 		"templates/books_home.html": `{{define "content"}}{{template "book-cards" .}}` +
 			`<span id="pg">{{.Page.Page}}/{{.Page.TotalPages}}</span>{{end}}` +
 			`{{define "book-cards"}}{{range .Cards}}<a class="book" href="/books/view?id={{.ID}}">{{.Title}}</a>{{end}}{{end}}`,
+		// Free books: which state the page is in, the search sections, and each
+		// card's button state.
+		"templates/books_free.html": `{{define "content"}}` +
+			`{{if .NeedsSetup}}<p id="setup">setup{{if .NeedsLibrary}} needs-library{{end}}{{if .Error}} err:{{.Error}}{{end}}</p>{{end}}` +
+			`{{if .CatalogPending}}<p id="pending">pending</p>{{end}}` +
+			`{{range .Authors}}<a class="author" href="{{.Href}}">{{.Label}} {{.Count}}</a>{{end}}` +
+			`{{range .Subjects}}<a class="subject" href="{{.Href}}">{{.Label}} {{.Count}}</a>{{end}}` +
+			`{{range .Categories}}<a class="cat" href="{{.Href}}">{{.Label}} {{.Count}}</a>{{end}}` +
+			`{{if .Heading}}<h2>{{.Heading}}</h2>{{end}}{{if .AddAll}}<button id="addall"></button>{{end}}` +
+			`{{template "free-cards" .}}{{end}}` +
+			`{{define "free-cards"}}{{range .Cards}}<div class="card" data-id="{{.ID}}">{{.Title}}|{{.Author}}` +
+			`{{if .BookID}}|read{{else if .InLibrary}}|inlib{{else}}|add{{end}}</div>{{end}}{{end}}`,
 		"templates/book_view.html": `{{define "content"}}<h1>{{.BookTitle}}</h1><p class="author">{{.Author}}</p>` +
 			`{{if .Readable}}<a class="read" href="/book/reader?id={{.ID}}">{{if .HasProgress}}Resume {{.UnitName}} {{.AtUnit}}{{else}}Read{{end}}</a>{{end}}{{end}}`,
 		"templates/book_reader.html": `{{define "content"}}<div id="bookReader" data-kind="{{.Kind}}" ` +
@@ -171,7 +183,7 @@ func TestNewValidTemplates(t *testing.T) {
 		t.Fatal("New() returned nil handler")
 	}
 	// Verify all page templates are compiled
-	expectedPages := 40
+	expectedPages := 41
 	if len(h.tpls) != expectedPages {
 		t.Fatalf("expected %d templates, got %d", expectedPages, len(h.tpls))
 	}

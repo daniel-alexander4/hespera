@@ -281,3 +281,47 @@ func TestScanBooksPruneGuard(t *testing.T) {
 		t.Fatalf("rows after empty-root scan = %d, want %d (prune guard)", after, before)
 	}
 }
+
+// ScanFile must store the path exactly as ScanBooks would, or the library walk
+// the watcher fires after a Free-books Add inserts the same book a second time.
+// The library root is registered through a symlink here, so the two spellings
+// differ unless both resolve.
+func TestScanFileMatchesTheLibraryWalk(t *testing.T) {
+	db := openTestDB(t)
+	mediaRoot := t.TempDir()
+	real := filepath.Join(mediaRoot, "real-books")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(mediaRoot, "books")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	libID := seedLibrary(t, db, link)
+	path := filepath.Join(link, "Project Gutenberg", "Author", "Story (pg1).epub")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestEPUB(t, path)
+	s := New(config.Config{MediaRoot: mediaRoot, DataDir: t.TempDir()}, db)
+
+	id, err := s.ScanFile(context.Background(), libID, path)
+	if err != nil || id == 0 {
+		t.Fatalf("ScanFile = %d, %v", id, err)
+	}
+	if err := s.ScanBooks(context.Background(), seedScanJob(t, db, libID), libID); err != nil {
+		t.Fatalf("ScanBooks: %v", err)
+	}
+	var n int
+	var gotID int64
+	if err := db.QueryRow("SELECT COUNT(*), MAX(id) FROM books WHERE library_id=?", libID).Scan(&n, &gotID); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 || gotID != id {
+		t.Fatalf("rows = %d (max id %d), want the one row ScanFile made (id %d)", n, gotID, id)
+	}
+
+	if _, err := s.ScanFile(context.Background(), libID, filepath.Join(link, "notes.txt")); err == nil {
+		t.Fatal("a non-book file must be refused")
+	}
+}

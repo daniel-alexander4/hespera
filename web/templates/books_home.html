@@ -1,10 +1,12 @@
 {{define "content"}}
+{{template "books-tabs" ""}}
 {{if .LibraryEmpty}}
 <div class="empty-state">
-  <p>No books library yet. Add one under <a href="/settings?open=libraries">Settings → Libraries</a> (type: Books), then scan it.</p>
+  <p>You don't have any books yet.</p>
+  <p><a class="btn btn-primary" href="/books/free">Get free books</a></p>
+  <p class="form-help">Over 78,000 classics, short stories and poems from Project Gutenberg, free to keep. Or add a folder of your own books under <a href="/settings?open=libraries">Settings → Libraries</a> (type: Books).</p>
 </div>
 {{else}}
-<h2 class="section-title">Books</h2>
 <div class="band-albums-grid book-grid" data-grid-pager data-page="{{.Page.Page}}" data-total-pages="{{.Page.TotalPages}}">
   {{template "book-cards" .}}
 </div>

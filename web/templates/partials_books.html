@@ -1,0 +1,9 @@
+{{/* The Books tab bar: the reader's own books, and the free ones they can
+     add. Server-driven links like Photos' tabs; couch.js lands the remote's
+     ring on the active tab when the page loads. Pass "free" or "" as the dot. */}}
+{{define "books-tabs"}}
+<nav class="subtabs" aria-label="Books">
+  <a class="subtab{{if ne . "free"}} active{{end}}" href="/books"{{if ne . "free"}} aria-current="page"{{end}}>My books</a>
+  <a class="subtab{{if eq . "free"}} active{{end}}" href="/books/free"{{if eq . "free"}} aria-current="page"{{end}}>Free books</a>
+</nav>
+{{end}}
