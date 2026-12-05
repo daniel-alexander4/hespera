@@ -485,6 +485,7 @@ Citations here use file + function names (stable) rather than line numbers
 ### Derived artifacts
 - Cover thumbnails: `DataDir/thumbs/books/book_<id>.webp` (480px, `book_thumb` job, missing-only) — the EPUB cover entry / CBZ first page extracted to a temp file and encoded via `video.PhotoThumb`. `thumb_path` states mirror photos: `''` pending, `unavailable` = no extractable cover (PDF/Tier-2 — no pure-Go rasterizer) or a real decode failure, else the path; `video.ErrBusy` leaves `''` for retry.
 - Id-keyed and deleted by prune when the row goes; a moved file's cover regenerates under the surviving row's id. **Deleting a books library** reaps every cover in the same request (`librariesDelete`); thumbgc doesn't cover `thumbs/books`.
+- **Deleting one book** (`POST /books/delete`) removes the FILE from the library folder, its row (reading progress cascades) and its cover in the same request, and folders the file left empty up to the library root. It is the one place Hespera deletes a media file the user put there; a refused delete (path outside the row's library root, not a regular file, permissions) changes nothing.
 
 ---
 

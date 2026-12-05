@@ -85,6 +85,7 @@ ORDER BY `+gutenberg.TitleSort("title")+`, id LIMIT ? OFFSET ?`, listPageSize, o
 		"Cards":        cards,
 		"Page":         nav,
 		"LibraryEmpty": libs == 0,
+		"Deleted":      r.URL.Query().Get("deleted"),
 	})
 }
 
@@ -151,6 +152,7 @@ func (h *Handler) bookView(w http.ResponseWriter, r *http.Request) {
 		"AtUnit":      spine + 1,
 		"Completed":   completed,
 		"HasThumb":    thumb != "" && thumb != "unavailable",
+		"DeleteError": r.URL.Query().Get("error"),
 	})
 }
 

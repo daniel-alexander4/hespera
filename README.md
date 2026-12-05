@@ -26,7 +26,7 @@ Licensed under the [GNU AGPL v3](LICENSE); third-party attributions in
 - **Photos** — a capture-date timeline built from EXIF (with a folders view
   and year filters); home-video clips play through the same engine as TV.
 - **Books** — EPUB, CBZ comics, and PDF in an in-app reader with covers,
-  embedded metadata, page turns (arrows, a remote, or the wheel) and per-book resume (metadata comes from the files
+  embedded metadata, page turns (arrows, a remote, or the wheel), per-book resume and a Delete button that removes the book's file (metadata comes from the files
   themselves). **Free books** browses Project Gutenberg's 78,000 public-domain
   titles by category, author, subject or title and copies the ones you pick
   into your Books library with one press each.

@@ -151,6 +151,7 @@ func (h *Handler) Router() http.Handler {
 	// name, PDFs stream whole into the native viewer.
 	mux.HandleFunc("/books", h.booksHome)
 	mux.HandleFunc("/books/view", h.bookView)
+	mux.HandleFunc("/books/delete", h.booksDelete)
 	mux.HandleFunc("/books/free", h.booksFree)
 	mux.HandleFunc("/books/free/setup", h.booksFreeSetup)
 	mux.HandleFunc("/books/free/add", h.booksFreeAdd)

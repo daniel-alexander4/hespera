@@ -27,6 +27,44 @@
     {{else}}
     <p class="book-unreadable">This file lists in the library but can't be opened in the reader{{if not .Format}} — it appears damaged or isn't a supported book format{{end}}.</p>
     {{end}}
+    {{if .DeleteError}}<p class="form-error" role="alert">{{.DeleteError}}</p>{{end}}
+    <div class="book-actions book-actions--secondary">
+      <button type="button" class="btn" id="book-delete-btn">{{template "icon-trash"}} Delete book</button>
+    </div>
   </div>
 </div>
+
+{{/* Confirm before deleting: the same couch-overlay shape as home's power
+     button — Back dismisses via Cancel, the ring lands on Cancel, and arrows
+     stay inside the panel while it's open. A plain form POST does the delete. */}}
+<div id="book-delete-modal" class="playlist-modal hidden" data-couch-overlay>
+  <div class="playlist-panel">
+    <div class="plpick-head">
+      <strong>Delete this book?</strong>
+      <button id="book-delete-cancel" type="button" class="btn btn-sm" data-couch-dismiss aria-label="Cancel">Cancel</button>
+    </div>
+    <p class="form-help">“{{.BookTitle}}” will be deleted from your library folder, along with your reading progress. This can't be undone.</p>
+    <form method="post" action="/books/delete" class="form-actions">
+      <input type="hidden" name="id" value="{{.ID}}" />
+      <button type="submit" class="btn btn-danger" id="book-delete-confirm">Delete</button>
+    </form>
+  </div>
+</div>
+
+<script>
+// Page-local — Turbo swaps the body, so these listeners die with the elements.
+(function () {
+  var btn = document.getElementById('book-delete-btn'),
+      modal = document.getElementById('book-delete-modal'),
+      cancel = document.getElementById('book-delete-cancel');
+  if (!btn || !modal || !cancel) return;
+  function close() { modal.classList.add('hidden'); btn.focus(); }
+  btn.addEventListener('click', function () {
+    modal.classList.remove('hidden');
+    cancel.focus(); // the ring starts on the safe choice
+  });
+  cancel.addEventListener('click', close);
+  modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
+})();
+</script>
 {{end}}
