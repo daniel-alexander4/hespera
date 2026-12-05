@@ -665,6 +665,9 @@ DROP INDEX IF EXISTS idx_photos_library_dir;
 	if err := migrateUncertainToUnmatched(db); err != nil {
 		return err
 	}
+	if err := migrateRereadCBRs(db); err != nil {
+		return err
+	}
 	if err := migrateRereadMisdecodedPDFTitles(db); err != nil {
 		return err
 	}
@@ -729,6 +732,15 @@ func migrateUncertainToUnmatched(db *sql.DB) error {
 // re-reads the file. Naturally idempotent: a re-read title no longer matches.
 func migrateRereadMisdecodedPDFTitles(db *sql.DB) error {
 	_, err := db.Exec("UPDATE books SET mtime_unix=0 WHERE format='pdf' AND title LIKE '376377%'")
+	return err
+}
+
+// migrateRereadCBRs queues every CBR stored while CBR was a list-only format
+// (no pages counted, no cover tried) for re-reading, so the next scan counts
+// its pages and its cover is made. Naturally idempotent: a re-read CBR has
+// pages, and one that can't be read becomes format ”.
+func migrateRereadCBRs(db *sql.DB) error {
+	_, err := db.Exec("UPDATE books SET mtime_unix=0 WHERE format='cbr' AND page_count=0")
 	return err
 }
 

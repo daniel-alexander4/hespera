@@ -18,9 +18,11 @@ import (
 	"time"
 
 	"hespera"
+	"hespera/internal/comics"
 	"hespera/internal/config"
 	"hespera/internal/display"
 	"hespera/internal/gutenberg"
+	"hespera/internal/incoming"
 	"hespera/internal/jobs"
 	"hespera/internal/sheetmusic"
 	"hespera/internal/tmdb"
@@ -85,6 +87,18 @@ type Handler struct {
 	// is the local copy of Mutopia's catalog.
 	sheet        sheetFetcher
 	sheetCatalog *sheetmusic.Store
+	// comicsSrc reaches Pepper&Carrot and the Internet Archive's search API
+	// (Books → Comics); a field so tests stub it. nil → the real client.
+	// episodes is Pepper&Carrot's saved episode list.
+	comicsSrc comicsFetcher
+	episodes  *comics.Store
+	// incoming watches the Downloads folder after the user follows a
+	// download link from a catalog tab (handlers_books_intake.go). nil when
+	// there is no Downloads folder — always, in a test, unless the test sets
+	// one. bgCtx is the server's lifetime, which its run is bound to.
+	incoming *incoming.Watcher
+	bgCtx    context.Context
+	bgCancel context.CancelFunc
 	// powerOff halts the machine (the home screen's power button → POST
 	// /poweroff). A field so tests can stub it — a test that reached the real
 	// systemctl would halt the machine running the suite.
@@ -160,6 +174,7 @@ func New(d Deps) (*Handler, error) {
 		"books_free.html",
 		"books_sheet.html",
 		"books_sheet_imslp.html",
+		"books_comics.html",
 		"book_view.html",
 		"book_reader.html",
 		"audiobooks_home.html",
@@ -251,7 +266,10 @@ func New(d Deps) (*Handler, error) {
 		displaySetMode:   display.SetMode,
 		catalog:          gutenberg.OpenStore(filepath.Join(d.Cfg.DataDir, "gutenberg-catalog.sqlite")),
 		sheetCatalog:     sheetmusic.OpenStore(filepath.Join(d.Cfg.DataDir, "mutopia-catalog.dat")),
+		episodes:         comics.OpenStore(filepath.Join(d.Cfg.DataDir, "peppercarrot-episodes.json")),
 	}
+	h.bgCtx, h.bgCancel = context.WithCancel(context.Background())
+	h.incoming = h.newIncoming(d.Cfg.DownloadsDir)
 
 	// Boot auto-resume: re-kick the scan chain of any library whose jobs the
 	// startup reconcile (inside jobs.New above) marked "interrupted by restart".
@@ -273,6 +291,12 @@ func New(d Deps) (*Handler, error) {
 // Shutdown releases background resources on a graceful exit — currently it
 // cancels in-flight job contexts so their rows are marked terminal promptly.
 func (h *Handler) Shutdown() {
+	if h.bgCancel != nil {
+		h.bgCancel()
+	}
+	if h.incoming != nil {
+		h.incoming.Wait()
+	}
 	if h.jobs != nil {
 		h.jobs.Shutdown()
 	}

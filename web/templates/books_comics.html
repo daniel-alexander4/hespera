@@ -1,0 +1,147 @@
+{{define "content"}}
+{{template "books-tabs" "comics"}}
+
+{{if .NeedsSetup}}
+{{/* First visit, the Free books shape: one press does whatever is missing —
+     the Books library and Pepper&Carrot's episode list. Nothing is contacted
+     before it. */}}
+<section class="form-card free-setup">
+  <h2 class="section-title">Free comics</h2>
+  <p>Search four free comic libraries at once. Episodes of <strong>Pepper&amp;Carrot</strong>, David Revoy's webcomic (Creative Commons), can be added to your library in one press.</p>
+  <p><strong>The Digital Comic Museum</strong> and <strong>Comic Book Plus</strong> hold thousands of public-domain Golden Age comics, and <strong>the Internet Archive</strong> has more. They only let people download, after signing in or passing a check, so Hespera opens them in your browser. When you download a comic there, it's added to your library by itself.</p>
+  <p>Hespera downloads Pepper&amp;Carrot's episode list once (a few KB).</p>
+  <form method="post" action="/books/comics/setup">
+    {{if .NeedsLibrary}}
+    <p>Comics will be saved in <strong>{{.DefaultFolder}}</strong>, under Comics.</p>
+    {{else}}
+    <p>Comics will be saved in your <strong>{{.Library.Name}}</strong> library, under Comics.</p>
+    {{end}}
+    {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">{{if .Error}}Try again{{else}}Set up{{end}}</button>
+    </div>
+    {{if .NeedsLibrary}}
+    <details class="free-folder">
+      <summary>Save them somewhere else</summary>
+      <div class="form-group">
+        <label for="comics-folder">Folder</label>
+        <input type="text" id="comics-folder" name="folder" class="input" value="{{.DefaultFolder}}"
+               autocomplete="off" autocapitalize="off" spellcheck="false" />
+        <small class="form-help">It must be inside your media folder ({{.MediaRoot}}). A Books library is created for it.</small>
+      </div>
+    </details>
+    {{end}}
+  </form>
+</section>
+
+{{else}}
+<template data-free-icon="check">{{template "icon-check"}}</template>
+<form method="get" action="/books/comics" class="free-search" role="search">
+  <input type="search" name="q" class="input free-q" value="{{.Q}}"
+         placeholder="Search by title, character or publisher" aria-label="Search comics" autocomplete="off" />
+  <button type="submit" class="btn btn-primary">{{template "icon-search"}} Search</button>
+</form>
+
+<div class="free-target">
+  {{if gt (len .Libraries) 1}}
+  <form method="post" action="/books/free/library" class="free-target-form">
+    <input type="hidden" name="back" value="{{$.Back}}" />
+    <label for="comics-library">Adding to</label>
+    <select id="comics-library" name="library" class="input" data-free-autosubmit>
+      {{range .Libraries}}<option value="{{.ID}}"{{if eq .ID $.Library.ID}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+    <noscript><button type="submit" class="btn btn-sm">Use</button></noscript>
+  </form>
+  {{else}}
+  <span>Adding to your <strong>{{.Library.Name}}</strong> library</span>
+  {{end}}
+</div>
+
+{{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+
+{{template "incoming-tray" .}}
+
+{{if .Searching}}
+{{/* The three libraries only a browser can download from. Each link arms
+     the Downloads watcher for this tab (data-incoming). */}}
+<h3 class="section-title">From the Digital Comic Museum</h3>
+<p class="form-help">Public-domain comics from 1938 to 1959. You need a free account there; sign in once in the window that opens.</p>
+<form method="post" action="{{.DCMAction}}" enctype="multipart/form-data" target="_blank" data-turbo="false" data-incoming="comics" class="comics-out">
+  <input type="hidden" name="terms" value="{{.Q}}" />
+  <button type="submit" class="btn">Search the Digital Comic Museum for &ldquo;{{.Q}}&rdquo; &#8599;</button>
+</form>
+
+<h3 class="section-title">From Comic Book Plus</h3>
+<p class="form-help">Golden and Silver Age comics, strips and pulps. You need a free account there to download. Its search is a Google search of the site.</p>
+<p><a class="btn" href="{{.CBPURL}}" target="_blank" rel="noopener noreferrer" data-incoming="comics">Search Comic Book Plus for &ldquo;{{.Q}}&rdquo; &#8599;</a></p>
+
+<h3 class="section-title">From the Internet Archive</h3>
+<p class="form-help">Anyone can upload to the Internet Archive, and the copyright label on each item is the uploader's claim. Many of these comics are not free to share.</p>
+{{if .ArchiveError}}
+<p class="form-help">{{.ArchiveError}}</p>
+{{else if .Archive}}
+<div class="sheet-works">
+  {{range .Archive}}<a class="btn sheet-work" href="{{.Href}}" target="_blank" rel="noopener noreferrer" data-incoming="comics"><span class="sheet-work-name">{{.Title}}</span>{{if .Creator}} <span class="free-count">{{.Creator}}</span>{{end}}{{if .Year}} <span class="free-count">{{.Year}}</span>{{end}} <span aria-hidden="true">&#8599;</span></a>{{end}}
+</div>
+{{else if .ArchiveSearched}}
+<p class="form-help">Nothing in the Internet Archive's comics for &ldquo;{{.Q}}&rdquo;.</p>
+{{end}}
+{{if .ArchiveSearchURL}}<p><a class="btn btn-sm" href="{{.ArchiveSearchURL}}" target="_blank" rel="noopener noreferrer" data-incoming="comics">More on the Internet Archive &#8599;</a></p>{{end}}
+
+<h3 class="section-title">From Pepper&amp;Carrot</h3>
+{{if not .Cards}}<p class="form-help">No Pepper&amp;Carrot episode is called &ldquo;{{.Q}}&rdquo;.</p>{{end}}
+{{else}}
+<div class="free-heading">
+  <h2 class="section-title">Pepper&amp;Carrot <span class="free-count">{{len .Cards}} episodes · David Revoy · CC BY 4.0</span></h2>
+  {{if .AddAll}}<button type="button" class="btn btn-primary" data-free-add-all>Add all {{len .Cards}}</button>{{end}}
+</div>
+{{end}}
+
+{{if .Cards}}
+<div class="band-albums-grid book-grid">
+  {{range .Cards}}
+  <div class="band-album-card band-album-card--poster free-card comic-card" data-free-card="{{.Number}}">
+    <div class="band-album-art">
+      <img src="{{.Cover}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />
+      <div class="album-art-ph" hidden>{{template "icon-book"}}</div>
+    </div>
+    <div class="band-album-meta">
+      <div class="artist-card-name" title="Episode {{.Number}}: {{.Title}}">{{.Number}}. {{.Title}}</div>
+      <div class="artist-card-stats">{{.Pages}} pages</div>
+      {{if .BookID}}
+      <a class="btn free-add is-done" href="/books/view?id={{.BookID}}">{{template "icon-check"}} Read</a>
+      {{else if .InLibrary}}
+      <span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
+      {{else}}
+      <form method="post" action="/books/comics/add" data-free-add>
+        <input type="hidden" name="id" value="{{.Number}}" />
+        <input type="hidden" name="back" value="{{$.Back}}" />
+        <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
+      </form>
+      <p class="form-error free-add-error" hidden></p>
+      {{end}}
+    </div>
+  </div>
+  {{end}}
+</div>
+{{end}}
+
+{{if not .Searching}}
+<h2 class="section-title">More free comics</h2>
+<p class="form-help">Search above to look through all four. These open in your browser; sign in there, and what you download is added here.</p>
+<div class="free-facets">
+  <a class="btn" href="{{.DCMHome}}" target="_blank" rel="noopener noreferrer" data-incoming="comics">The Digital Comic Museum &#8599;</a>
+  <a class="btn" href="{{.CBPHome}}" target="_blank" rel="noopener noreferrer" data-incoming="comics">Comic Book Plus &#8599;</a>
+  <a class="btn" href="{{.ArchiveBrowseURL}}" target="_blank" rel="noopener noreferrer" data-incoming="comics">The Internet Archive's comics &#8599;</a>
+</div>
+{{end}}
+
+{{template "comics-upload" .}}
+
+<form method="post" action="/books/comics/refresh" class="free-catalog-note">
+  <input type="hidden" name="back" value="{{$.Back}}" />
+  <span class="form-help">Pepper&amp;Carrot episode list from {{.ListDate}}</span>
+  <button type="submit" class="btn btn-sm">Update list</button>
+</form>
+{{end}}
+{{end}}

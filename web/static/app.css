@@ -2913,3 +2913,19 @@ code {
 .sheet-upload summary { cursor: pointer; color: var(--text-muted); }
 .sheet-upload-form { display: flex; flex-direction: column; align-items: flex-start; gap: 0.6rem; margin-top: 0.6rem; }
 .sheet-upload-form .input[type="file"] { width: auto; }
+
+/* Books → Comics, and the "Just added" tray both catalog tabs share. */
+.comic-card .artist-card-name {
+  white-space: normal;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.comic-card .band-album-art img { object-fit: cover; object-position: top; }
+.comics-out { margin: 0 0 0.75rem; }
+.incoming {
+  margin: 0 0 1.25rem; padding: 0.6rem 0.9rem; max-width: 52rem;
+  border: 1px solid var(--border-default); border-radius: 8px; background: var(--surface-panel);
+}
+.incoming .form-help { margin: 0; }
+.incoming-dir { overflow-wrap: anywhere; }
+.incoming-list { list-style: none; padding: 0; margin: 0.5rem 0 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.incoming-failed { color: var(--danger); }

@@ -7,10 +7,11 @@
      it). The downloaded PDF comes back through "Add a PDF" below. */}}
 <div class="free-heading">
   <h2 class="section-title">{{.WorkName}}{{if .Composer}} <span class="free-count">{{.Composer}}</span>{{end}}</h2>
-  <a class="btn" href="{{.WorkURL}}" target="_blank" rel="noopener noreferrer">Open on IMSLP &#8599;</a>
+  <a class="btn" href="{{.WorkURL}}" target="_blank" rel="noopener noreferrer" data-incoming="sheet">Open on IMSLP &#8599;</a>
 </div>
 
 {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+{{if .HasLibrary}}{{template "incoming-tray" .}}{{end}}
 
 {{if .WorkError}}
 <div class="empty-state"><p>{{.WorkError}}</p></div>
@@ -19,7 +20,7 @@
 <ul class="sheet-files">
   {{range .Files}}
   <li>
-    <a class="btn sheet-file" href="{{.Href}}" target="_blank" rel="noopener noreferrer">
+    <a class="btn sheet-file" href="{{.Href}}" target="_blank" rel="noopener noreferrer" data-incoming="sheet">
       <span class="sheet-file-name">{{.Description}}</span>
       <span class="badge {{if .PD}}badge-done{{else if .CC}}badge-queued{{else}}badge-warn{{end}}">{{if .Copyright}}{{.Copyright}}{{else}}Copyright not given{{end}}</span>
       {{if .Edition}}<span class="free-count">{{.Edition}}</span>{{end}}

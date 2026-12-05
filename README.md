@@ -25,13 +25,16 @@ Licensed under the [GNU AGPL v3](LICENSE); third-party attributions in
   thumbnails, Up Next auto-advance, and watched/resume tracking.
 - **Photos** — a capture-date timeline built from EXIF (with a folders view
   and year filters); home-video clips play through the same engine as TV.
-- **Books** — EPUB, CBZ comics, and PDF in an in-app reader with covers,
+- **Books** — EPUB, CBZ and CBR comics, and PDF in an in-app reader with covers,
   embedded metadata, page turns (arrows, a remote, or the wheel), per-book resume and a Delete button that removes the book's file (metadata comes from the files
   themselves). **Free books** browses Project Gutenberg's 78,000 public-domain
   titles by category, author, subject or title and copies the ones you pick
   into your Books library with one press each. **Sheet music** searches the
   Mutopia Project, IMSLP and CPDL at once; Mutopia scores are added the same
-  way, and the other two open on their own sites.
+  way, and the other two open on their own sites. **Comics** searches
+  Pepper&Carrot (added in one press), the Digital Comic Museum, Comic Book
+  Plus and the Internet Archive. What you download from a site in your
+  browser is added to your library by itself.
 - **Audiobooks** — chaptered m4b (and plain audio) with embedded covers,
   chapter skipping, variable speed, and resume to the second, played through
   the same transport as TV and movies.
@@ -684,12 +687,63 @@ browser check. So Hespera only shows what they have. A search lists IMSLP's
 matching works (looked up live, only when you search), and opening one lists
 its PDF scores with IMSLP's own copyright label for each. Every score opens on
 IMSLP in your browser, where you download it yourself. CPDL is a button that
-opens CPDL's own search for the same words. Either way, **Add a PDF you
-downloaded** at the bottom of the page puts the file in `Sheet Music/` in your
-library.
+opens CPDL's own search for the same words. When the browser is on the machine
+Hespera runs on, the PDF you download is added to `Sheet Music/` in your
+library by itself (see [Downloads you make in your
+browser](#downloads-you-make-in-your-browser)). From any other device, **Add a
+PDF you downloaded** at the bottom of the page does the same.
 
 IMSLP's copyright labels are judged for Canada, where IMSLP is based. A score
 marked public domain there may not be public domain where you live.
+
+### Comics
+
+The fourth Books tab, **Comics**, searches four free comic libraries at once.
+CBZ and CBR comics both open in the reader, page by page.
+
+**Pepper&Carrot**, David Revoy's webcomic, is published under Creative Commons
+(CC BY 4.0). **Set up** downloads its episode list (a few KB) and creates the
+Books library if there isn't one. **Add** downloads an episode's pages and saves
+them as `<library>/Comics/Pepper&Carrot/Episode NN - Title.cbz`, with the
+author and licence written inside the file.
+
+The **Digital Comic Museum** and **Comic Book Plus** hold thousands of
+public-domain Golden Age comics. Both sit behind a browser check and need a free
+account to download, so Hespera never contacts them. A search gives you a
+button that runs the same search on each site in your browser, where you sign
+in and download.
+
+The **Internet Archive**'s comics collection is searched live when you search.
+Anyone can upload there, and the copyright label on each item is the
+uploader's own claim, so each result opens on archive.org and nothing is added
+in one press.
+
+A comic you download from any of these is added to `Comics/` by itself when
+your browser is on the machine Hespera runs on. From another device, use
+**Add a comic you downloaded** (CBZ, CBR or PDF). Hespera checks what the file
+really is, so a RAR named `.zip` is filed as a CBR and an archive with no page
+images is refused.
+
+### Downloads you make in your browser
+
+Some sources only let a person download: IMSLP asks for a human check, and
+CPDL, the Digital Comic Museum and Comic Book Plus put a browser check (and,
+for the comic sites, a sign-in) in front of every file. Hespera does not try to
+get past those. You do, in your own browser, and the browser saves the file to
+your Downloads folder as usual.
+
+When you follow one of those links from Sheet music or Comics, Hespera watches
+your Downloads folder for the next 30 minutes. A finished file of a type that
+tab takes (a PDF for Sheet music; a CBZ, CBR or PDF for Comics) is copied into
+the library, checked, scanned, and then removed from Downloads. It shows up in
+a **Just added** list at the top of the tab. Files that were already in
+Downloads before you clicked are never touched, a file still being written is
+left alone, and a file that turns out not to be what the tab takes stays in
+Downloads with the reason shown.
+
+This only works for a browser on the machine Hespera runs on, since that is
+the only Downloads folder Hespera can see. Set `HESPERA_DOWNLOADS_DIR` to point
+it somewhere else, or to `off` to turn it off.
 
 ### Security posture
 
@@ -697,8 +751,10 @@ Hespera has **no authentication layer, by design** — it is a single-machine
 media app, and in app mode it is only reachable from your own computer.
 That means anyone who can reach the port in server mode has *full* access:
 not just playback, but the tag editor (writes into your music files), the
-integrity auto-repair (the one path that rewrites media files), Free books
-(downloads new files into your Books library), settings, and shutdown. The built-in CSRF guard stops hostile web pages, not direct
+integrity auto-repair (the one path that rewrites media files), Free books,
+Sheet music and Comics (download or upload new files into your Books library),
+settings, and shutdown. Watching the Downloads folder can only be switched on
+from the machine Hespera runs on. The built-in CSRF guard stops hostile web pages, not direct
 network peers. Hence the loopback default: exposing Hespera to a network is
 an explicit choice, and should only be made on a network you trust end to
 end. For anything beyond that (shared LAN, remote access), put a reverse
@@ -889,4 +945,5 @@ the rest — all `HESPERA_`-prefixed:
 | `HESPERA_TV_HLS_CACHE_MAX_BYTES` | 20GiB | HLS transcode cache budget |
 | `HESPERA_TV_CACHE_MAX_AGE` | 72h | HLS cache entry max age |
 | `HESPERA_TRICKPLAY_CACHE_MAX_BYTES` | 10GiB | Scrub-preview sprite cache budget |
+| `HESPERA_DOWNLOADS_DIR` | your Downloads folder | Where Books → Sheet music and Comics pick up files you download in your browser (`XDG_DOWNLOAD_DIR`, else `~/Downloads`). Must be absolute; `off` turns pickup off |
 

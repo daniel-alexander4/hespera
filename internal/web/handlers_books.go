@@ -113,11 +113,15 @@ func (h *Handler) loadBookProgress(ctx context.Context, id int64) (spine int, fr
 }
 
 // bookReadable reports whether the reader can open this format: parsed Tier-1
-// zips plus PDF (which Chromium renders itself). format ” (corrupt Tier-1) and
-// Tier-2 formats list but don't read.
+// archives plus PDF (which Chromium renders itself). format ” (corrupt Tier-1)
+// and Tier-2 formats list but don't read.
 func bookReadable(format string) bool {
-	return format == "epub" || format == "cbz" || format == "pdf"
+	return format == "epub" || isComic(format) || format == "pdf"
 }
+
+// isComic: a page-image archive, zip (CBZ) or RAR (CBR). Their pages are read
+// through bookscan.ComicEntry, which picks the decoder from the bytes.
+func isComic(format string) bool { return format == "cbz" || format == "cbr" }
 
 // bookView is the detail page: cover, metadata, Read/Resume.
 func (h *Handler) bookView(w http.ResponseWriter, r *http.Request) {
@@ -133,7 +137,7 @@ func (h *Handler) bookView(w http.ResponseWriter, r *http.Request) {
 	}
 	spine, frac, completed := h.loadBookProgress(r.Context(), id)
 	unitName := "Chapter"
-	if b.format == "cbz" {
+	if isComic(b.format) {
 		unitName = "Page"
 	}
 	var thumb string
@@ -190,10 +194,10 @@ func (h *Handler) bookReader(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		entries = m.Spine
-	case "cbz":
-		entries, err = bookscan.CBZPages(clean)
+	case "cbz", "cbr":
+		entries, err = bookscan.ComicPages(clean)
 		if err != nil {
-			httpError(w, 500, "book is unreadable", "cbz parse failed", "handler", "bookReader", "err", err)
+			httpError(w, 500, "book is unreadable", "comic parse failed", "handler", "bookReader", "err", err)
 			return
 		}
 	}
@@ -239,7 +243,7 @@ func (h *Handler) bookAsset(w http.ResponseWriter, r *http.Request) {
 	entry := rest[slash+1:]
 
 	b, err := h.loadBook(r.Context(), id)
-	if err != nil || (b.format != "epub" && b.format != "cbz") {
+	if err != nil || (b.format != "epub" && !isComic(b.format)) {
 		http.NotFound(w, r)
 		return
 	}
@@ -248,7 +252,11 @@ func (h *Handler) bookAsset(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "file path is outside media root", http.StatusInternalServerError)
 		return
 	}
-	rc, err := bookscan.ZipEntry(clean, entry)
+	open := bookscan.ZipEntry
+	if isComic(b.format) {
+		open = bookscan.ComicEntry
+	}
+	rc, err := open(clean, entry)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -296,6 +304,7 @@ func (h *Handler) bookFile(w http.ResponseWriter, r *http.Request) {
 		"pdf":  "application/pdf",
 		"epub": "application/epub+zip",
 		"cbz":  "application/vnd.comicbook+zip",
+		"cbr":  "application/vnd.comicbook-rar",
 	}[b.format]
 	if ct == "" {
 		ct = "application/octet-stream"

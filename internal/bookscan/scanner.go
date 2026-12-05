@@ -31,13 +31,14 @@ func New(cfg config.Config, db *sql.DB) *Scanner {
 }
 
 // readableFormats are Tier 1 — parsed and readable in the app window (which is
-// a Chromium: EPUB/CBZ assets and PDFs render natively).
-var readableFormats = map[string]bool{"epub": true, "cbz": true, "pdf": true}
+// a Chromium: EPUB/CBZ assets and PDFs render natively; a CBR's pages are
+// decoded server-side by ComicEntry).
+var readableFormats = map[string]bool{"epub": true, "cbz": true, "cbr": true, "pdf": true}
 
 // tier2Formats are recognized and listed (filename title, placeholder cover)
 // but not parsed or readable — MOBI needs a clean-room PalmDoc decompressor,
-// CBR a rar reader; both are gated until real demand.
-var tier2Formats = map[string]bool{"mobi": true, "azw": true, "azw3": true, "fb2": true, "cbr": true}
+// gated until real demand.
+var tier2Formats = map[string]bool{"mobi": true, "azw": true, "azw3": true, "fb2": true}
 
 func bookFormat(path string) string {
 	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), ".")
@@ -216,10 +217,10 @@ func (s *Scanner) scanFile(ctx context.Context, libraryID int64, path, format st
 			author = m.Author
 			pages = len(m.Spine)
 		}
-	case "cbz":
-		names, err := CBZPages(path)
+	case "cbz", "cbr":
+		names, err := ComicPages(path)
 		if err != nil {
-			slog.Warn("bookscan: unreadable cbz", "path", path, "err", err)
+			slog.Warn("bookscan: unreadable comic", "path", path, "format", format, "err", err)
 			format = ""
 		} else {
 			pages = len(names)

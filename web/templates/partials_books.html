@@ -1,12 +1,14 @@
 {{/* The Books tab bar: the reader's own books, the free books they can add,
-     and free sheet music. Server-driven links like Photos' tabs; couch.js
-     lands the remote's ring on the active tab when the page loads. Pass
-     "free", "sheet" or "" as the dot. */}}
+     free sheet music and free comics. Server-driven links like Photos' tabs;
+     couch.js lands the remote's ring on the active tab when the page loads.
+     Pass "free", "sheet", "comics" or "" as the dot. */}}
 {{define "books-tabs"}}
+{{$mine := and (ne . "free") (ne . "sheet") (ne . "comics")}}
 <nav class="subtabs" aria-label="Books">
-  <a class="subtab{{if and (ne . "free") (ne . "sheet")}} active{{end}}" href="/books"{{if and (ne . "free") (ne . "sheet")}} aria-current="page"{{end}}>My books</a>
+  <a class="subtab{{if $mine}} active{{end}}" href="/books"{{if $mine}} aria-current="page"{{end}}>My books</a>
   <a class="subtab{{if eq . "free"}} active{{end}}" href="/books/free"{{if eq . "free"}} aria-current="page"{{end}}>Free books</a>
   <a class="subtab{{if eq . "sheet"}} active{{end}}" href="/books/sheet"{{if eq . "sheet"}} aria-current="page"{{end}}>Sheet music</a>
+  <a class="subtab{{if eq . "comics"}} active{{end}}" href="/books/comics"{{if eq . "comics"}} aria-current="page"{{end}}>Comics</a>
 </nav>
 {{end}}
 
@@ -19,9 +21,48 @@
   <summary>Add a PDF you downloaded</summary>
   <form method="post" action="/books/sheet/upload" enctype="multipart/form-data" data-turbo="false" class="sheet-upload-form">
     <input type="hidden" name="back" value="{{.Back}}" />
-    <p class="form-help">Downloaded a score from IMSLP or CPDL? Add it here and it's saved in the <strong>{{.Library.Name}}</strong> library under Sheet Music.</p>
+    <p class="form-help">Downloaded a score from IMSLP or CPDL on another device? Add it here and it's saved in the <strong>{{.Library.Name}}</strong> library under Sheet Music.</p>
     <input type="file" name="file" accept="application/pdf,.pdf" class="input" required />
     <button type="submit" class="btn btn-primary">{{template "icon-plus"}} Add PDF</button>
   </form>
 </details>
+{{end}}
+
+{{/* "Add a comic": Sheet music's upload, for Comics. */}}
+{{define "comics-upload"}}
+<details class="sheet-upload">
+  <summary>Add a comic you downloaded</summary>
+  <form method="post" action="/books/comics/upload" enctype="multipart/form-data" data-turbo="false" class="sheet-upload-form">
+    <input type="hidden" name="back" value="{{.Back}}" />
+    <p class="form-help">Downloaded a comic on another device? Add it here (CBZ, CBR or PDF) and it's saved in the <strong>{{.Library.Name}}</strong> library under Comics.</p>
+    <input type="file" name="file" accept=".cbz,.cbr,.zip,.rar,.pdf,application/pdf,application/zip,application/vnd.comicbook+zip,application/vnd.comicbook-rar" class="input" required />
+    <button type="submit" class="btn btn-primary">{{template "icon-plus"}} Add comic</button>
+  </form>
+</details>
+{{end}}
+
+{{/* The "Just added" tray: files the user downloaded in their own browser,
+     picked up from the Downloads folder (handlers_books_intake.go). Rendered
+     only for a browser on this machine. book_catalog.js refreshes it in place
+     from /books/incoming?kind= while the watcher is armed. Pass
+     {"Incoming": tray-data}; nil renders nothing. */}}
+{{define "incoming-tray"}}
+{{with .Incoming}}
+<section class="incoming" id="incoming" data-incoming-kind="{{.Kind}}"{{if .Armed}} data-armed="1"{{end}} aria-live="polite">
+  <p class="form-help">
+    {{if .Armed}}<span class="free-spinner" aria-hidden="true"></span> Watching your Downloads folder.{{else}}Downloads you start from this page are added here when they finish.{{end}}
+    <span class="incoming-dir">({{.Dir}})</span>
+  </p>
+  {{if .Rows}}
+  <ul class="incoming-list">
+    {{range .Rows}}
+    <li>
+      {{if .Href}}<a class="btn btn-sm" href="{{.Href}}">{{template "icon-check"}} {{.Name}}</a>
+      {{else}}<span class="incoming-failed">{{.Name}}: {{.Err}}</span>{{end}}
+    </li>
+    {{end}}
+  </ul>
+  {{end}}
+</section>
+{{end}}
 {{end}}

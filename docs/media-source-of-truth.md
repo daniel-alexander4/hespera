@@ -469,9 +469,9 @@ Citations here use file + function names (stable) rather than line numbers
 ## 8. Books
 
 ### Path & ownership
-- One row per file in `books` (`UNIQUE(library_id, abs_path)`), `format` = `epub` | `cbz` | `pdf` (readable) | `mobi`/`azw`/`azw3`/`fb2`/`cbr` (Tier 2: listed, not readable) | `''` (recognized extension but unparseable — corrupt Tier-1). **No matching and no external metadata** — everything on the row is embedded (EPUB OPF title/creator, PDF Info dict) or filename-derived (underscores read as spaces), so *everything* re-derives on rescan except reading progress.
-- Books → Free books and Books → Sheet music only **write files** into a Books library (`Project Gutenberg/…`, `Sheet Music/…`) and scan them with `bookscan.ScanFile`; the rows they produce are ordinary `books` rows with nothing on them about where the file came from. A sheet-music PDF's title is LilyPond's UTF-16 Info string, read through PDF octal escapes.
-- `page_count` = spine items (EPUB) / image pages (CBZ); 0 = unknown (PDF, Tier 2).
+- One row per file in `books` (`UNIQUE(library_id, abs_path)`), `format` = `epub` | `cbz` | `cbr` | `pdf` (readable; a comic's zip-or-RAR is read from its bytes, not its extension) | `mobi`/`azw`/`azw3`/`fb2` (Tier 2: listed, not readable) | `''` (recognized extension but unparseable — corrupt Tier-1). **No matching and no external metadata** — everything on the row is embedded (EPUB OPF title/creator, PDF Info dict) or filename-derived (underscores read as spaces), so *everything* re-derives on rescan except reading progress.
+- Books → Free books, Sheet music and Comics only **write files** into a Books library (`Project Gutenberg/…`, `Sheet Music/…`, `Comics/…`) and scan them with `bookscan.ScanFile` — including files the user downloaded in their own browser, picked up from the Downloads folder (`internal/incoming`) or uploaded; the rows they produce are ordinary `books` rows with nothing on them about where the file came from. A sheet-music PDF's title is LilyPond's UTF-16 Info string, read through PDF octal escapes.
+- `page_count` = spine items (EPUB) / image pages (CBZ/CBR); 0 = unknown (PDF, Tier 2).
 - The reader re-parses the archive on open (spine/page list is **not** stored) — books are small and a zip central-directory read is milliseconds, so there is no stored reading-order blob to go stale.
 
 ### Scan logic (`internal/bookscan/scanner.go`)
@@ -484,7 +484,7 @@ Citations here use file + function names (stable) rather than line numbers
 - Caveat: `spine_index` is positional — if a *changed* EPUB reorders its spine, the stored index points at a different chapter (accepted; the byte-change also resets the cover, and progress positions are only meaningful against the bytes they were read from).
 
 ### Derived artifacts
-- Cover thumbnails: `DataDir/thumbs/books/book_<id>.webp` (480px, `book_thumb` job, missing-only) — the EPUB cover entry / CBZ first page extracted to a temp file and encoded via `video.PhotoThumb`. `thumb_path` states mirror photos: `''` pending, `unavailable` = no extractable cover (PDF/Tier-2 — no pure-Go rasterizer) or a real decode failure, else the path; `video.ErrBusy` leaves `''` for retry.
+- Cover thumbnails: `DataDir/thumbs/books/book_<id>.webp` (480px, `book_thumb` job, missing-only) — the EPUB cover entry / CBZ or CBR first page extracted to a temp file and encoded via `video.PhotoThumb`. `thumb_path` states mirror photos: `''` pending, `unavailable` = no extractable cover (PDF/Tier-2 — no pure-Go rasterizer) or a real decode failure, else the path; `video.ErrBusy` leaves `''` for retry.
 - Id-keyed and deleted by prune when the row goes; a moved file's cover regenerates under the surviving row's id. **Deleting a books library** reaps every cover in the same request (`librariesDelete`); thumbgc doesn't cover `thumbs/books`.
 - **Deleting one book** (`POST /books/delete`) removes the FILE from the library folder, its row (reading progress cascades) and its cover in the same request, and folders the file left empty up to the library root. It is the one place Hespera deletes a media file the user put there; a refused delete (path outside the row's library root, not a regular file, permissions) changes nothing.
 

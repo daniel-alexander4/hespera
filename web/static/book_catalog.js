@@ -1,4 +1,4 @@
-// book_catalog.js — Books → Free books (Project Gutenberg).
+// book_catalog.js — Books → Free books, Sheet music and Comics.
 //
 // Add happens in place: the card's button turns into "Adding…" and then into a
 // "✓ Read" link to the book, with no page reload (a reload would lose the
@@ -153,4 +153,56 @@
   }
   document.addEventListener('turbo:load', initPending);
   document.addEventListener('turbo:before-cache', () => clearTimeout(pollTimer));
+
+  // Downloads made in the user's own browser (IMSLP, CPDL, the comic
+  // archives — sites that only let a person download). Following one of
+  // those links (data-incoming="<kind>") tells Hespera to watch the Downloads
+  // folder for that tab; the "Just added" tray (#incoming) then refreshes in
+  // place while the watch lasts, and whenever the page comes back into view.
+  function arm(kind) {
+    if (!kind) return;
+    const body = new URLSearchParams({ kind });
+    let sent = false;
+    try { sent = navigator.sendBeacon && navigator.sendBeacon('/books/incoming/arm', body); } catch (_) {}
+    if (!sent) fetch('/books/incoming/arm', { method: 'POST', body, keepalive: true }).catch(() => {});
+    const tray = document.getElementById('incoming');
+    if (tray) { tray.dataset.armed = '1'; scheduleTray(); }
+  }
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[data-incoming]');
+    if (a) arm(a.dataset.incoming);
+  }, true);
+  document.addEventListener('submit', (e) => {
+    const f = e.target.closest && e.target.closest('form[data-incoming]');
+    if (f) arm(f.dataset.incoming);
+  }, true);
+
+  let trayTimer = null;
+  async function refreshTray() {
+    clearTimeout(trayTimer);
+    const tray = document.getElementById('incoming');
+    if (!tray) return;
+    try {
+      const res = await fetch('/books/incoming?kind=' + encodeURIComponent(tray.dataset.incomingKind || ''));
+      if (res.ok) {
+        const tpl = document.createElement('template');
+        tpl.innerHTML = (await res.text()).trim();   // Hespera's own escaped template
+        const next = tpl.content.firstElementChild;
+        // Never swap the tray out from under the remote's ring.
+        const live = document.getElementById('incoming');
+        if (next && next.id === 'incoming' && live && !live.contains(document.activeElement)) live.replaceWith(next);
+      }
+    } catch (_) {}
+    scheduleTray();
+  }
+  function scheduleTray() {
+    clearTimeout(trayTimer);
+    const tray = document.getElementById('incoming');
+    if (!tray || tray.dataset.armed !== '1' || document.hidden) return;
+    trayTimer = setTimeout(refreshTray, 3000);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshTray(); });
+  window.addEventListener('focus', () => refreshTray());
+  document.addEventListener('turbo:load', scheduleTray);
+  document.addEventListener('turbo:before-cache', () => clearTimeout(trayTimer));
 })();

@@ -116,12 +116,14 @@
 {{else if .IMSLPSearched}}
 <p class="form-help">Nothing in IMSLP for &ldquo;{{.Query.Q}}&rdquo;.</p>
 {{end}}
-{{if .IMSLPSearchURL}}<p><a class="btn btn-sm" href="{{.IMSLPSearchURL}}" target="_blank" rel="noopener noreferrer">More on IMSLP &#8599;</a></p>{{end}}
+{{if .IMSLPSearchURL}}<p><a class="btn btn-sm" href="{{.IMSLPSearchURL}}" target="_blank" rel="noopener noreferrer" data-incoming="sheet">More on IMSLP &#8599;</a></p>{{end}}
 
 <h3 class="section-title">From CPDL</h3>
 <p class="form-help">The Choral Public Domain Library has choral and vocal scores. It only works in a browser, so its search opens on its own site.</p>
-<p><a class="btn" href="{{.CPDLURL}}" target="_blank" rel="noopener noreferrer">Search CPDL for &ldquo;{{.Query.Q}}&rdquo; &#8599;</a></p>
+<p><a class="btn" href="{{.CPDLURL}}" target="_blank" rel="noopener noreferrer" data-incoming="sheet">Search CPDL for &ldquo;{{.Query.Q}}&rdquo; &#8599;</a></p>
 {{end}}
+
+{{template "incoming-tray" .}}
 
 {{template "sheet-upload" .}}
 

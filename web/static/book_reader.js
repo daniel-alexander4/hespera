@@ -165,7 +165,7 @@ pre { white-space: pre-wrap !important; }
     // The end of the book: the last chapter's last page (a fraction test can
     // never pass on a one-page last chapter, whose fraction is always 0).
     const atBookEnd = () => idx === entries.length - 1 &&
-      (kind === 'cbz' || (paged ? page >= pages - 1 : fraction() > 0.98));
+      (kind !== 'epub' || (paged ? page >= pages - 1 : fraction() > 0.98));
 
     const report = (force) => {
       const now = Date.now();

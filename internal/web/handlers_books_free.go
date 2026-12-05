@@ -454,12 +454,12 @@ func freeBack(r *http.Request, msg string) string {
 	return booksBack(r.FormValue("back"), "/books/free", msg)
 }
 
-// booksBack accepts back only when it is one of the two catalog tabs' own
-// pages (the library choice is shared between them); anything else falls
-// back to def.
+// booksBack accepts back only when it is one of the catalog tabs' own pages
+// (the library choice is shared between them); anything else falls back to
+// def.
 func booksBack(back, def, msg string) string {
 	ok := false
-	for _, p := range []string{"/books/free", "/books/sheet"} {
+	for _, p := range []string{"/books/free", "/books/sheet", "/books/comics"} {
 		if back == p || strings.HasPrefix(back, p+"?") || strings.HasPrefix(back, p+"/") {
 			ok = true
 		}

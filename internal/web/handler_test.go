@@ -40,7 +40,7 @@ var stubPages = []string{
 	"settings_tags.html", "tv_home.html", "tv_series.html",
 	"tv_season.html", "tv_match_review.html", "tv_player.html", "person.html",
 	"photos_home.html", "photo_view.html", "photo_player.html",
-	"books_home.html", "books_free.html", "books_sheet.html", "books_sheet_imslp.html", "book_view.html", "book_reader.html",
+	"books_home.html", "books_free.html", "books_sheet.html", "books_sheet_imslp.html", "books_comics.html", "book_view.html", "book_reader.html",
 	"audiobooks_home.html", "audiobook_player.html",
 	"podcasts_home.html", "podcast_show.html", "podcast_player.html",
 	"movies_home.html", "movie_detail.html", "movie_match_review.html", "movie_player.html",
@@ -136,6 +136,22 @@ func stubAssetsFS() fs.FS {
 			`{{if .WorkError}}<p id="err">{{.WorkError}}</p>{{end}}` +
 			`{{range .Files}}<a class="file" href="{{.Href}}">{{.Description}}|{{.Copyright}}{{if .PD}}|pd{{end}}</a>{{end}}` +
 			`{{if .HasLibrary}}<form id="upload"></form>{{end}}{{end}}`,
+		// Comics: the page's state, the four sources' sections, each episode
+		// card's button state, and the Just-added tray (its own define, which
+		// /books/incoming renders on its own).
+		"templates/books_comics.html": `{{define "content"}}` +
+			`{{if .NeedsSetup}}<p id="setup">setup{{if .NeedsLibrary}} needs-library{{end}}{{if .Error}} err:{{.Error}}{{end}}</p>{{end}}` +
+			`{{if .Error}}<p id="error">{{.Error}}</p>{{end}}` +
+			`{{template "incoming-tray" .}}` +
+			`{{if .DCMAction}}<form id="dcm" action="{{.DCMAction}}"><input name="terms" value="{{.Q}}"></form>{{end}}` +
+			`{{if .CBPURL}}<a id="cbp" href="{{.CBPURL}}">cbp</a>{{end}}` +
+			`{{range .Archive}}<a class="ia" href="{{.Href}}">{{.Title}}|{{.Creator}}|{{.Year}}</a>{{end}}` +
+			`{{if .ArchiveError}}<p id="ia-error">{{.ArchiveError}}</p>{{end}}` +
+			`{{if .AddAll}}<button id="addall"></button>{{end}}` +
+			`{{range .Cards}}<div class="card" data-id="{{.Number}}">{{.Title}}|{{.Pages}}` +
+			`{{if .BookID}}|read{{else if .InLibrary}}|inlib{{else}}|add{{end}}</div>{{end}}{{end}}` +
+			`{{define "incoming-tray"}}{{with .Incoming}}<section id="incoming" data-kind="{{.Kind}}"{{if .Armed}} data-armed="1"{{end}}>` +
+			`{{range .Rows}}<span class="row">{{.Name}}|{{.Href}}|{{.Err}}</span>{{end}}</section>{{end}}{{end}}`,
 		"templates/book_view.html": `{{define "content"}}<h1>{{.BookTitle}}</h1><p class="author">{{.Author}}</p>` +
 			`{{if .Readable}}<a class="read" href="/book/reader?id={{.ID}}">{{if .HasProgress}}Resume {{.UnitName}} {{.AtUnit}}{{else}}Read{{end}}</a>{{end}}{{end}}`,
 		"templates/book_reader.html": `{{define "content"}}<div id="bookReader" data-kind="{{.Kind}}" ` +
@@ -207,7 +223,7 @@ func TestNewValidTemplates(t *testing.T) {
 		t.Fatal("New() returned nil handler")
 	}
 	// Verify all page templates are compiled
-	expectedPages := 43
+	expectedPages := 44
 	if len(h.tpls) != expectedPages {
 		t.Fatalf("expected %d templates, got %d", expectedPages, len(h.tpls))
 	}

@@ -107,8 +107,8 @@ func (s *Scanner) buildCoverThumb(ctx context.Context, absPath, format, dst stri
 			return errNoCover
 		}
 		entry = m.CoverEntry
-	case "cbz":
-		names, err := CBZPages(absPath)
+	case "cbz", "cbr":
+		names, err := ComicPages(absPath)
 		if err != nil {
 			return err
 		}
@@ -117,7 +117,11 @@ func (s *Scanner) buildCoverThumb(ctx context.Context, absPath, format, dst stri
 		return errNoCover
 	}
 
-	rc, err := ZipEntry(absPath, entry)
+	open := ZipEntry
+	if format == "cbz" || format == "cbr" {
+		open = ComicEntry
+	}
+	rc, err := open(absPath, entry)
 	if err != nil {
 		return err
 	}

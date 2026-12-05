@@ -6,6 +6,37 @@ import (
 	"testing"
 )
 
+func TestDownloadsDirReadsXDGAndNeverWatchesHome(t *testing.T) {
+	home := t.TempDir()
+	cfg := filepath.Join(home, "cfg")
+	if err := os.MkdirAll(cfg, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	t.Setenv("HESPERA_DOWNLOADS_DIR", "")
+	dirs := filepath.Join(cfg, "user-dirs.dirs")
+	if got := downloadsDir(); got != filepath.Join(home, "Downloads") {
+		t.Fatalf("no user-dirs: %q", got)
+	}
+	os.WriteFile(dirs, []byte("# comment\nXDG_DOWNLOAD_DIR=\"$HOME/Téléchargements\"\n"), 0o644)
+	if got := downloadsDir(); got != filepath.Join(home, "Téléchargements") {
+		t.Fatalf("localized: %q", got)
+	}
+	os.WriteFile(dirs, []byte("XDG_DOWNLOAD_DIR=\"$HOME/\"\n"), 0o644)
+	if got := downloadsDir(); got != filepath.Join(home, "Downloads") {
+		t.Fatalf("a disabled XDG folder ($HOME) must not be watched: %q", got)
+	}
+	t.Setenv("HESPERA_DOWNLOADS_DIR", "off")
+	if got := downloadsDir(); got != "" {
+		t.Fatalf("off: %q", got)
+	}
+	t.Setenv("HESPERA_DOWNLOADS_DIR", "/srv/dl")
+	if got := downloadsDir(); got != "/srv/dl" {
+		t.Fatalf("explicit: %q", got)
+	}
+}
+
 func TestFromEnvDefaults(t *testing.T) {
 	// Clear any env vars that might interfere.
 	for _, k := range []string{

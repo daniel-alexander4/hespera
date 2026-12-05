@@ -163,6 +163,39 @@ func TestMigrateRereadMisdecodedPDFTitles(t *testing.T) {
 	}
 }
 
+// TestMigrateRereadCBRs: a CBR listed before CBR was readable (no pages) is
+// queued for re-reading; one already read, and a CBZ with no pages, are not.
+func TestMigrateRereadCBRs(t *testing.T) {
+	db := migratedTestDB(t)
+	if _, err := db.Exec(`INSERT INTO libraries (name, type, root_path) VALUES ('b','books','/b')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []struct {
+		path, format string
+		pages        int
+	}{
+		{"/b/old.cbr", "cbr", 0},
+		{"/b/read.cbr", "cbr", 24},
+		{"/b/zip.cbz", "cbz", 0},
+	} {
+		if _, err := db.Exec(`INSERT INTO books (library_id, abs_path, format, page_count, mtime_unix) VALUES (1, ?, ?, ?, 99)`, r.path, r.format, r.pages); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for run := 0; run < 2; run++ {
+		if err := migrateRereadCBRs(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var old, read, zip int64
+	_ = db.QueryRow(`SELECT mtime_unix FROM books WHERE abs_path='/b/old.cbr'`).Scan(&old)
+	_ = db.QueryRow(`SELECT mtime_unix FROM books WHERE abs_path='/b/read.cbr'`).Scan(&read)
+	_ = db.QueryRow(`SELECT mtime_unix FROM books WHERE abs_path='/b/zip.cbz'`).Scan(&zip)
+	if old != 0 || read != 99 || zip != 99 {
+		t.Fatalf("mtimes old=%d read=%d zip=%d", old, read, zip)
+	}
+}
+
 // TestMigrateLibraryTypeHomeMedia proves the libraries-table rebuild renames
 // 'photos' → 'home_media' (dropping the dead 'home_videos') while preserving row
 // ids and child FKs, and enforces the new CHECK afterward.

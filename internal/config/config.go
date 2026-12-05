@@ -37,6 +37,11 @@ type Config struct {
 	// file changes), so they get a size cap but no age TTL — eviction is LRU
 	// via serve-time touches.
 	TrickplayCacheMaxBytes int64
+	// DownloadsDir is the user's browser Downloads folder, watched (only after
+	// the user follows a download link from a Books tab) for files to add to
+	// the library — internal/incoming. "" turns that off: the zero value, so a
+	// Config built in a test never points at a real home directory.
+	DownloadsDir string
 }
 
 func FromEnv() Config {
@@ -81,7 +86,54 @@ func FromEnv() Config {
 		TrickplayCacheMaxBytes: parsePositiveInt64Default(
 			os.Getenv("HESPERA_TRICKPLAY_CACHE_MAX_BYTES"), 10<<30,
 		),
+		DownloadsDir: downloadsDir(),
 	}
+}
+
+// downloadsDir is HESPERA_DOWNLOADS_DIR ("off" turns watching off), else the
+// user's Downloads folder: XDG_DOWNLOAD_DIR from ~/.config/user-dirs.dirs when
+// it is set there (it is localized — "Téléchargements" — on a non-English
+// desktop), else ~/Downloads.
+func downloadsDir() string {
+	switch v := os.Getenv("HESPERA_DOWNLOADS_DIR"); v {
+	case "off":
+		return ""
+	case "":
+	default:
+		return v
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	if d := xdgDownloadDir(home); d != "" {
+		return d
+	}
+	return filepath.Join(home, "Downloads")
+}
+
+func xdgDownloadDir(home string) string {
+	cfg := os.Getenv("XDG_CONFIG_HOME")
+	if cfg == "" {
+		cfg = filepath.Join(home, ".config")
+	}
+	data, err := os.ReadFile(filepath.Join(cfg, "user-dirs.dirs"))
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		v, ok := strings.CutPrefix(strings.TrimSpace(line), "XDG_DOWNLOAD_DIR=")
+		if !ok {
+			continue
+		}
+		v = strings.Replace(strings.Trim(v, `"`), "$HOME", home, 1)
+		if !filepath.IsAbs(v) || filepath.Clean(v) == filepath.Clean(home) {
+			// XDG sets a disabled folder to $HOME itself: never watch all of it.
+			return ""
+		}
+		return filepath.Clean(v)
+	}
+	return ""
 }
 
 func (c Config) Validate() error {
@@ -119,6 +171,9 @@ func (c Config) Validate() error {
 	}
 	if c.TrickplayCacheMaxBytes < 0 {
 		return errors.New("HESPERA_TRICKPLAY_CACHE_MAX_BYTES must be >= 0")
+	}
+	if c.DownloadsDir != "" && !filepath.IsAbs(c.DownloadsDir) {
+		return fmt.Errorf("HESPERA_DOWNLOADS_DIR must be absolute (or \"off\"): %q", c.DownloadsDir)
 	}
 	return nil
 }

@@ -25,7 +25,6 @@ import (
 	"html/template"
 	"io"
 	"log/slog"
-	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
@@ -202,6 +201,7 @@ func (h *Handler) booksSheet(w http.ResponseWriter, r *http.Request) {
 	data["Libraries"] = libs
 	data["CatalogDate"] = h.sheetCatalog.RefreshedAt().Format("2 Jan 2006")
 	data["CatalogRefreshing"] = job.Active
+	data["Incoming"] = h.incomingTray(r, intakeSheet.Key)
 
 	listKind, listValue := "", ""
 	switch {
@@ -425,6 +425,7 @@ func (h *Handler) booksSheetIMSLP(w http.ResponseWriter, r *http.Request) {
 	if lib, ok := h.freeTarget(ctx, libs); ok {
 		data["Library"] = lib
 		data["HasLibrary"] = true
+		data["Incoming"] = h.incomingTray(r, intakeSheet.Key)
 	}
 	tctx, cancel := context.WithTimeout(ctx, imslpTimeout)
 	defer cancel()
@@ -733,141 +734,4 @@ func fileIsPDF(p string) bool {
 		return false
 	}
 	return sheetmusic.IsPDF(head)
-}
-
-// --- Add a PDF -----------------------------------------------------------------
-
-// booksSheetUpload files a PDF the user downloaded in their browser (from IMSLP
-// or CPDL, whose files Hespera cannot fetch) under Sheet Music in the target
-// library, and opens it. The body is streamed straight into a hidden temp in
-// the destination folder, never held in memory.
-func (h *Handler) booksSheetUpload(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-	ctx := r.Context()
-	back := "/books/sheet"
-	fail := func(msg string) {
-		http.Redirect(w, r, booksBack(back, "/books/sheet", msg), http.StatusSeeOther)
-	}
-	libs, err := h.bookLibraries(ctx)
-	if err != nil {
-		httpError(w, 500, "internal server error", "load book libraries failed", "handler", "booksSheetUpload", "err", err)
-		return
-	}
-	lib, ok := h.freeTarget(ctx, libs)
-	if !ok {
-		fail("Set up a Books library first.")
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes+(1<<20))
-	mr, err := r.MultipartReader()
-	if err != nil {
-		fail("Choose a PDF file to add.")
-		return
-	}
-	dir := filepath.Join(lib.Root, sheetmusic.Folder)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		fail("Couldn't create the Sheet Music folder: " + err.Error())
-		return
-	}
-	if _, err := pathguard.ResolveExistingUnderRoot(h.cfg.MediaRoot, dir); err != nil {
-		fail("The library folder leads outside your media folder.")
-		return
-	}
-	sweepStaleDownloads(dir)
-
-	var saved string
-	for {
-		part, err := mr.NextPart()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			fail("The upload didn't arrive whole.")
-			return
-		}
-		switch part.FormName() {
-		case "back":
-			b, _ := io.ReadAll(io.LimitReader(part, 2048))
-			back = string(b)
-		case "file":
-			if saved != "" || part.FileName() == "" {
-				continue
-			}
-			saved, err = savePDFUpload(part, dir)
-			if err != nil {
-				fail(err.Error())
-				return
-			}
-		}
-		part.Close()
-	}
-	if saved == "" {
-		fail("Choose a PDF file to add.")
-		return
-	}
-	scanner := bookscan.New(h.cfg, h.db)
-	bookID, err := scanner.ScanFile(ctx, lib.ID, saved)
-	if err != nil {
-		slog.Warn("sheet upload: ingest failed", "path", saved, "err", err)
-		fail("The PDF was saved but couldn't be added to the library: " + err.Error())
-		return
-	}
-	h.enqueueBookThumbs(lib.ID, scanner)
-	slog.Info("sheet upload", "library_id", lib.ID, "book_id", bookID)
-	http.Redirect(w, r, fmt.Sprintf("/books/view?id=%d", bookID), http.StatusSeeOther)
-}
-
-// savePDFUpload streams one uploaded file into dir under its own (safe) name,
-// refusing anything that isn't a PDF. A name already taken gets " (2)", " (3)"…
-func savePDFUpload(part *multipart.Part, dir string) (string, error) {
-	tmp, err := os.CreateTemp(dir, ".hespera-dl-*")
-	if err != nil {
-		return "", err
-	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
-	n, err := io.Copy(tmp, io.LimitReader(part, maxUploadBytes+1))
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	var tooBig *http.MaxBytesError
-	switch {
-	case errors.As(err, &tooBig) || n > maxUploadBytes:
-		return "", fmt.Errorf("that file is larger than %d MB", maxUploadBytes>>20)
-	case err != nil:
-		return "", errors.New("the upload didn't arrive whole")
-	case !fileIsPDF(tmpName):
-		return "", errors.New("that file isn't a PDF")
-	}
-	raw := strings.ReplaceAll(part.FileName(), "\\", "/")
-	base := path.Base(raw)
-	base = strings.TrimSuffix(base, path.Ext(base))
-	name := gutenberg.SafeName(base, "Sheet music")
-	for i := 1; i < 1000; i++ {
-		candidate := name + ".pdf"
-		if i > 1 {
-			candidate = fmt.Sprintf("%s (%d).pdf", name, i)
-		}
-		dst := filepath.Join(dir, candidate)
-		if !pathguard.WithinRoot(dst, dir) {
-			return "", errors.New("couldn't work out where to save that file")
-		}
-		// Link rather than rename: a link fails when the name is taken, where
-		// a rename would replace whatever another upload just put there.
-		if err := os.Link(tmpName, dst); err == nil {
-			return dst, nil
-		} else if !errors.Is(err, os.ErrExist) {
-			if _, serr := os.Stat(dst); serr == nil {
-				continue
-			}
-			if rerr := os.Rename(tmpName, dst); rerr != nil {
-				return "", rerr
-			}
-			return dst, nil
-		}
-	}
-	return "", errors.New("too many files with that name")
 }
