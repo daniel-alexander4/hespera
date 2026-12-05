@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"hespera/internal/bookscan"
+	"hespera/internal/gutenberg"
 )
 
 // The books vertical's browse/read surfaces. Reading happens in the app window
@@ -49,9 +50,11 @@ func (h *Handler) booksHome(w http.ResponseWriter, r *http.Request) {
 	}
 	nav, offset := paginate(pageParam(r), total, "/books")
 
+	// Same sort key as Free books, so a quote-led Gutenberg title files under
+	// its first word in both tabs.
 	rows, err := h.db.QueryContext(ctx, `
 SELECT id, title, author, thumb_path FROM books
-ORDER BY title COLLATE NOCASE, id LIMIT ? OFFSET ?`, listPageSize, offset)
+ORDER BY `+gutenberg.TitleSort("title")+`, id LIMIT ? OFFSET ?`, listPageSize, offset)
 	if err != nil {
 		httpError(w, 500, "internal server error", "load books failed", "handler", "booksHome", "err", err)
 		return

@@ -302,6 +302,19 @@ func queryFacets(ctx context.Context, db *sql.DB, query string, args []any) ([]F
 	return out, rows.Err()
 }
 
+// sortPunct is what a title's sort key skips at the front: quote marks,
+// brackets, ellipses and dashes. 1,215 of Gutenberg's 78,518 titles start with
+// one (248 with '"'), and sorting on the raw title filed all of them ahead of A.
+// Articles are deliberately kept — every other Hespera grid sorts "The Hobbit"
+// under T, and the two Books tabs must agree.
+const sortPunct = `"'“”‘’„«»()[]{}.…-–—_*¡¿ `
+
+// TitleSort is the SQL ORDER BY key for a title column: the title without its
+// leading punctuation, case-folded. Free books and My books both sort by it.
+func TitleSort(col string) string {
+	return "ltrim(" + col + ", '" + strings.ReplaceAll(sortPunct, "'", "''") + "') COLLATE NOCASE"
+}
+
 // SearchTitles pages through books whose title contains q, titles that start
 // with q first.
 func (s *Store) SearchTitles(ctx context.Context, q, lang string, limit, offset int) ([]Card, int, error) {
@@ -311,7 +324,7 @@ func (s *Store) SearchTitles(ctx context.Context, q, lang string, limit, offset 
 	return s.cards(ctx,
 		"FROM books b WHERE b.title LIKE ? ESCAPE '\\' AND "+where,
 		append([]any{like}, args...),
-		"ORDER BY (b.title LIKE ? ESCAPE '\\') DESC, b.title COLLATE NOCASE, b.id",
+		"ORDER BY (b.title LIKE ? ESCAPE '\\') DESC, "+TitleSort("b.title")+", b.id",
 		[]any{prefix}, limit, offset)
 }
 
@@ -322,7 +335,7 @@ func (s *Store) ListFacet(ctx context.Context, kind, value, lang string, limit, 
 	return s.cards(ctx,
 		"FROM facets f JOIN books b ON b.id = f.book_id WHERE f.kind = ? AND f.value = ? AND "+where,
 		append([]any{kind, value}, args...),
-		"ORDER BY b.title COLLATE NOCASE, b.id", nil, limit, offset)
+		"ORDER BY "+TitleSort("b.title")+", b.id", nil, limit, offset)
 }
 
 func (s *Store) cards(ctx context.Context, from string, args []any, order string, orderArgs []any, limit, offset int) ([]Card, int, error) {

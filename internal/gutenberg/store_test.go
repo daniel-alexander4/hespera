@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -120,5 +121,42 @@ func TestStoreCategoryCacheFollowsARefresh(t *testing.T) {
 	hit[0].Count = 99
 	if again, _ := s.Categories(ctx, ""); again[0].Count != 1 {
 		t.Fatalf("cache shared its slice with a caller: %+v", again)
+	}
+}
+
+// TestStoreTitleSortSkipsLeadingPunctuation: a quote- or ellipsis-led title
+// files under its first word, and articles are kept (the app-wide convention).
+func TestStoreTitleSortSkipsLeadingPunctuation(t *testing.T) {
+	csv := fixtureHeader + "\n" +
+		`1,Text,2000,"""Hey Ma, Where's Willie?""",en,"A, B",S,PS,Category: Mix` + "\n" +
+		`2,Text,2000,...After a Few Words...,en,"A, B",S,PS,Category: Mix` + "\n" +
+		`3,Text,2000,Zebra Days,en,"A, B",S,PS,Category: Mix` + "\n" +
+		`4,Text,2000,Apple Season,en,"A, B",S,PS,Category: Mix` + "\n" +
+		`5,Text,2000,'Mid Pleasures,en,"A, B",S,PS,Category: Mix` + "\n" +
+		`6,Text,2000,The Ballad,en,"A, B",S,PS,Category: Mix` + "\n"
+	s := OpenStore(filepath.Join(t.TempDir(), "c.sqlite"))
+	t.Cleanup(func() { _ = s.Close() })
+	if _, _, err := s.Replace(context.Background(), gz(t, csv)); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := s.ListFacet(context.Background(), KindCategory, "Mix", "", 60, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var titles []string
+	for _, c := range got {
+		titles = append(titles, c.Title)
+	}
+	want := []string{"...After a Few Words...", "Apple Season", `"Hey Ma, Where's Willie?"`, "'Mid Pleasures", "The Ballad", "Zebra Days"}
+	if strings.Join(titles, "|") != strings.Join(want, "|") {
+		t.Fatalf("order =\n %q\nwant\n %q", titles, want)
+	}
+	// Search orders the same way within its prefix-match tier.
+	got, _, err = s.SearchTitles(context.Background(), "e", "", 60, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) < 2 || got[0].Title != "...After a Few Words..." {
+		t.Fatalf("search order starts %q", got[0].Title)
 	}
 }

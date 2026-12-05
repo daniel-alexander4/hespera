@@ -224,3 +224,19 @@ func TestBookReadingProgressUpsert(t *testing.T) {
 		t.Fatalf("garbage = %d, want 400", rr.Code)
 	}
 }
+
+// TestBooksHomeSortsPastLeadingPunctuation: My books uses the same sort key as
+// Free books, so Gutenberg's quote-led titles don't all file ahead of A.
+func TestBooksHomeSortsPastLeadingPunctuation(t *testing.T) {
+	h, db := newTestHandler(t)
+	insertBook(t, db, "/b/z.epub", "epub", "Zebra Days", "", 1)
+	insertBook(t, db, "/b/h.epub", "epub", `"Hey Ma"`, "", 1)
+	insertBook(t, db, "/b/a.epub", "epub", "Apple Season", "", 1)
+	rr := httptest.NewRecorder()
+	h.booksHome(rr, httptest.NewRequest(http.MethodGet, "/books?grid=1", nil))
+	body := rr.Body.String()
+	a, hm, z := strings.Index(body, "Apple Season"), strings.Index(body, "Hey Ma"), strings.Index(body, "Zebra Days")
+	if a < 0 || hm < 0 || z < 0 || !(a < hm && hm < z) {
+		t.Fatalf("order Apple=%d Hey=%d Zebra=%d; want Apple < Hey < Zebra", a, hm, z)
+	}
+}
