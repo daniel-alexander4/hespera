@@ -101,6 +101,12 @@ type Handler struct {
 	openstax          *textbooks.Store
 	textbookMu        sync.Mutex
 	textbookDownloads map[string]bool
+	// librivoxSrc reaches archive.org for Audiobooks → Free audiobooks; a
+	// field so tests stub it. nil → the real client. librivoxAdds marks the
+	// books being added, so a second Add waits its turn.
+	librivoxSrc  librivoxFetcher
+	librivoxMu   sync.Mutex
+	librivoxAdds map[string]bool
 	// incoming watches the Downloads folder after the user follows a
 	// download link from a catalog tab (handlers_books_intake.go). nil when
 	// there is no Downloads folder — always, in a test, unless the test sets
@@ -188,6 +194,7 @@ func New(d Deps) (*Handler, error) {
 		"book_view.html",
 		"book_reader.html",
 		"audiobooks_home.html",
+		"audiobooks_free.html",
 		"audiobook_player.html",
 		"podcasts_home.html",
 		"podcast_show.html",

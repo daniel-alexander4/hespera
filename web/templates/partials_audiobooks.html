@@ -1,0 +1,10 @@
+{{/* The Audiobooks tab bar: the listener's own audiobooks and the free ones
+     they can add from LibriVox. Server-driven links like the Books tabs;
+     couch.js lands the remote's ring on the active tab when the page loads.
+     Pass "free" or "" as the dot. */}}
+{{define "audiobooks-tabs"}}
+<nav class="subtabs" aria-label="Audiobooks">
+  <a class="subtab{{if ne . "free"}} active{{end}}" href="/audiobooks"{{if ne . "free"}} aria-current="page"{{end}}>My audiobooks</a>
+  <a class="subtab{{if eq . "free"}} active{{end}}" href="/audiobooks/free"{{if eq . "free"}} aria-current="page"{{end}}>Free audiobooks</a>
+</nav>
+{{end}}

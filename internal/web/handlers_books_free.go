@@ -74,7 +74,12 @@ type bookLibrary struct {
 }
 
 func (h *Handler) bookLibraries(ctx context.Context) ([]bookLibrary, error) {
-	rows, err := h.db.QueryContext(ctx, "SELECT id, name, root_path FROM libraries WHERE type='books' ORDER BY id")
+	return h.librariesOfType(ctx, "books")
+}
+
+// librariesOfType is every library of one type, oldest first.
+func (h *Handler) librariesOfType(ctx context.Context, libType string) ([]bookLibrary, error) {
+	rows, err := h.db.QueryContext(ctx, "SELECT id, name, root_path FROM libraries WHERE type=? ORDER BY id", libType)
 	if err != nil {
 		return nil, err
 	}
@@ -499,17 +504,23 @@ func (h *Handler) booksFreeSetup(w http.ResponseWriter, r *http.Request) {
 }
 
 // ensureBooksLibrary creates a Books library (and its folder) when there is
-// none — the shared first step of both catalog tabs' Set up. folder is the
-// user's choice ("" → <media>/Books). msg is a refusal to show the user; err
-// is a failure of Hespera's own.
+// none — the shared first step of the catalog tabs' Set up.
 func (h *Handler) ensureBooksLibrary(ctx context.Context, folder string) (msg string, err error) {
-	libs, err := h.bookLibraries(ctx)
+	return h.ensureLibrary(ctx, "books", "Books", folder)
+}
+
+// ensureLibrary creates a library of libType named name (and its folder)
+// when there is none of that type. folder is the user's choice ("" →
+// <media>/<name>). msg is a refusal to show the user; err is a failure of
+// Hespera's own.
+func (h *Handler) ensureLibrary(ctx context.Context, libType, name, folder string) (msg string, err error) {
+	libs, err := h.librariesOfType(ctx, libType)
 	if err != nil || len(libs) > 0 {
 		return "", err
 	}
 	folder = strings.TrimSpace(folder)
 	if folder == "" {
-		folder = filepath.Join(h.cfg.MediaRoot, "Books")
+		folder = filepath.Join(h.cfg.MediaRoot, name)
 	}
 	folder = filepath.Clean(folder)
 	if !filepath.IsAbs(folder) || !pathguard.WithinRoot(folder, h.cfg.MediaRoot) {
@@ -518,14 +529,14 @@ func (h *Handler) ensureBooksLibrary(ctx context.Context, folder string) (msg st
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return "Couldn't create the folder: " + err.Error(), nil
 	}
-	id, err := h.createLibrary(ctx, "Books", "books", folder)
+	id, err := h.createLibrary(ctx, name, libType, folder)
 	if err != nil {
 		return "", err
 	}
-	slog.Info("books: created books library", "library_id", id, "root", folder)
-	// The folder may already hold books; list them too.
+	slog.Info("created library", "type", libType, "library_id", id, "root", folder)
+	// The folder may already hold some; list them too.
 	if _, err := h.EnqueueLibraryScan(ctx, id, "user"); err != nil {
-		slog.Warn("books: scan of new books library failed to enqueue", "library_id", id, "err", err)
+		slog.Warn("scan of new library failed to enqueue", "type", libType, "library_id", id, "err", err)
 	}
 	return "", nil
 }

@@ -232,7 +232,23 @@ func Probe(ctx context.Context, filePath string) (*ProbeResult, error) {
 		return nil, fmt.Errorf("ffprobe acquire slot: %w", err)
 	}
 	defer release()
+	return runProbe(ctx, filePath)
+}
 
+// probeWaiting is Probe for background work: it waits for a slot for as long
+// as ctx allows instead of failing fast, then gives ffprobe Probe's 30s.
+func probeWaiting(ctx context.Context, filePath string) (*ProbeResult, error) {
+	release, err := acquireOn(ctx, ffmpegSem, false)
+	if err != nil {
+		return nil, fmt.Errorf("ffprobe acquire slot: %w", err)
+	}
+	defer release()
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return runProbe(ctx, filePath)
+}
+
+func runProbe(ctx context.Context, filePath string) (*ProbeResult, error) {
 	cmd := exec.CommandContext(ctx, "ffprobe",
 		"-v", "quiet",
 		"-print_format", "json",

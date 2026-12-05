@@ -50,7 +50,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   browser is added to your library by itself.
 - **Audiobooks** — chaptered m4b (and plain audio) with embedded covers,
   chapter skipping, variable speed, and resume to the second, played through
-  the same transport as TV and movies.
+  the same transport as TV and movies. LibriVox's free public-domain
+  recordings can be added in one press.
 - **Podcasts** — search Apple's directory or paste any RSS feed, then stream
   episodes with variable speed and resume to the second. The only part of
   Hespera that is not about files you own — nothing is downloaded and no audio
@@ -764,6 +765,22 @@ your browser is on the machine Hespera runs on. From another device, use
 **Add a comic you downloaded** (CBZ, CBR or PDF). Hespera checks what the file
 really is, so a RAR named `.zip` is filed as a CBR and an archive with no page
 images is refused.
+
+### Free audiobooks from LibriVox
+
+Audiobooks has two tabs, **My audiobooks** and **Free audiobooks**. Free
+audiobooks lists LibriVox's recordings, most listened to first, and searches
+them by title and author. LibriVox volunteers read public-domain books aloud,
+and the recordings are public domain in the USA (not necessarily in other
+countries). Hespera reads the catalog from the Internet Archive, where LibriVox
+keeps every recording, and only ever adds items LibriVox itself uploaded there.
+
+**Set up** creates an Audiobooks library if there isn't one. **Add** downloads
+the book's chaptered m4b, joins a long book's two or three parts into one file,
+and writes the title, author and cover into it, saving it as
+`<library>/LibriVox/<Author> - <Title> [<id>].m4b`. Every chapter is kept, so
+`|<` and `>|` step through them as with any audiobook. The add carries on if you
+leave the page, and the book shows **Listen** once it is in your library.
 
 ### Downloads you make in your browser
 

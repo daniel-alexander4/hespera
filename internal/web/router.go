@@ -188,6 +188,9 @@ func (h *Handler) Router() http.Handler {
 	// movie playback layer, audio-only: direct play or a progressive audio
 	// remux — never HLS, there is no video to transcode).
 	mux.HandleFunc("/audiobooks", h.audiobooksHome)
+	mux.HandleFunc("/audiobooks/free", h.audiobooksFree)
+	mux.HandleFunc("/audiobooks/free/setup", h.audiobooksFreeSetup)
+	mux.HandleFunc("/audiobooks/free/add", h.audiobooksFreeAdd)
 	mux.HandleFunc("/audiobook/player", h.audiobookPlayer)
 	mux.HandleFunc("/audiobook/playback-session", h.audiobookPlaybackSession)
 

@@ -1,0 +1,144 @@
+package iarchive
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+func testClient(t *testing.T, h http.HandlerFunc) *Client {
+	t.Helper()
+	srv := httptest.NewTLSServer(h)
+	t.Cleanup(srv.Close)
+	c := NewClientAt(srv.URL, "Hespera/test")
+	c.Transport(srv.Client().Transport)
+	return c
+}
+
+func TestRedirectAllowedOnlyUnderArchiveOrgOverHTTPS(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"https://archive.org/download/x/y.m4b":            true,
+		"https://dn710308.ca.archive.org/0/items/x/y.m4b": true,
+		"https://IA800300.US.ARCHIVE.ORG/0/items/x/y.m4b": true,
+		"http://dn710308.ca.archive.org/0/items/x/y.m4b":  false,
+		"https://evilarchive.org/x":                       false,
+		"https://archive.org.evil.com/x":                  false,
+		"https://user@dn1.archive.org/x":                  false,
+		"https://example.com/?archive.org":                false,
+	} {
+		u, err := url.Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := redirectAllowed(u); got != want {
+			t.Errorf("redirectAllowed(%s) = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+func TestTermsDropsSearchSyntax(t *testing.T) {
+	for in, want := range map[string]string{
+		`title:x OR *`:          "title x OR",
+		`"():*`:                 "",
+		`Jane Austen's Emma`:    "Jane Austen's Emma",
+		`Fïsica  universitaria`: "Fïsica universitaria",
+	} {
+		if got := Terms(in); got != want {
+			t.Errorf("Terms(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestSearchBuildsTheQueryAndReadsEveryFieldShape(t *testing.T) {
+	var got url.Values
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/advancedsearch.php" {
+			t.Errorf("path = %s", r.URL.Path)
+		}
+		got = r.URL.Query()
+		w.Write([]byte(`{"response":{"docs":[
+		  {"identifier":"art_of_war_librivox","title":"The Art of War","creator":["Sun Tzu","Lionel Giles"],"language":"eng","runtime":"1:12:14","downloads":24495013},
+		  {"identifier":"bare"},
+		  {"identifier":"../../evil","title":"evil"}
+		]}}`))
+	})
+	docs, err := c.Search(context.Background(), "collection:(x)", "Pride -austen NOT", 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One clause per word, so the words may be split between title and
+	// author; lowercased so NOT is a word; no leading "-" to negate with.
+	if q := got.Get("q"); q != "(title:(pride) OR creator:(pride)) AND (title:(austen) OR creator:(austen)) AND (title:(not) OR creator:(not)) AND collection:(x)" {
+		t.Fatalf("q = %q", q)
+	}
+	if got.Get("rows") != "7" || got.Get("sort[]") != "downloads desc" {
+		t.Fatalf("params = %v", got)
+	}
+	want := Doc{ID: "art_of_war_librivox", Title: "The Art of War", Creator: "Sun Tzu", Language: "eng", Runtime: "1:12:14", Downloads: 24495013}
+	if len(docs) != 2 || docs[0] != want || docs[1].Title != "bare" {
+		t.Fatalf("docs = %+v", docs)
+	}
+	if _, err := c.Search(context.Background(), "collection:(x)", "", 3); err != nil || got.Get("q") != "collection:(x)" {
+		t.Fatalf("no terms: q = %q, err %v", got.Get("q"), err)
+	}
+}
+
+func TestFilesSkipsUnsafeNames(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/metadata/some_item" {
+			t.Errorf("path = %s", r.URL.Path)
+		}
+		w.Write([]byte(`{"files":[
+		  {"name":"Part1.m4b","format":"Apple Audiobook","size":"1234"},
+		  {"name":"../etc/passwd","size":"1"},
+		  {"name":"/abs","size":"1"},
+		  {"name":"cover.jpg","format":"JPEG","size":99}
+		]}`))
+	})
+	files, err := c.Files(context.Background(), "some_item")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 2 || files[0] != (File{Name: "Part1.m4b", Format: "Apple Audiobook", Size: 1234}) || files[1].Size != 99 {
+		t.Fatalf("files = %+v", files)
+	}
+	if _, err := c.Files(context.Background(), "a/b"); err == nil {
+		t.Fatal("a bad identifier was fetched")
+	}
+}
+
+func TestDownloadEscapesTheNameAndHonoursTheCap(t *testing.T) {
+	var gotPath string
+	body := strings.Repeat("x", 100)
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.EscapedPath()
+		w.Write([]byte(body))
+	})
+	var buf bytes.Buffer
+	if err := c.Download(context.Background(), "item", "sub dir/A #1.m4b", &buf, 100); err != nil {
+		t.Fatal(err)
+	}
+	if gotPath != "/download/item/sub%20dir/A%20%231.m4b" || buf.Len() != 100 {
+		t.Fatalf("path %q, %d bytes", gotPath, buf.Len())
+	}
+	if err := c.Download(context.Background(), "item", "a.m4b", &bytes.Buffer{}, 99); err != ErrTooLarge {
+		t.Fatalf("over the cap = %v", err)
+	}
+	if err := c.Download(context.Background(), "item", "../x", &bytes.Buffer{}, 99); err == nil {
+		t.Fatal("a dot-dot name was fetched")
+	}
+}
+
+func TestARedirectOffArchiveOrgIsRefused(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://example.com/stolen.m4b", http.StatusFound)
+	})
+	err := c.Download(context.Background(), "item", "a.m4b", &bytes.Buffer{}, 1<<20)
+	if err == nil || !strings.Contains(err.Error(), "refusing redirect") {
+		t.Fatalf("err = %v", err)
+	}
+}

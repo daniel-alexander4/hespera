@@ -24,6 +24,7 @@ func testClient(t *testing.T, srv *httptest.Server) *Client {
 	t.Cleanup(func() { pepperCarrotBase, archiveBase = oldP, oldA })
 	c := NewClient("Hespera/test")
 	c.hc.Transport = srv.Client().Transport
+	c.ia.Transport(srv.Client().Transport)
 	return c
 }
 
@@ -160,7 +161,8 @@ func TestArchiveSearchQueryAndFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gotQ != "(title:(spirit OR collection x) OR creator:(spirit OR collection x)) AND collection:(comics) AND mediatype:(texts)" {
+	if gotQ != "(title:(spirit) OR creator:(spirit)) AND (title:(or) OR creator:(or)) AND (title:(collection) OR creator:(collection)) AND "+
+		"(title:(x) OR creator:(x)) AND collection:(comics) AND mediatype:(texts)" {
 		t.Fatalf("query = %q", gotQ)
 	}
 	if len(items) != 2 || items[0] != (ArchiveItem{ID: "TheSpirit1940", Title: "The Spirit", Creator: "Will Eisner", Year: "1940"}) || items[1].Title != "NoTitle" {

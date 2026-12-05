@@ -15,18 +15,18 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"hespera/internal/iarchive"
 )
 
-// The two hosts this package's client contacts.
-const (
-	PepperCarrotHost = "www.peppercarrot.com"
-	ArchiveHost      = "archive.org"
-)
+// PepperCarrotHost is the one host this package's own client contacts; the
+// Internet Archive is reached through internal/iarchive.
+const PepperCarrotHost = "www.peppercarrot.com"
 
 // Package vars so a test can point them at an httptest server.
 var (
 	pepperCarrotBase = "https://" + PepperCarrotHost
-	archiveBase      = "https://" + ArchiveHost
+	archiveBase      = "https://" + iarchive.Host
 )
 
 const (
@@ -35,8 +35,6 @@ const (
 	MaxEpisodeListBytes = 4 << 20
 	// MaxPageBytes bounds one Pepper&Carrot page image (~450 KB at low-res).
 	MaxPageBytes = 20 << 20
-	// maxAPIBytes bounds one Internet Archive search answer.
-	maxAPIBytes = 4 << 20
 )
 
 // ErrTooLarge reports a download past its cap.
@@ -46,6 +44,7 @@ var ErrTooLarge = errors.New("download is larger than the size limit")
 // API, and nothing else.
 type Client struct {
 	hc *http.Client
+	ia *iarchive.Client
 	ua string
 }
 
@@ -53,6 +52,7 @@ type Client struct {
 func NewClient(userAgent string) *Client {
 	return &Client{
 		ua: userAgent,
+		ia: iarchive.NewClientAt(archiveBase, userAgent),
 		hc: &http.Client{
 			Timeout: 2 * time.Minute,
 			// A redirect may only stay on the host the request went to, over

@@ -1,7 +1,9 @@
-// book_catalog.js — Books → Free books, Sheet music and Comics.
+// book_catalog.js — Books → Free books, Textbooks, Sheet music and Comics, and
+// Audiobooks → Free audiobooks.
 //
 // Add happens in place: the card's button turns into "Adding…" and then into a
-// "✓ Read" link to the book, with no page reload (a reload would lose the
+// "✓ Read" link to the book ("✓ Listen" where the form says
+// data-free-done="Listen"), with no page reload (a reload would lose the
 // scroll position and the remote's place in the grid). "Add all" walks the
 // list's cards one at a time, so the user watches each one land and
 // gutenberg.org gets one request at a time. Without JS the same forms post and
@@ -38,7 +40,7 @@
     link.className = 'btn free-add is-done';
     link.href = href;
     link.innerHTML = icon('check');
-    link.appendChild(document.createTextNode(' Read'));
+    link.appendChild(document.createTextNode(' ' + (form.dataset.freeDone || 'Read')));
     const err = form.parentElement && form.parentElement.querySelector('.free-add-error');
     if (err) err.remove();
     form.replaceWith(link);

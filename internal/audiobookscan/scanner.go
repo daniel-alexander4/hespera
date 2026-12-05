@@ -131,6 +131,23 @@ func (s *Scanner) ScanAudiobooks(ctx context.Context, jobID, libraryID int64) er
 	return nil
 }
 
+// ScanFile scans one file into an audiobooks library and returns its row id:
+// the path Audiobooks → Free audiobooks takes, so the page can link to the
+// book as soon as it's added. The library scan the caller enqueues next picks
+// up the cover (and a reprobe, if this probe failed).
+func (s *Scanner) ScanFile(ctx context.Context, libraryID int64, path string) (int64, error) {
+	clean, err := pathguard.ResolveExistingUnderRoot(filepath.Clean(s.Cfg.MediaRoot), path)
+	if err != nil {
+		return 0, err
+	}
+	if err := s.scanFile(ctx, libraryID, clean); err != nil {
+		return 0, err
+	}
+	var id int64
+	err = s.DB.QueryRowContext(ctx, "SELECT id FROM audiobooks WHERE library_id=? AND abs_path=?", libraryID, clean).Scan(&id)
+	return id, err
+}
+
 func (s *Scanner) countEligibleFiles(root string) int {
 	n := 0
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
