@@ -81,69 +81,14 @@ func (s *Scanner) ScanMovies(ctx context.Context, jobID, libraryID int64) error 
 			return nil
 		}
 
-		resolvedPath, err := pathguard.ResolveExistingUnderRoot(mediaRoot, p)
+		counted, err := s.ingestFile(ctx, libraryID, cleanRoot, mediaRoot, p)
+		if !counted {
+			return nil
+		}
 		if err != nil {
-			slog.Warn("moviescan guard", "path", p, "err", err)
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil {
-			slog.Warn("moviescan stat", "path", p, "err", err)
-			return nil
-		}
-		fileSize := info.Size()
-		mtimeUnix := info.ModTime().UTC().Unix()
-
-		// Identify from the path. Pure parsing (no I/O), so it runs every scan —
-		// including for unchanged files below — letting a re-scan reconverge titles
-		// as the parsing improves. An extras-dir file is never title-parsed
-		// (guessed_title stays '', keeping it out of matching/review); its display
-		// title derives from the filename instead.
-		var ident *MovieIdentity
-		var extraTitle string
-		extraCategory, isExtra := tvscan.ClassifyExtra(p, cleanRoot, false)
-		if isExtra {
-			extraTitle = tvscan.ExtraTitle(resolvedPath)
-		} else {
-			ident = ParseMovie(resolvedPath, cleanRoot)
-		}
-
-		// Unchanged-file fast path: skip the expensive probe but still refresh the
-		// derived title/year (and extras classification — rows predating the
-		// extras feature carry is_extra=0 until this runs).
-		var existingID, existingSize, existingMtime int64
-		err = s.DB.QueryRowContext(ctx,
-			"SELECT id, file_size_bytes, mtime_unix FROM movie_files WHERE library_id=? AND abs_path=?",
-			libraryID, resolvedPath,
-		).Scan(&existingID, &existingSize, &existingMtime)
-		if err == nil && existingSize == fileSize && existingMtime == mtimeUnix {
-			if err := s.refreshIdentity(ctx, existingID, ident, extraCategory, extraTitle); err != nil {
-				scanErrors++
-				slog.Warn("moviescan identity refresh", "path", resolvedPath, "err", err)
-			}
-			processed++
-			if processed%50 == 0 || processed == totalFiles {
-				_, _ = s.DB.ExecContext(ctx, "UPDATE scan_jobs SET progress_current=? WHERE id=?", processed, jobID)
-			}
-			return nil
-		}
-
-		container := strings.TrimPrefix(strings.ToLower(filepath.Ext(resolvedPath)), ".")
-		var streamInfoJSON string
-		probeResult, probeErr := video.Probe(ctx, resolvedPath)
-		if probeErr != nil {
-			slog.Warn("moviescan probe", "path", resolvedPath, "err", probeErr)
-			streamInfoJSON = "{}"
-		} else {
-			b, _ := json.Marshal(probeResult)
-			streamInfoJSON = string(b)
-		}
-
-		if err := s.upsertMovieFile(ctx, libraryID, resolvedPath, container, fileSize, mtimeUnix, streamInfoJSON, ident, extraCategory, extraTitle); err != nil {
 			scanErrors++
-			slog.Warn("moviescan file error", "path", resolvedPath, "err", err)
+			slog.Warn("moviescan file error", "path", p, "err", err)
 		}
-
 		processed++
 		if processed%50 == 0 || processed == totalFiles {
 			_, _ = s.DB.ExecContext(ctx, "UPDATE scan_jobs SET progress_current=? WHERE id=?", processed, jobID)
@@ -182,6 +127,93 @@ func (s *Scanner) ScanMovies(ctx context.Context, jobID, libraryID int64) error 
 		return err
 	}
 	return s.pruneMissingFiles(ctx, libraryID, cleanRoot)
+}
+
+// ingestFile records one video file p under the library rooted at cleanRoot.
+// counted is false when the file was refused before it was read (outside the
+// media root, or unstatable — both logged here); err is a failed row write.
+// The walk and ScanFile share it, so a file added on its own gets exactly the
+// row the next scan would give it.
+func (s *Scanner) ingestFile(ctx context.Context, libraryID int64, cleanRoot, mediaRoot, p string) (counted bool, err error) {
+	resolvedPath, err := pathguard.ResolveExistingUnderRoot(mediaRoot, p)
+	if err != nil {
+		slog.Warn("moviescan guard", "path", p, "err", err)
+		return false, nil
+	}
+	// Lstat, as the walk's DirEntry.Info was: a symlink's own size and mtime are
+	// what the stored (size, mtime) fast-path and relink keys were built from.
+	info, err := os.Lstat(p)
+	if err != nil {
+		slog.Warn("moviescan stat", "path", p, "err", err)
+		return false, nil
+	}
+	fileSize := info.Size()
+	mtimeUnix := info.ModTime().UTC().Unix()
+
+	// Identify from the path. Pure parsing (no I/O), so it runs every scan —
+	// including for unchanged files below — letting a re-scan reconverge titles
+	// as the parsing improves. An extras-dir file is never title-parsed
+	// (guessed_title stays '', keeping it out of matching/review); its display
+	// title derives from the filename instead.
+	var ident *MovieIdentity
+	var extraTitle string
+	extraCategory, isExtra := tvscan.ClassifyExtra(p, cleanRoot, false)
+	if isExtra {
+		extraTitle = tvscan.ExtraTitle(resolvedPath)
+	} else {
+		ident = ParseMovie(resolvedPath, cleanRoot)
+	}
+
+	// Unchanged-file fast path: skip the expensive probe but still refresh the
+	// derived title/year (and extras classification — rows predating the
+	// extras feature carry is_extra=0 until this runs).
+	var existingID, existingSize, existingMtime int64
+	err = s.DB.QueryRowContext(ctx,
+		"SELECT id, file_size_bytes, mtime_unix FROM movie_files WHERE library_id=? AND abs_path=?",
+		libraryID, resolvedPath,
+	).Scan(&existingID, &existingSize, &existingMtime)
+	if err == nil && existingSize == fileSize && existingMtime == mtimeUnix {
+		return true, s.refreshIdentity(ctx, existingID, ident, extraCategory, extraTitle)
+	}
+
+	container := strings.TrimPrefix(strings.ToLower(filepath.Ext(resolvedPath)), ".")
+	var streamInfoJSON string
+	probeResult, probeErr := video.Probe(ctx, resolvedPath)
+	if probeErr != nil {
+		slog.Warn("moviescan probe", "path", resolvedPath, "err", probeErr)
+		streamInfoJSON = "{}"
+	} else {
+		b, _ := json.Marshal(probeResult)
+		streamInfoJSON = string(b)
+	}
+	return true, s.upsertMovieFile(ctx, libraryID, resolvedPath, container, fileSize, mtimeUnix, streamInfoJSON, ident, extraCategory, extraTitle)
+}
+
+// ScanFile records one file just placed in a movies library (Movies → Free
+// movies' add) and returns its movie_files id. path must be under the
+// library's root.
+func (s *Scanner) ScanFile(ctx context.Context, libraryID int64, path string) (int64, error) {
+	var root string
+	if err := s.DB.QueryRowContext(ctx,
+		"SELECT root_path FROM libraries WHERE id=? AND type='movies'", libraryID,
+	).Scan(&root); err != nil {
+		return 0, fmt.Errorf("library %d not found or not movies: %w", libraryID, err)
+	}
+	cleanRoot, mediaRoot := filepath.Clean(root), filepath.Clean(s.Cfg.MediaRoot)
+	resolved, err := pathguard.ResolveExistingUnderRoot(cleanRoot, path)
+	if err != nil {
+		return 0, err
+	}
+	counted, err := s.ingestFile(ctx, libraryID, cleanRoot, mediaRoot, path)
+	if err != nil {
+		return 0, err
+	}
+	if !counted {
+		return 0, fmt.Errorf("%s could not be read", path)
+	}
+	var id int64
+	err = s.DB.QueryRowContext(ctx, "SELECT id FROM movie_files WHERE library_id=? AND abs_path=?", libraryID, resolved).Scan(&id)
+	return id, err
 }
 
 // upsertMovieFile inserts or updates a movie_files row. The match columns

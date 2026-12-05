@@ -133,7 +133,7 @@ func (h *Handler) librivoxCards(ctx context.Context, lib bookLibrary, books []li
 				c.InLibrary = true
 				c.AudiobookID = h.audiobookIDAt(ctx, lib.ID, dst)
 			} else {
-				c.Downloading = h.librivoxBusy(dst)
+				c.Downloading = h.freeAddBusy(dst)
 			}
 		}
 		out = append(out, c)
@@ -170,32 +170,6 @@ func (h *Handler) audiobookIDAt(ctx context.Context, libID int64, path string) i
 	var id int64
 	_ = h.db.QueryRowContext(ctx, "SELECT id FROM audiobooks WHERE library_id=? AND abs_path=?", libID, resolved).Scan(&id)
 	return id
-}
-
-func (h *Handler) librivoxBusy(dst string) bool {
-	h.librivoxMu.Lock()
-	defer h.librivoxMu.Unlock()
-	return h.librivoxAdds[dst]
-}
-
-// claimLibrivox marks dst as being added; false when it already is.
-func (h *Handler) claimLibrivox(dst string) bool {
-	h.librivoxMu.Lock()
-	defer h.librivoxMu.Unlock()
-	if h.librivoxAdds[dst] {
-		return false
-	}
-	if h.librivoxAdds == nil {
-		h.librivoxAdds = map[string]bool{}
-	}
-	h.librivoxAdds[dst] = true
-	return true
-}
-
-func (h *Handler) releaseLibrivox(dst string) {
-	h.librivoxMu.Lock()
-	delete(h.librivoxAdds, dst)
-	h.librivoxMu.Unlock()
 }
 
 // librivoxBack accepts back only when it is the tab's own page.
@@ -275,11 +249,11 @@ func (h *Handler) addLibrivox(ctx context.Context, id string) (addResult, int) {
 	defer cancelAdd()
 	state := "present"
 	if _, err := os.Stat(dst); errors.Is(err, os.ErrNotExist) {
-		if !h.claimLibrivox(dst) {
+		if !h.claimFreeAdd(dst) {
 			return fail(http.StatusConflict, "This book is already being added.")
 		}
 		err := h.downloadLibrivox(dctx, b, dst)
-		h.releaseLibrivox(dst)
+		h.releaseFreeAdd(dst)
 		if err != nil {
 			slog.Warn("librivox add", "id", b.ID, "outcome", "failed", "err", err)
 			return fail(http.StatusBadGateway, "Couldn't add this book: "+err.Error())
@@ -359,19 +333,6 @@ func (h *Handler) downloadLibrivox(ctx context.Context, b librivox.Book, dst str
 		return nil
 	}
 	return os.Rename(joined, dst)
-}
-
-// downloadTo writes one of item id's files to path.
-func downloadTo(ctx context.Context, src librivoxFetcher, id, name, path string, max int64) error {
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	err = src.Download(ctx, id, name, f, max)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	return err
 }
 
 // fileIsJPEG checks the JPEG signature.

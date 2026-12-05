@@ -1,0 +1,76 @@
+{{define "content"}}
+{{template "movies-tabs" "free"}}
+
+{{if .NeedsSetup}}
+{{/* No Movies library yet: one press creates it (and its folder). The button
+     comes before the folder field, which sits in a closed <details>, so a
+     remote reaches it without passing through a text box. */}}
+<section class="form-card free-setup">
+  <h2 class="section-title">Free movies from the Blender Foundation</h2>
+  <p>The Blender Foundation makes short animated films with its free 3D software and gives them away under Creative Commons. Each one can be added to your library in one press.</p>
+  <form method="post" action="/movies/free/setup">
+    <p>Movies will be saved in <strong>{{.DefaultFolder}}</strong>, under Blender.</p>
+    {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">{{if .Error}}Try again{{else}}Set up{{end}}</button>
+    </div>
+    <details class="free-folder">
+      <summary>Save them somewhere else</summary>
+      <div class="form-group">
+        <label for="openmovies-folder">Folder</label>
+        <input type="text" id="openmovies-folder" name="folder" class="input" value="{{.DefaultFolder}}"
+               autocomplete="off" autocapitalize="off" spellcheck="false" />
+        <small class="form-help">It must be inside your media folder ({{.MediaRoot}}). A Movies library is created for it.</small>
+      </div>
+    </details>
+  </form>
+</section>
+
+{{else}}
+<template data-free-icon="check">{{template "icon-check"}}</template>
+<div class="free-target">
+  <span>Adding to your <strong>{{.Library.Name}}</strong> library</span>
+</div>
+
+{{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+
+<h2 class="section-title">Blender open movies <span class="free-count">short films · Creative Commons Attribution</span></h2>
+
+{{/* Each card's Add downloads the film from the Internet Archive and checks
+     it against the copy the list names. A film is up to 855 MB; the add
+     carries on if the page is left (book_catalog.js shows Adding…). */}}
+<div class="band-albums-grid">
+  {{range .Cards}}
+  <div class="band-album-card band-album-card--poster free-card" data-free-card="{{.ArchiveID}}">
+    <div class="band-album-art">
+      <img src="{{.Poster}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />
+      <div class="album-art-ph" hidden>{{template "icon-film"}}</div>
+    </div>
+    <div class="band-album-meta">
+      <div class="artist-card-name" title="{{.Title}} ({{.Year}})">{{.Title}} <span class="free-count">{{.Year}}</span></div>
+      <div class="artist-card-stats" title="{{.Credit}} · {{.Licence}}">{{.Minutes}} min · {{.SizeMB}} MB · {{.Credit}} · {{.Licence}}</div>
+      {{if .FileID}}
+      <a class="btn free-add is-done" href="/movie/player?file={{.FileID}}">{{template "icon-check"}} Watch</a>
+      {{else if .InLibrary}}
+      <span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
+      {{else if .Downloading}}
+      <span class="btn free-add" aria-disabled="true"><span class="free-spinner" aria-hidden="true"></span> Adding…</span>
+      {{else}}
+      <form method="post" action="/movies/free/add" data-free-add data-free-done="Watch">
+        <input type="hidden" name="id" value="{{.ArchiveID}}" />
+        <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
+      </form>
+      <p class="form-error free-add-error" hidden></p>
+      {{end}}
+    </div>
+  </div>
+  {{end}}
+</div>
+
+{{/* The films' pages and licences, for the credit CC BY asks for. Not on the
+     TV: the remote cannot come back from another site (couch.js,
+     leavesHespera). */}}
+<p class="not-tv form-help">From the Blender Foundation, under Creative Commons Attribution:
+  {{range $i, $c := .Cards}}{{if $i}} · {{end}}<a href="{{$c.DetailsURL}}" target="_blank" rel="noopener noreferrer">{{$c.Title}}</a> (<a href="{{$c.LicenceURL}}" target="_blank" rel="noopener noreferrer">{{$c.Licence}}</a>){{end}}</p>
+{{end}}
+{{end}}

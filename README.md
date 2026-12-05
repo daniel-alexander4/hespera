@@ -33,7 +33,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   **seekable on-demand HLS transcoding** when it can't, embedded +
   on-demand OpenSubtitles subtitles, **skip-intro detected by audio
   fingerprinting**, scrub-preview thumbnails, per-episode screen-capture
-  thumbnails, Up Next auto-advance, and watched/resume tracking.
+  thumbnails, Up Next auto-advance, and watched/resume tracking. **Free
+  movies** adds the Blender Foundation's open movies in one press each.
 - **Photos** — a capture-date timeline built from EXIF (with a folders view
   and year filters); home-video clips play through the same engine as TV.
 - **Books** — EPUB, CBZ and CBR comics, and PDF in an in-app reader with covers,
@@ -799,6 +800,22 @@ and writes the title, author and cover into it, saving it as
 `<library>/LibriVox/<Author> - <Title> [<id>].m4b`. Every chapter is kept, so
 `|<` and `>|` step through them as with any audiobook. The add carries on if you
 leave the page, and the book shows **Listen** once it is in your library.
+
+### Free movies from the Blender Foundation
+
+Movies has two tabs, **My movies** and **Free movies**. Free movies lists the
+short films the Blender Foundation made with its free 3D software and released
+under Creative Commons Attribution: Elephants Dream, Big Buck Bunny, Sintel,
+Tears of Steel and Cosmos Laundromat. Each card shows the film's credit and
+licence.
+
+**Set up** creates a Movies library if there isn't one. **Add** downloads the
+film from the Internet Archive, checks it against the exact copy Hespera's list
+names (its size and SHA-1), and saves it as
+`<library>/Blender/<Title> (<Year>).<ext>`. With a TMDB key it is matched to the
+film straight away, so it appears under My movies with its poster and details;
+without one it waits in the review list like any other unmatched film. The add
+carries on if you leave the page.
 
 ### Downloads you make in your browser
 

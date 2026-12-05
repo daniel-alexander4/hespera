@@ -101,12 +101,14 @@ type Handler struct {
 	openstax          *textbooks.Store
 	textbookMu        sync.Mutex
 	textbookDownloads map[string]bool
-	// librivoxSrc reaches archive.org for Audiobooks → Free audiobooks; a
-	// field so tests stub it. nil → the real client. librivoxAdds marks the
+	// librivoxSrc reaches archive.org for Audiobooks → Free audiobooks, and
+	// openMovieSrc for Movies → Free movies; fields so tests stub them. nil →
+	// the real client. freeAdds marks the
 	// books being added, so a second Add waits its turn.
 	librivoxSrc  librivoxFetcher
-	librivoxMu   sync.Mutex
-	librivoxAdds map[string]bool
+	openMovieSrc archiveDownloader
+	freeAddMu    sync.Mutex
+	freeAdds     map[string]bool
 	// bookSaveMu serialises PDF markup saves (handlers_books_save.go), so
 	// the file-changed check and the write it guards are one step.
 	bookSaveMu sync.Mutex
@@ -198,6 +200,7 @@ func New(d Deps) (*Handler, error) {
 		"book_reader.html",
 		"audiobooks_home.html",
 		"audiobooks_free.html",
+		"movies_free.html",
 		"audiobook_player.html",
 		"podcasts_home.html",
 		"podcast_show.html",

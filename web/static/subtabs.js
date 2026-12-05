@@ -21,10 +21,16 @@
     if (!tabs.length) return;
     const panels = Array.from(document.querySelectorAll('.subtab-panel'));
 
+    // A tab only ever un-marks the tabs of its own bar: /movies has the
+    // server-driven My movies / Free movies links above its Recent / Movies
+    // buttons, and choosing Recent must leave "My movies" marked. Only a
+    // data-tab button owns panels.
     const activate = (tab) => {
-      tabs.forEach((t) => t.classList.remove('active'));
-      panels.forEach((p) => p.classList.remove('active'));
+      const bar = tab.closest('.subtabs');
+      tabs.forEach((t) => { if (t.closest('.subtabs') === bar) t.classList.remove('active'); });
       tab.classList.add('active');
+      if (!tab.hasAttribute('data-tab')) return;
+      panels.forEach((p) => p.classList.remove('active'));
       const panel = document.getElementById('tab-' + tab.getAttribute('data-tab'));
       if (panel) panel.classList.add('active');
     };

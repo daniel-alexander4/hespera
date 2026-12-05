@@ -1,0 +1,10 @@
+{{/* The Movies tab bar: the viewer's own movies and the free ones they can
+     add (the Blender Foundation's open movies). Server-driven links like the
+     Books and Audiobooks tabs; couch.js lands the remote's ring on the active
+     tab when the page loads. Pass "free" or "" as the dot. */}}
+{{define "movies-tabs"}}
+<nav class="subtabs" aria-label="Movies">
+  <a class="subtab{{if ne . "free"}} active{{end}}" href="/movies"{{if ne . "free"}} aria-current="page"{{end}}>My movies</a>
+  <a class="subtab{{if eq . "free"}} active{{end}}" href="/movies/free"{{if eq . "free"}} aria-current="page"{{end}}>Free movies</a>
+</nav>
+{{end}}

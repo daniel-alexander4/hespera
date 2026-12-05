@@ -140,7 +140,13 @@ func getPage(t *testing.T, h *Handler, target string) (int, string) {
 
 func postAdd(t *testing.T, h *Handler, ctx context.Context, id string) (int, addResult) {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/audiobooks/free/add", strings.NewReader(url.Values{"id": {id}}.Encode())).WithContext(ctx)
+	return postJSONAdd(t, h, ctx, "/audiobooks/free/add", id)
+}
+
+// postJSONAdd posts a free tab's Add as book_catalog.js does, under ctx.
+func postJSONAdd(t *testing.T, h *Handler, ctx context.Context, path, id string) (int, addResult) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(url.Values{"id": {id}}.Encode())).WithContext(ctx)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	rec := httptest.NewRecorder()

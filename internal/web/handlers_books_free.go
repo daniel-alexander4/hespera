@@ -725,6 +725,53 @@ func isZipFile(path string) bool {
 	return bytes.Equal(magic, []byte("PK\x03\x04"))
 }
 
+// archiveDownloader writes one of an archive.org item's files to w, capped
+// at max bytes. *iarchive.Client is one; the free tabs' test fakes are others.
+type archiveDownloader interface {
+	Download(ctx context.Context, id, name string, w io.Writer, max int64) error
+}
+
+// downloadTo writes one of item id's files to path.
+func downloadTo(ctx context.Context, src archiveDownloader, id, name, path string, max int64) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	err = src.Download(ctx, id, name, f, max)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+// freeAddBusy reports whether a free tab's add into dst is running.
+func (h *Handler) freeAddBusy(dst string) bool {
+	h.freeAddMu.Lock()
+	defer h.freeAddMu.Unlock()
+	return h.freeAdds[dst]
+}
+
+// claimFreeAdd marks dst as being added; false when it already is. One map for
+// every free tab: destinations never collide across libraries' folders.
+func (h *Handler) claimFreeAdd(dst string) bool {
+	h.freeAddMu.Lock()
+	defer h.freeAddMu.Unlock()
+	if h.freeAdds[dst] {
+		return false
+	}
+	if h.freeAdds == nil {
+		h.freeAdds = map[string]bool{}
+	}
+	h.freeAdds[dst] = true
+	return true
+}
+
+func (h *Handler) releaseFreeAdd(dst string) {
+	h.freeAddMu.Lock()
+	delete(h.freeAdds, dst)
+	h.freeAddMu.Unlock()
+}
+
 // sweepStaleDownloads removes temps a crashed or killed add left behind — a
 // file, or the folder a zipped sheet-music piece was being unpacked into.
 func sweepStaleDownloads(dir string) {

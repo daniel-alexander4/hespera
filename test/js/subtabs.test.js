@@ -70,3 +70,20 @@ test('clicking a data-tab-less subtab (server-tab link) stores nothing', () => {
   link.click();
   assert.strictEqual(env.window.localStorage.getItem('iso_subtab:/music'), null, 'no "null" garbage written');
 });
+
+test('a second bar of link tabs keeps its mark when a button tab is chosen', () => {
+  // /movies: My movies / Free movies links above the Recent / Movies buttons.
+  const env = loadController('subtabs.js', {
+    html: `<!DOCTYPE html><html><body>
+<nav class="subtabs"><a class="subtab active" href="/movies" id="mine">My movies</a><a class="subtab" href="/movies/free">Free movies</a></nav>
+${PAGE}</body></html>`,
+    url: 'http://localhost/movies',
+    storage: { 'iso_subtab:/movies': 'artists' },
+  });
+  env.document.dispatchEvent(new env.window.Event('turbo:load', { bubbles: true }));
+  assert.ok(env.document.getElementById('mine').classList.contains('active'), 'the restore kept the link bar marked');
+  env.document.querySelector('[data-tab="recent"]').click();
+  assert.ok(env.document.getElementById('mine').classList.contains('active'), 'a click kept the link bar marked');
+  assert.strictEqual(env.document.querySelector('[data-tab].active').getAttribute('data-tab'), 'recent');
+  assert.strictEqual(activePanel(env), 'tab-recent');
+});

@@ -1,11 +1,9 @@
 {{define "content"}}
-<div class="page-header">
-  <h1>Movies</h1>
-</div>
+{{template "movies-tabs" ""}}
 
 {{if and (not .Movies) (eq .UnmatchedCount 0)}}
 <div class="empty-state">
-  <p>No movies found. Use <a href="/libraries">Libraries</a> to add a movie library, then scan and match.</p>
+  <p>No movies found. Use <a href="/libraries">Libraries</a> to add a movie library, then scan and match, or add free ones under <a href="/movies/free">Free movies</a>.</p>
 </div>
 {{else}}
 
