@@ -709,8 +709,9 @@ marked public domain there may not be public domain where you live.
 
 The fourth Books tab, **Comics**, searches four free comic libraries at once.
 CBZ and CBR comics both open in the reader, page by page. Comics kept in one
-folder read as a series: turning past the last page of an episode opens the
-next one. **Fit to screen**, in the reader's bar, shows a whole comic or PDF
+folder read as a series: My books shows the folder as one card, which opens
+at the episode you read last (or episode 1), and turning past the last page
+of an episode opens the next one. **Fit to screen**, in the reader's bar, shows a whole comic or PDF
 page at once with nothing to scroll; turn it off to fill the width instead.
 The choice is remembered on each device.
 

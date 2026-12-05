@@ -289,7 +289,7 @@
 <h3 class="section-title">Recently Added Books</h3>
 <div class="home-carousel-row">
   {{range .RecentlyAddedBooks}}
-  <a href="/book/reader?id={{.ID}}" class="band-album-card band-album-card--poster">
+  <a href="{{.Href}}" class="band-album-card band-album-card--poster">
     <div class="band-album-art">
       {{if .HasThumb}}
       <img src="/art/book/{{.ID}}" alt="{{.Title}}" loading="lazy" />
@@ -299,7 +299,7 @@
     </div>
     <div class="band-album-meta">
       <div class="artist-card-name">{{.Title}}</div>
-      {{if .Author}}<div class="artist-card-stats">{{.Author}}</div>{{end}}
+      {{if .Episodes}}<div class="artist-card-stats">{{.Episodes}} episodes</div>{{else if .Author}}<div class="artist-card-stats">{{.Author}}</div>{{end}}
     </div>
   </a>
   {{end}}

@@ -173,6 +173,7 @@ func (h *Handler) Router() http.Handler {
 	mux.HandleFunc("/books/incoming", h.booksIncoming)
 	mux.HandleFunc("/books/incoming/arm", h.booksIncomingArm)
 	mux.HandleFunc("/book/reader", h.bookReader)
+	mux.HandleFunc("/book/series", h.bookSeries)
 	mux.HandleFunc("/book/asset/", h.bookAsset)
 	mux.HandleFunc("/book/file/", h.bookFile)
 	mux.HandleFunc("/book/reading-progress", h.bookReadingProgress)

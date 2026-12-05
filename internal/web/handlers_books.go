@@ -7,14 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"mime"
 	"net/http"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"hespera/internal/bookscan"
 	"hespera/internal/gutenberg"
@@ -31,6 +29,11 @@ type bookCard struct {
 	Title    string
 	Author   string
 	HasThumb bool
+	// Href is where the card opens: the reader for a book, /book/series for a
+	// folder of comics shown as one card (ID is then its first episode, whose
+	// cover the card shows, and Episodes counts them).
+	Href     string
+	Episodes int
 }
 
 // booksHome renders the paginated cover grid (alphabetical by title), with the
@@ -46,34 +49,23 @@ func (h *Handler) booksHome(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	var total int
-	if err := h.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM books").Scan(&total); err != nil {
-		httpError(w, 500, "internal server error", "count books failed", "handler", "booksHome", "err", err)
-		return
-	}
-	nav, offset := paginate(pageParam(r), total, "/books")
-
+	// Every row, grouped: a folder of comics is one card (a series), so the
+	// grid can't be paged in SQL — the page is cut from the grouped list.
 	// Same sort key as Free books, so a quote-led Gutenberg title files under
 	// its first word in both tabs.
-	rows, err := h.db.QueryContext(ctx, `
-SELECT id, title, author, thumb_path FROM books
-ORDER BY `+gutenberg.TitleSort("title")+`, id LIMIT ? OFFSET ?`, listPageSize, offset)
+	all, err := h.loadBookList(ctx, "ORDER BY "+gutenberg.TitleSort("title")+", id")
 	if err != nil {
 		httpError(w, 500, "internal server error", "load books failed", "handler", "booksHome", "err", err)
 		return
 	}
-	defer rows.Close()
-	cards := make([]bookCard, 0, listPageSize)
-	for rows.Next() {
-		var c bookCard
-		var thumb string
-		if err := rows.Scan(&c.ID, &c.Title, &c.Author, &thumb); err != nil {
-			httpError(w, 500, "internal server error", "scan book failed", "handler", "booksHome", "err", err)
-			return
-		}
-		c.HasThumb = thumb != "" && thumb != "unavailable"
-		cards = append(cards, c)
-	}
+	cards := groupSeries(all)
+	// Stable: equal keys keep the query's id order.
+	sort.SliceStable(cards, func(i, j int) bool {
+		return gutenberg.TitleSortKey(cards[i].Title) < gutenberg.TitleSortKey(cards[j].Title)
+	})
+	total := len(all)
+	nav, offset := paginate(pageParam(r), len(cards), "/books")
+	cards = cards[min(offset, len(cards)):min(offset+listPageSize, len(cards))]
 
 	if r.URL.Query().Get("grid") == "1" {
 		h.renderFragment(w, "books_home.html", "book-cards", map[string]any{"Cards": cards})
@@ -248,56 +240,6 @@ func (h *Handler) bookReader(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// comicNeighbors returns the comics before and after b in its own folder (0
-// where there is none): a series is a folder of episodes, ordered the way a
-// file manager lists them, so "Episode 2" comes before "Episode 10". Only the
-// folder itself counts, never one inside it, and only comics in b's library.
-func (h *Handler) comicNeighbors(ctx context.Context, b bookRow) (prev, next int64) {
-	dir := filepath.Dir(b.absPath)
-	prefix := dir + string(filepath.Separator)
-	// substr counts characters, so the prefix length is in runes, not bytes.
-	rows, err := h.db.QueryContext(ctx, `SELECT id, abs_path FROM books
-		WHERE format IN ('cbz','cbr') AND substr(abs_path, 1, ?) = ?
-		AND library_id = (SELECT library_id FROM books WHERE id=?)`,
-		utf8.RuneCountInString(prefix), prefix, b.id)
-	if err != nil {
-		slog.Warn("book reader: series lookup failed", "book_id", b.id, "err", err)
-		return 0, 0
-	}
-	defer rows.Close()
-	type ep struct {
-		id   int64
-		path string
-	}
-	var eps []ep
-	for rows.Next() {
-		var e ep
-		if rows.Scan(&e.id, &e.path) == nil && filepath.Dir(e.path) == dir {
-			eps = append(eps, e)
-		}
-	}
-	sort.Slice(eps, func(i, j int) bool {
-		a, c := filepath.Base(eps[i].path), filepath.Base(eps[j].path)
-		if a != c {
-			return bookscan.NaturalLess(a, c)
-		}
-		return eps[i].id < eps[j].id
-	})
-	for i, e := range eps {
-		if e.id != b.id {
-			continue
-		}
-		if i > 0 {
-			prev = eps[i-1].id
-		}
-		if i+1 < len(eps) {
-			next = eps[i+1].id
-		}
-		break
-	}
-	return prev, next
-}
-
 // bookAsset serves one zip entry of an EPUB/CBZ by exact name:
 // /book/asset/{id}/{entry path inside the archive}. Relative references inside
 // EPUB spine documents (images, CSS) resolve to sibling asset URLs naturally.
@@ -457,24 +399,16 @@ ON CONFLICT(book_id) DO UPDATE SET
 }
 
 // loadBookRecentlyAdded feeds home's Recently Added Books carousel — newest
-// rows across every books library.
+// rows across every books library, a series as one card placed at its newest
+// episode (so adding 39 episodes adds one card, not the whole row).
 func (h *Handler) loadBookRecentlyAdded(ctx context.Context, limit int) ([]bookCard, error) {
-	rows, err := h.db.QueryContext(ctx, `
-SELECT id, title, author, thumb_path FROM books
-ORDER BY created_at DESC, id DESC LIMIT ?`, limit)
+	all, err := h.loadBookList(ctx, "ORDER BY created_at DESC, id DESC")
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := make([]bookCard, 0, limit)
-	for rows.Next() {
-		var c bookCard
-		var thumb string
-		if err := rows.Scan(&c.ID, &c.Title, &c.Author, &thumb); err != nil {
-			return nil, err
-		}
-		c.HasThumb = thumb != "" && thumb != "unavailable"
-		out = append(out, c)
+	cards := groupSeries(all)
+	if len(cards) > limit {
+		cards = cards[:limit]
 	}
-	return out, rows.Err()
+	return cards, nil
 }

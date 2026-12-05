@@ -315,6 +315,20 @@ func TitleSort(col string) string {
 	return "ltrim(" + col + ", '" + strings.ReplaceAll(sortPunct, "'", "''") + "') COLLATE NOCASE"
 }
 
+// TitleSortKey is TitleSort computed in Go, for lists sorted after they are
+// read (My books groups a series into one card before it sorts): the same
+// leading-punctuation trim, and ASCII-only case folding like NOCASE, so a
+// list sorted here orders exactly as the SQL key would.
+func TitleSortKey(title string) string {
+	t := []byte(strings.TrimLeft(title, sortPunct))
+	for i, c := range t {
+		if 'A' <= c && c <= 'Z' {
+			t[i] = c + ('a' - 'A')
+		}
+	}
+	return string(t)
+}
+
 // SearchTitles pages through books whose title contains q, titles that start
 // with q first.
 func (s *Store) SearchTitles(ctx context.Context, q, lang string, limit, offset int) ([]Card, int, error) {
