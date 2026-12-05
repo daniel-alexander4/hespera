@@ -128,14 +128,18 @@
     if (ph) ph.hidden = false;
   }, true);
 
-  // "Getting the catalog…": poll until it is ready, then open the page.
+  // "Getting the catalog…": poll until it is ready, then open the page. The
+  // attribute names the status URL (Sheet music's catalog has its own); a bare
+  // attribute is Free books'.
   let pollTimer = null;
   function initPending() {
     clearTimeout(pollTimer);
-    if (!document.querySelector('[data-free-pending]')) return;
+    const pending = document.querySelector('[data-free-pending]');
+    if (!pending) return;
+    const statusURL = pending.getAttribute('data-free-pending') || '/books/free/status';
     const poll = async () => {
       try {
-        const res = await fetch('/books/free/status', { headers: { Accept: 'application/json' } });
+        const res = await fetch(statusURL, { headers: { Accept: 'application/json' } });
         const s = await res.json();
         if (s.ready || !s.pending) {
           if (window.Turbo) window.Turbo.visit(location.href, { action: 'replace' });

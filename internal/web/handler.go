@@ -22,6 +22,7 @@ import (
 	"hespera/internal/display"
 	"hespera/internal/gutenberg"
 	"hespera/internal/jobs"
+	"hespera/internal/sheetmusic"
 	"hespera/internal/tmdb"
 )
 
@@ -79,6 +80,11 @@ type Handler struct {
 	// Gutenberg's catalog that every search reads.
 	gutenberg gutenbergFetcher
 	catalog   *gutenberg.Store
+	// sheet reaches the Mutopia Project and IMSLP's API (Books → Sheet
+	// music); a field so tests stub it. nil → the real client. sheetCatalog
+	// is the local copy of Mutopia's catalog.
+	sheet        sheetFetcher
+	sheetCatalog *sheetmusic.Store
 	// powerOff halts the machine (the home screen's power button → POST
 	// /poweroff). A field so tests can stub it — a test that reached the real
 	// systemctl would halt the machine running the suite.
@@ -148,6 +154,8 @@ func New(d Deps) (*Handler, error) {
 		"photo_player.html",
 		"books_home.html",
 		"books_free.html",
+		"books_sheet.html",
+		"books_sheet_imslp.html",
 		"book_view.html",
 		"book_reader.html",
 		"audiobooks_home.html",
@@ -238,6 +246,7 @@ func New(d Deps) (*Handler, error) {
 		displayOutputs:   display.Outputs,
 		displaySetMode:   display.SetMode,
 		catalog:          gutenberg.OpenStore(filepath.Join(d.Cfg.DataDir, "gutenberg-catalog.sqlite")),
+		sheetCatalog:     sheetmusic.OpenStore(filepath.Join(d.Cfg.DataDir, "mutopia-catalog.dat")),
 	}
 
 	// Boot auto-resume: re-kick the scan chain of any library whose jobs the

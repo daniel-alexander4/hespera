@@ -40,7 +40,7 @@ var stubPages = []string{
 	"settings_tags.html", "tv_home.html", "tv_series.html",
 	"tv_season.html", "tv_match_review.html", "tv_player.html", "person.html",
 	"photos_home.html", "photo_view.html", "photo_player.html",
-	"books_home.html", "books_free.html", "book_view.html", "book_reader.html",
+	"books_home.html", "books_free.html", "books_sheet.html", "books_sheet_imslp.html", "book_view.html", "book_reader.html",
 	"audiobooks_home.html", "audiobook_player.html",
 	"podcasts_home.html", "podcast_show.html", "podcast_player.html",
 	"movies_home.html", "movie_detail.html", "movie_match_review.html", "movie_player.html",
@@ -117,6 +117,25 @@ func stubAssetsFS() fs.FS {
 			`{{template "free-cards" .}}{{end}}` +
 			`{{define "free-cards"}}{{range .Cards}}<div class="card" data-id="{{.ID}}">{{.Title}}|{{.Author}}` +
 			`{{if .BookID}}|read{{else if .InLibrary}}|inlib{{else}}|add{{end}}</div>{{end}}{{end}}`,
+		// Sheet music: the page's state, the three sources' sections, and
+		// each card's button state; the IMSLP work page's file rows.
+		"templates/books_sheet.html": `{{define "content"}}` +
+			`{{if .NeedsSetup}}<p id="setup">setup{{if .NeedsLibrary}} needs-library{{end}}{{if .Error}} err:{{.Error}}{{end}}</p>{{end}}` +
+			`{{if .CatalogPending}}<p id="pending">pending</p>{{end}}` +
+			`{{range .Composers}}<a class="composer" href="{{.Href}}">{{.Label}} {{.Count}}</a>{{end}}` +
+			`{{range .Instruments}}<a class="instrument" href="{{.Href}}">{{.Label}} {{.Count}}</a>{{end}}` +
+			`{{range .Categories}}<a class="cat" href="{{.Href}}">{{.Label}} {{.Count}}</a>{{end}}` +
+			`{{range .IMSLP}}<a class="imslp" href="{{.Href}}">{{.Name}}|{{.Composer}}</a>{{end}}` +
+			`{{if .IMSLPError}}<p id="imslp-error">{{.IMSLPError}}</p>{{end}}` +
+			`{{if .CPDLURL}}<a id="cpdl" href="{{.CPDLURL}}">cpdl</a>{{end}}` +
+			`{{if .Heading}}<h2>{{.Heading}}</h2>{{end}}{{if .AddAll}}<button id="addall"></button>{{end}}` +
+			`{{template "sheet-cards" .}}{{end}}` +
+			`{{define "sheet-cards"}}{{range .Cards}}<div class="card" data-id="{{.ID}}">{{.Title}}|{{.Composer}}` +
+			`{{if .BookID}}|read{{else if .InLibrary}}|inlib{{else}}|add{{end}}</div>{{end}}{{end}}`,
+		"templates/books_sheet_imslp.html": `{{define "content"}}<h1>{{.WorkName}}|{{.Composer}}</h1>` +
+			`{{if .WorkError}}<p id="err">{{.WorkError}}</p>{{end}}` +
+			`{{range .Files}}<a class="file" href="{{.Href}}">{{.Description}}|{{.Copyright}}{{if .PD}}|pd{{end}}</a>{{end}}` +
+			`{{if .HasLibrary}}<form id="upload"></form>{{end}}{{end}}`,
 		"templates/book_view.html": `{{define "content"}}<h1>{{.BookTitle}}</h1><p class="author">{{.Author}}</p>` +
 			`{{if .Readable}}<a class="read" href="/book/reader?id={{.ID}}">{{if .HasProgress}}Resume {{.UnitName}} {{.AtUnit}}{{else}}Read{{end}}</a>{{end}}{{end}}`,
 		"templates/book_reader.html": `{{define "content"}}<div id="bookReader" data-kind="{{.Kind}}" ` +
@@ -183,7 +202,7 @@ func TestNewValidTemplates(t *testing.T) {
 		t.Fatal("New() returned nil handler")
 	}
 	// Verify all page templates are compiled
-	expectedPages := 41
+	expectedPages := 43
 	if len(h.tpls) != expectedPages {
 		t.Fatalf("expected %d templates, got %d", expectedPages, len(h.tpls))
 	}

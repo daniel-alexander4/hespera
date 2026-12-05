@@ -138,9 +138,15 @@ type catalogJob struct {
 }
 
 func (h *Handler) gutenbergJob(ctx context.Context) catalogJob {
+	return h.latestCatalogJob(ctx, gutenbergCatalogJob)
+}
+
+// latestCatalogJob is the state of the newest job of a catalog-download type
+// (Gutenberg's, Mutopia's).
+func (h *Handler) latestCatalogJob(ctx context.Context, jobType string) catalogJob {
 	var status, msg string
 	err := h.db.QueryRowContext(ctx,
-		"SELECT status, error FROM scan_jobs WHERE job_type=? ORDER BY id DESC LIMIT 1", gutenbergCatalogJob,
+		"SELECT status, error FROM scan_jobs WHERE job_type=? ORDER BY id DESC LIMIT 1", jobType,
 	).Scan(&status, &msg)
 	if err != nil {
 		return catalogJob{}
@@ -443,11 +449,23 @@ func freeBackURL(r *http.Request) string {
 }
 
 // freeBack is the same-origin page an action returns to without JS: only a
-// Free-books URL, never an arbitrary one from the form.
+// Free-books or Sheet-music URL, never an arbitrary one from the form.
 func freeBack(r *http.Request, msg string) string {
-	back := r.FormValue("back")
-	if !strings.HasPrefix(back, "/books/free") || strings.HasPrefix(back, "//") {
-		back = "/books/free"
+	return booksBack(r.FormValue("back"), "/books/free", msg)
+}
+
+// booksBack accepts back only when it is one of the two catalog tabs' own
+// pages (the library choice is shared between them); anything else falls
+// back to def.
+func booksBack(back, def, msg string) string {
+	ok := false
+	for _, p := range []string{"/books/free", "/books/sheet"} {
+		if back == p || strings.HasPrefix(back, p+"?") || strings.HasPrefix(back, p+"/") {
+			ok = true
+		}
+	}
+	if !ok || strings.ContainsAny(back, "\\\r\n") {
+		back = def
 	}
 	if msg == "" {
 		return back
@@ -467,40 +485,49 @@ func (h *Handler) booksFreeSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	libs, err := h.bookLibraries(ctx)
-	if err != nil {
-		httpError(w, 500, "internal server error", "load book libraries failed", "handler", "booksFreeSetup", "err", err)
+	if msg, err := h.ensureBooksLibrary(ctx, r.FormValue("folder")); err != nil {
+		httpError(w, 500, "internal server error", "create books library failed", "handler", "booksFreeSetup", "err", err)
 		return
-	}
-	if len(libs) == 0 {
-		folder := strings.TrimSpace(r.FormValue("folder"))
-		if folder == "" {
-			folder = filepath.Join(h.cfg.MediaRoot, "Books")
-		}
-		folder = filepath.Clean(folder)
-		if !filepath.IsAbs(folder) || !pathguard.WithinRoot(folder, h.cfg.MediaRoot) {
-			http.Redirect(w, r, freeBack(r, "The folder must be inside your media folder ("+h.cfg.MediaRoot+")."), http.StatusSeeOther)
-			return
-		}
-		if err := os.MkdirAll(folder, 0o755); err != nil {
-			http.Redirect(w, r, freeBack(r, "Couldn't create the folder: "+err.Error()), http.StatusSeeOther)
-			return
-		}
-		id, err := h.createLibrary(ctx, "Books", "books", folder)
-		if err != nil {
-			httpError(w, 500, "internal server error", "create books library failed", "handler", "booksFreeSetup", "err", err)
-			return
-		}
-		slog.Info("gutenberg: created books library", "library_id", id, "root", folder)
-		// The folder may already hold books; list them too.
-		if _, err := h.EnqueueLibraryScan(ctx, id, "user"); err != nil {
-			slog.Warn("gutenberg: scan of new books library failed to enqueue", "library_id", id, "err", err)
-		}
+	} else if msg != "" {
+		http.Redirect(w, r, freeBack(r, msg), http.StatusSeeOther)
+		return
 	}
 	if !h.catalog.Ready() {
 		h.enqueueCatalogRefresh(ctx, "user")
 	}
 	http.Redirect(w, r, "/books/free", http.StatusSeeOther)
+}
+
+// ensureBooksLibrary creates a Books library (and its folder) when there is
+// none — the shared first step of both catalog tabs' Set up. folder is the
+// user's choice ("" → <media>/Books). msg is a refusal to show the user; err
+// is a failure of Hespera's own.
+func (h *Handler) ensureBooksLibrary(ctx context.Context, folder string) (msg string, err error) {
+	libs, err := h.bookLibraries(ctx)
+	if err != nil || len(libs) > 0 {
+		return "", err
+	}
+	folder = strings.TrimSpace(folder)
+	if folder == "" {
+		folder = filepath.Join(h.cfg.MediaRoot, "Books")
+	}
+	folder = filepath.Clean(folder)
+	if !filepath.IsAbs(folder) || !pathguard.WithinRoot(folder, h.cfg.MediaRoot) {
+		return "The folder must be inside your media folder (" + h.cfg.MediaRoot + ").", nil
+	}
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return "Couldn't create the folder: " + err.Error(), nil
+	}
+	id, err := h.createLibrary(ctx, "Books", "books", folder)
+	if err != nil {
+		return "", err
+	}
+	slog.Info("books: created books library", "library_id", id, "root", folder)
+	// The folder may already hold books; list them too.
+	if _, err := h.EnqueueLibraryScan(ctx, id, "user"); err != nil {
+		slog.Warn("books: scan of new books library failed to enqueue", "library_id", id, "err", err)
+	}
+	return "", nil
 }
 
 // booksFreeRefresh re-downloads the catalog now.
@@ -687,7 +714,8 @@ func isZipFile(path string) bool {
 	return bytes.Equal(magic, []byte("PK\x03\x04"))
 }
 
-// sweepStaleDownloads removes temps a crashed or killed add left behind.
+// sweepStaleDownloads removes temps a crashed or killed add left behind — a
+// file, or the folder a zipped sheet-music piece was being unpacked into.
 func sweepStaleDownloads(dir string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -699,7 +727,7 @@ func sweepStaleDownloads(dir string) {
 			continue
 		}
 		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > staleTempAge {
-			if os.Remove(filepath.Join(dir, e.Name())) == nil {
+			if os.RemoveAll(filepath.Join(dir, e.Name())) == nil {
 				removed++
 			}
 		}

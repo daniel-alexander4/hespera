@@ -230,6 +230,26 @@ func TestPDFMetaHexUTF16(t *testing.T) {
 	}
 }
 
+// TestPDFMetaOctalEscapes: LilyPond (every Mutopia score) writes the title as
+// UTF-16BE in a literal string through octal escapes, exactly as below (taken
+// from a real Mutopia PDF). Without \ddd decoding it read
+// "376377000V000o…".
+func TestPDFMetaOctalEscapes(t *testing.T) {
+	pdf := "%PDF-1.4\n<< /Title (\\376\\377\\000V\\000o\\000c\\000a\\000l\\000i\\000s\\000e\\000 \\041\\026\\000 \\0001)" +
+		" /Author (Caf\\351 \\\nAuthor\\7) >>\n%%EOF\n"
+	p := filepath.Join(t.TempDir(), "lily.pdf")
+	if err := os.WriteFile(p, []byte(pdf), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	title, author := PDFMeta(p)
+	if title != "Vocalise № 1" {
+		t.Fatalf("title = %q", title)
+	}
+	if author != "Café Author\a" {
+		t.Fatalf("author = %q (Latin-1 octal, a line continuation, a one-digit escape)", author)
+	}
+}
+
 func TestPDFMetaGarbage(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "not.pdf")
 	if err := os.WriteFile(p, []byte("not a pdf at all"), 0o644); err != nil {

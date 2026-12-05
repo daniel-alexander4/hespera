@@ -665,6 +665,9 @@ DROP INDEX IF EXISTS idx_photos_library_dir;
 	if err := migrateUncertainToUnmatched(db); err != nil {
 		return err
 	}
+	if err := migrateRereadMisdecodedPDFTitles(db); err != nil {
+		return err
+	}
 	if err := migrateIdentitiesMatchedUnmatched(db); err != nil {
 		return err
 	}
@@ -715,6 +718,17 @@ DROP INDEX IF EXISTS idx_photos_library_dir;
 // Naturally idempotent: no rows match after the first run.
 func migrateUncertainToUnmatched(db *sql.DB) error {
 	_, err := db.Exec("UPDATE music_albums SET match_status='unmatched' WHERE match_status='uncertain'")
+	return err
+}
+
+// migrateRereadMisdecodedPDFTitles queues for re-reading every PDF whose title
+// was stored before bookscan decoded octal escapes. Such a title is a UTF-16
+// one whose BOM (\376\377) came out as the digits "376377" — LilyPond writes
+// every title that way, so every Mutopia score had one. Zeroing mtime_unix
+// defeats the scanner's unchanged fast-path, so the next scan of the library
+// re-reads the file. Naturally idempotent: a re-read title no longer matches.
+func migrateRereadMisdecodedPDFTitles(db *sql.DB) error {
+	_, err := db.Exec("UPDATE books SET mtime_unix=0 WHERE format='pdf' AND title LIKE '376377%'")
 	return err
 }
 

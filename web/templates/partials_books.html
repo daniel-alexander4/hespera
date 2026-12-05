@@ -1,9 +1,27 @@
-{{/* The Books tab bar: the reader's own books, and the free ones they can
-     add. Server-driven links like Photos' tabs; couch.js lands the remote's
-     ring on the active tab when the page loads. Pass "free" or "" as the dot. */}}
+{{/* The Books tab bar: the reader's own books, the free books they can add,
+     and free sheet music. Server-driven links like Photos' tabs; couch.js
+     lands the remote's ring on the active tab when the page loads. Pass
+     "free", "sheet" or "" as the dot. */}}
 {{define "books-tabs"}}
 <nav class="subtabs" aria-label="Books">
-  <a class="subtab{{if ne . "free"}} active{{end}}" href="/books"{{if ne . "free"}} aria-current="page"{{end}}>My books</a>
+  <a class="subtab{{if and (ne . "free") (ne . "sheet")}} active{{end}}" href="/books"{{if and (ne . "free") (ne . "sheet")}} aria-current="page"{{end}}>My books</a>
   <a class="subtab{{if eq . "free"}} active{{end}}" href="/books/free"{{if eq . "free"}} aria-current="page"{{end}}>Free books</a>
+  <a class="subtab{{if eq . "sheet"}} active{{end}}" href="/books/sheet"{{if eq . "sheet"}} aria-current="page"{{end}}>Sheet music</a>
 </nav>
+{{end}}
+
+{{/* "Add a PDF": a score downloaded in the browser (from IMSLP or CPDL, whose
+     files Hespera cannot fetch itself) filed under Sheet Music. In a closed
+     <details> so the remote's ring passes over it; a file picker is a
+     pointer task anyway. data-turbo="false": a plain multipart post. */}}
+{{define "sheet-upload"}}
+<details class="sheet-upload">
+  <summary>Add a PDF you downloaded</summary>
+  <form method="post" action="/books/sheet/upload" enctype="multipart/form-data" data-turbo="false" class="sheet-upload-form">
+    <input type="hidden" name="back" value="{{.Back}}" />
+    <p class="form-help">Downloaded a score from IMSLP or CPDL? Add it here and it's saved in the <strong>{{.Library.Name}}</strong> library under Sheet Music.</p>
+    <input type="file" name="file" accept="application/pdf,.pdf" class="input" required />
+    <button type="submit" class="btn btn-primary">{{template "icon-plus"}} Add PDF</button>
+  </form>
+</details>
 {{end}}

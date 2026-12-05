@@ -470,6 +470,7 @@ Citations here use file + function names (stable) rather than line numbers
 
 ### Path & ownership
 - One row per file in `books` (`UNIQUE(library_id, abs_path)`), `format` = `epub` | `cbz` | `pdf` (readable) | `mobi`/`azw`/`azw3`/`fb2`/`cbr` (Tier 2: listed, not readable) | `''` (recognized extension but unparseable — corrupt Tier-1). **No matching and no external metadata** — everything on the row is embedded (EPUB OPF title/creator, PDF Info dict) or filename-derived (underscores read as spaces), so *everything* re-derives on rescan except reading progress.
+- Books → Free books and Books → Sheet music only **write files** into a Books library (`Project Gutenberg/…`, `Sheet Music/…`) and scan them with `bookscan.ScanFile`; the rows they produce are ordinary `books` rows with nothing on them about where the file came from. A sheet-music PDF's title is LilyPond's UTF-16 Info string, read through PDF octal escapes.
 - `page_count` = spine items (EPUB) / image pages (CBZ); 0 = unknown (PDF, Tier 2).
 - The reader re-parses the archive on open (spine/page list is **not** stored) — books are small and a zip central-directory read is milliseconds, so there is no stored reading-order blob to go stale.
 

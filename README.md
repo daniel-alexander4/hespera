@@ -29,7 +29,9 @@ Licensed under the [GNU AGPL v3](LICENSE); third-party attributions in
   embedded metadata, page turns (arrows, a remote, or the wheel), per-book resume and a Delete button that removes the book's file (metadata comes from the files
   themselves). **Free books** browses Project Gutenberg's 78,000 public-domain
   titles by category, author, subject or title and copies the ones you pick
-  into your Books library with one press each.
+  into your Books library with one press each. **Sheet music** searches the
+  Mutopia Project, IMSLP and CPDL at once; Mutopia scores are added the same
+  way, and the other two open on their own sites.
 - **Audiobooks** — chaptered m4b (and plain audio) with embedded covers,
   chapter skipping, variable speed, and resume to the second, played through
   the same transport as TV and movies.
@@ -660,6 +662,34 @@ pressing Set up again. Requests to gutenberg.org go only to that one host over
 https, identify Hespera by name as Gutenberg asks automated clients to, and are
 size-capped. A download is checked to be an EPUB before it is moved into your
 library, so a failed or half-finished one never appears there.
+
+### Sheet music
+
+The third Books tab, **Sheet music**, searches three free sheet-music libraries
+at once.
+
+The **Mutopia Project** (about 2,100 pieces, every one public domain or
+Creative Commons) works like Free books. The first visit shows **Set up**,
+which downloads Mutopia's catalog (about 1 MB) and creates the Books library if
+there isn't one yet. After that you can browse by style, search by composer,
+title, opus or instrument, and open any composer, instrumentation or style as a
+list. **Add** downloads the piece's Letter-size PDF into
+`<library>/Sheet Music/<Composer>/<Title> (mutopia-<number>).pdf`. A piece
+published as separate parts comes as a folder of PDFs, and its **Read** button
+opens the full score.
+
+**IMSLP** and **CPDL** are much bigger, but both block downloads by apps: IMSLP
+asks for a human check before each file, and CPDL puts its whole site behind a
+browser check. So Hespera only shows what they have. A search lists IMSLP's
+matching works (looked up live, only when you search), and opening one lists
+its PDF scores with IMSLP's own copyright label for each. Every score opens on
+IMSLP in your browser, where you download it yourself. CPDL is a button that
+opens CPDL's own search for the same words. Either way, **Add a PDF you
+downloaded** at the bottom of the page puts the file in `Sheet Music/` in your
+library.
+
+IMSLP's copyright labels are judged for Canada, where IMSLP is based. A score
+marked public domain there may not be public domain where you live.
 
 ### Security posture
 

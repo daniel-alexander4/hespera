@@ -75,7 +75,10 @@ func pdfInfoString(data []byte, key string) string {
 }
 
 // pdfLiteralString decodes a PDF literal string `(...)` with backslash escapes
-// and balanced nested parentheses.
+// and balanced nested parentheses. The octal escape (\ddd, one to three
+// digits) carries raw bytes: LilyPond — so every Mutopia score — writes its
+// titles as UTF-16 that way, `(\376\377\000V\000o…)`, and without it the BOM
+// and every high byte came out as digits.
 func pdfLiteralString(b []byte) (string, bool) {
 	if len(b) == 0 || b[0] != '(' {
 		return "", false
@@ -88,15 +91,32 @@ func pdfLiteralString(b []byte) (string, bool) {
 		case '\\':
 			if i+1 < len(b) {
 				i++
-				switch b[i] {
-				case 'n':
+				switch e := b[i]; {
+				case e == 'n':
 					out = append(out, '\n')
-				case 'r':
+				case e == 'r':
 					out = append(out, '\r')
-				case 't':
+				case e == 't':
 					out = append(out, '\t')
+				case e == 'b':
+					out = append(out, '\b')
+				case e == 'f':
+					out = append(out, '\f')
+				case e >= '0' && e <= '7':
+					v := int(e - '0')
+					for k := 0; k < 2 && i+1 < len(b) && b[i+1] >= '0' && b[i+1] <= '7'; k++ {
+						i++
+						v = v*8 + int(b[i]-'0')
+					}
+					out = append(out, byte(v)) // high-order overflow is ignored, per the spec
+				case e == '\r':
+					// A backslash at a line end continues the string.
+					if i+1 < len(b) && b[i+1] == '\n' {
+						i++
+					}
+				case e == '\n':
 				default:
-					out = append(out, b[i])
+					out = append(out, e)
 				}
 			}
 		case '(':

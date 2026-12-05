@@ -2889,3 +2889,27 @@ code {
   animation: free-spin 0.9s linear infinite;
 }
 @keyframes free-spin { to { transform: rotate(360deg); } }
+
+/* Books → Sheet music. Mutopia's preview is the piece's first bars, black on
+   transparent — a wide, short strip — so it sits on paper, whole. */
+.sheet-card .band-album-art { background: #fbf8f0; }
+.sheet-card .band-album-art img { object-fit: contain; padding: 0.5rem; box-sizing: border-box; }
+.sheet-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Movements of one suite share a long title prefix ("Cello Suite VI - BWV
+   1012 - …"), so one truncated line would make them all look alike. */
+.sheet-card .artist-card-name {
+  white-space: normal;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.sheet-files-note { margin: 0 0 0.75rem; }
+.sheet-more { margin-top: -0.5rem; }
+.sheet-works { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.75rem; max-width: 52rem; }
+.sheet-work { justify-content: flex-start; text-align: left; gap: 0.5rem; }
+.sheet-work-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-files { list-style: none; padding: 0; margin: 0 0 1.5rem; display: flex; flex-direction: column; gap: 0.4rem; max-width: 60rem; }
+.sheet-file { width: 100%; justify-content: flex-start; text-align: left; gap: 0.6rem; flex-wrap: wrap; }
+.sheet-file-name { font-weight: 600; }
+.sheet-upload { margin-top: 2rem; max-width: 42rem; }
+.sheet-upload summary { cursor: pointer; color: var(--text-muted); }
+.sheet-upload-form { display: flex; flex-direction: column; align-items: flex-start; gap: 0.6rem; margin-top: 0.6rem; }
+.sheet-upload-form .input[type="file"] { width: auto; }

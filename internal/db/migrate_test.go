@@ -124,6 +124,45 @@ func TestMigrateJobTypeRename(t *testing.T) {
 	}
 }
 
+// TestMigrateRereadMisdecodedPDFTitles: a PDF stored with a title from before
+// octal-escape decoding ("376377000V…") is queued for re-reading; a good
+// title, and a non-PDF, are not. Idempotent.
+func TestMigrateRereadMisdecodedPDFTitles(t *testing.T) {
+	db := migratedTestDB(t)
+	if _, err := db.Exec(`INSERT INTO libraries (name, type, root_path) VALUES ('b','books','/b')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []struct{ path, format, title string }{
+		{"/b/bad.pdf", "pdf", "376377000V000o000c000a000l"},
+		{"/b/good.pdf", "pdf", "Vocalise"},
+		{"/b/odd.epub", "epub", "376377 not a pdf"},
+	} {
+		if _, err := db.Exec(`INSERT INTO books (library_id, abs_path, format, title, mtime_unix) VALUES (1, ?, ?, ?, 99)`, r.path, r.format, r.title); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for run := 0; run < 2; run++ {
+		if err := migrateRereadMisdecodedPDFTitles(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := map[string]int64{}
+	rows, err := db.Query(`SELECT abs_path, mtime_unix FROM books`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p string
+		var m int64
+		_ = rows.Scan(&p, &m)
+		got[p] = m
+	}
+	if got["/b/bad.pdf"] != 0 || got["/b/good.pdf"] != 99 || got["/b/odd.epub"] != 99 {
+		t.Fatalf("mtimes after migrate: %v", got)
+	}
+}
+
 // TestMigrateLibraryTypeHomeMedia proves the libraries-table rebuild renames
 // 'photos' → 'home_media' (dropping the dead 'home_videos') while preserving row
 // ids and child FKs, and enforces the new CHECK afterward.
