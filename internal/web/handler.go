@@ -25,6 +25,7 @@ import (
 	"hespera/internal/incoming"
 	"hespera/internal/jobs"
 	"hespera/internal/sheetmusic"
+	"hespera/internal/textbooks"
 	"hespera/internal/tmdb"
 )
 
@@ -92,6 +93,14 @@ type Handler struct {
 	// episodes is Pepper&Carrot's saved episode list.
 	comicsSrc comicsFetcher
 	episodes  *comics.Store
+	// textbooksSrc reaches OpenStax and the Open Textbook Library's search
+	// API (Books → Textbooks); a field so tests stub it. nil → the real
+	// client. openstax is the saved OpenStax catalog; textbookDownloads
+	// marks the PDFs being downloaded, so a second Add waits its turn.
+	textbooksSrc      textbooksFetcher
+	openstax          *textbooks.Store
+	textbookMu        sync.Mutex
+	textbookDownloads map[string]bool
 	// incoming watches the Downloads folder after the user follows a
 	// download link from a catalog tab (handlers_books_intake.go). nil when
 	// there is no Downloads folder — always, in a test, unless the test sets
@@ -175,6 +184,7 @@ func New(d Deps) (*Handler, error) {
 		"books_sheet.html",
 		"books_sheet_imslp.html",
 		"books_comics.html",
+		"books_textbooks.html",
 		"book_view.html",
 		"book_reader.html",
 		"audiobooks_home.html",
@@ -267,6 +277,7 @@ func New(d Deps) (*Handler, error) {
 		catalog:          gutenberg.OpenStore(filepath.Join(d.Cfg.DataDir, "gutenberg-catalog.sqlite")),
 		sheetCatalog:     sheetmusic.OpenStore(filepath.Join(d.Cfg.DataDir, "mutopia-catalog.dat")),
 		episodes:         comics.OpenStore(filepath.Join(d.Cfg.DataDir, "peppercarrot-episodes.json")),
+		openstax:         textbooks.OpenStore(filepath.Join(d.Cfg.DataDir, "openstax-catalog.json")),
 	}
 	h.bgCtx, h.bgCancel = context.WithCancel(context.Background())
 	h.incoming = h.newIncoming(d.Cfg.DownloadsDir)

@@ -38,7 +38,9 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   embedded metadata, page turns (arrows, a remote, or the wheel), per-book resume and a Delete button that removes the book's file (metadata comes from the files
   themselves). **Free books** browses Project Gutenberg's 78,000 public-domain
   titles by category, author, subject or title and copies the ones you pick
-  into your Books library with one press each. **Sheet music** searches the
+  into your Books library with one press each. **Textbooks** adds OpenStax's
+  open college textbooks the same way and searches the Open Textbook Library.
+  **Sheet music** searches the
   Mutopia Project, IMSLP and CPDL at once; Mutopia scores are added the same
   way, and the other two open on their own sites. **Comics** searches
   Pepper&Carrot (added in one press), the Digital Comic Museum, Comic Book
@@ -675,9 +677,32 @@ https, identify Hespera by name as Gutenberg asks automated clients to, and are
 size-capped. A download is checked to be an EPUB before it is moved into your
 library, so a failed or half-finished one never appears there.
 
+### Textbooks
+
+The third Books tab, **Textbooks**, has open college textbooks from two
+catalogs.
+
+**OpenStax**, from Rice University, publishes about 85 textbooks anyone may
+read and share (CC BY, a few CC BY-NC-SA): calculus, physics, biology,
+chemistry, economics, history, nursing and more, some in Spanish. **Set up**
+downloads OpenStax's list of books (about 1 MB) and creates the Books library
+if there isn't one. After that you can browse by subject or search by title,
+subject or author. **Add** downloads the book's PDF from OpenStax into
+`<library>/Textbooks/<Title>.pdf`, and the book is listed under OpenStax's own
+title and authors. A textbook runs to 20–120 MB; the download carries on if
+you leave the page, and the card shows it as downloading until it's in.
+
+The **Open Textbook Library**, from the University of Minnesota, lists about
+2,000 open textbooks from many publishers, reviewed by faculty. It is a
+catalog, not a host: each book lives on its publisher's site, so a search here
+looks it up live (only when you search) and each result opens on the Open
+Textbook Library in your browser. A PDF or EPUB you download from there is
+added to `Textbooks/` by itself when your browser is on the machine Hespera
+runs on; from another device, use **Add a textbook you downloaded**.
+
 ### Sheet music
 
-The third Books tab, **Sheet music**, searches three free sheet-music libraries
+The fourth Books tab, **Sheet music**, searches three free sheet-music libraries
 at once.
 
 The **Mutopia Project** (about 2,100 pieces, every one public domain or
@@ -707,7 +732,7 @@ marked public domain there may not be public domain where you live.
 
 ### Comics
 
-The fourth Books tab, **Comics**, searches four free comic libraries at once.
+The fifth Books tab, **Comics**, searches four free comic libraries at once.
 CBZ and CBR comics both open in the reader, page by page. Comics kept in one
 folder read as a series: My books shows the folder as one card, which opens
 at the episode you read last (or episode 1), and turning past the last page
@@ -746,9 +771,10 @@ for the comic sites, a sign-in) in front of every file. Hespera does not try to
 get past those. You do, in your own browser, and the browser saves the file to
 your Downloads folder as usual.
 
-When you follow one of those links from Sheet music or Comics, Hespera watches
-your Downloads folder for the next 30 minutes. A finished file of a type that
-tab takes (a PDF for Sheet music; a CBZ, CBR or PDF for Comics) is copied into
+When you follow one of those links from Textbooks, Sheet music or Comics,
+Hespera watches your Downloads folder for the next 30 minutes. A finished file
+of a type that tab takes (a PDF or EPUB for Textbooks; a PDF for Sheet music;
+a CBZ, CBR or PDF for Comics) is copied into
 the library, checked, scanned, and then removed from Downloads. It shows up in
 a **Just added** list at the top of the tab. Files that were already in
 Downloads before you clicked are never touched, a file still being written is
@@ -772,7 +798,8 @@ media app, and in app mode it is only reachable from your own computer.
 That means anyone who can reach the port in server mode has *full* access:
 not just playback, but the tag editor (writes into your music files), the
 integrity auto-repair (the one path that rewrites media files), Free books,
-Sheet music and Comics (download or upload new files into your Books library),
+Textbooks, Sheet music and Comics (download or upload new files into your
+Books library),
 settings, and shutdown. Watching the Downloads folder can only be switched on
 from the machine Hespera runs on. The built-in CSRF guard stops hostile web pages, not direct
 network peers. Hence the loopback default: exposing Hespera to a network is
@@ -965,5 +992,5 @@ the rest — all `HESPERA_`-prefixed:
 | `HESPERA_TV_HLS_CACHE_MAX_BYTES` | 20GiB | HLS transcode cache budget |
 | `HESPERA_TV_CACHE_MAX_AGE` | 72h | HLS cache entry max age |
 | `HESPERA_TRICKPLAY_CACHE_MAX_BYTES` | 10GiB | Scrub-preview sprite cache budget |
-| `HESPERA_DOWNLOADS_DIR` | your Downloads folder | Where Books → Sheet music and Comics pick up files you download in your browser (`XDG_DOWNLOAD_DIR`, else `~/Downloads`). Must be absolute; `off` turns pickup off |
+| `HESPERA_DOWNLOADS_DIR` | your Downloads folder | Where Books → Textbooks, Sheet music and Comics pick up files you download in your browser (`XDG_DOWNLOAD_DIR`, else `~/Downloads`). Must be absolute; `off` turns pickup off |
 

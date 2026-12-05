@@ -1,12 +1,14 @@
 {{/* The Books tab bar: the reader's own books, the free books they can add,
-     free sheet music and free comics. Server-driven links like Photos' tabs;
-     couch.js lands the remote's ring on the active tab when the page loads.
-     Pass "free", "sheet", "comics" or "" as the dot. */}}
+     open textbooks, free sheet music and free comics. Server-driven links
+     like Photos' tabs; couch.js lands the remote's ring on the active tab
+     when the page loads. Pass "free", "textbooks", "sheet", "comics" or ""
+     as the dot. */}}
 {{define "books-tabs"}}
-{{$mine := and (ne . "free") (ne . "sheet") (ne . "comics")}}
+{{$mine := and (ne . "free") (ne . "textbooks") (ne . "sheet") (ne . "comics")}}
 <nav class="subtabs" aria-label="Books">
   <a class="subtab{{if $mine}} active{{end}}" href="/books"{{if $mine}} aria-current="page"{{end}}>My books</a>
   <a class="subtab{{if eq . "free"}} active{{end}}" href="/books/free"{{if eq . "free"}} aria-current="page"{{end}}>Free books</a>
+  <a class="subtab{{if eq . "textbooks"}} active{{end}}" href="/books/textbooks"{{if eq . "textbooks"}} aria-current="page"{{end}}>Textbooks</a>
   <a class="subtab{{if eq . "sheet"}} active{{end}}" href="/books/sheet"{{if eq . "sheet"}} aria-current="page"{{end}}>Sheet music</a>
   <a class="subtab{{if eq . "comics"}} active{{end}}" href="/books/comics"{{if eq . "comics"}} aria-current="page"{{end}}>Comics</a>
 </nav>
@@ -37,6 +39,19 @@
     <p class="form-help">Downloaded a comic on another device? Add it here (CBZ, CBR or PDF) and it's saved in the <strong>{{.Library.Name}}</strong> library under Comics.</p>
     <input type="file" name="file" accept=".cbz,.cbr,.zip,.rar,.pdf,application/pdf,application/zip,application/vnd.comicbook+zip,application/vnd.comicbook-rar" class="input" required />
     <button type="submit" class="btn btn-primary">{{template "icon-plus"}} Add comic</button>
+  </form>
+</details>
+{{end}}
+
+{{/* "Add a textbook": Sheet music's upload, for Textbooks. */}}
+{{define "textbooks-upload"}}
+<details class="sheet-upload">
+  <summary>Add a textbook you downloaded</summary>
+  <form method="post" action="/books/textbooks/upload" enctype="multipart/form-data" data-turbo="false" class="sheet-upload-form">
+    <input type="hidden" name="back" value="{{.Back}}" />
+    <p class="form-help">Downloaded a textbook on another device? Add it here (PDF or EPUB) and it's saved in the <strong>{{.Library.Name}}</strong> library under Textbooks.</p>
+    <input type="file" name="file" accept=".pdf,.epub,application/pdf,application/epub+zip" class="input" required />
+    <button type="submit" class="btn btn-primary">{{template "icon-plus"}} Add textbook</button>
   </form>
 </details>
 {{end}}

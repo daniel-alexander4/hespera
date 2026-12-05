@@ -459,7 +459,7 @@ func freeBack(r *http.Request, msg string) string {
 // def.
 func booksBack(back, def, msg string) string {
 	ok := false
-	for _, p := range []string{"/books/free", "/books/sheet", "/books/comics"} {
+	for _, p := range []string{"/books/free", "/books/sheet", "/books/comics", "/books/textbooks"} {
 		if back == p || strings.HasPrefix(back, p+"?") || strings.HasPrefix(back, p+"/") {
 			ok = true
 		}

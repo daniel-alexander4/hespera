@@ -3,10 +3,13 @@ package web
 // Files the user downloads in their own browser, coming into the library.
 //
 // Several of the catalog tabs' sources — IMSLP and CPDL for Sheet music, the
-// Digital Comic Museum, Comic Book Plus and the Internet Archive for Comics —
-// only let a person download: a human check, a sign-in, or both. Hespera never
-// fetches from them. The user follows the link, passes whatever the site asks,
-// and their browser saves the file. It comes into the library one of two ways:
+// Digital Comic Museum, Comic Book Plus and the Internet Archive for Comics,
+// the many sites the Open Textbook Library links to for Textbooks — are
+// left to the user's browser: most only let a person download (a human
+// check, a sign-in, or both), and the textbook sites are too many and too
+// varied to vouch for. Hespera never fetches from them. The user follows the
+// link, passes whatever the site asks, and their browser saves the file. It
+// comes into the library one of two ways:
 //
 //   - picked up from the Downloads folder (internal/incoming). Following one
 //     of those links arms the watcher for that tab; a finished file of a type
@@ -38,6 +41,7 @@ import (
 	"hespera/internal/incoming"
 	"hespera/internal/pathguard"
 	"hespera/internal/sheetmusic"
+	"hespera/internal/textbooks"
 )
 
 // intakeKind is one tab's rules for files coming in.
@@ -66,7 +70,15 @@ var (
 		NotIt: "that file isn't a comic (CBZ or CBR) or a PDF",
 		Exts:  []string{".cbz", ".cbr", ".zip", ".rar", ".pdf"},
 	}
-	intakeKinds = map[string]intakeKind{intakeSheet.Key: intakeSheet, intakeComics.Key: intakeComics}
+	intakeTextbooks = intakeKind{
+		Key: "textbooks", Folder: textbooks.Folder, Tab: "/books/textbooks", MaxBytes: textbooks.MaxPDFBytes,
+		Fallback: "Textbook", Choose: "Choose a textbook (PDF or EPUB) to add.",
+		NotIt: "that file isn't a PDF or an EPUB",
+		Exts:  []string{".pdf", ".epub"},
+	}
+	intakeKinds = map[string]intakeKind{
+		intakeSheet.Key: intakeSheet, intakeComics.Key: intakeComics, intakeTextbooks.Key: intakeTextbooks,
+	}
 )
 
 // maxComicBytes bounds one comic coming in (a scanned Golden Age issue runs
@@ -74,11 +86,16 @@ var (
 const maxComicBytes = 500 << 20
 
 // extFor reads what the file at p really is and returns the extension it is
-// filed under, or an error naming why the tab can't take it. A zip or RAR
-// must hold page images.
+// filed under, or an error naming why the tab can't take it. A comic's zip
+// or RAR must hold page images; a textbook's zip must read as an EPUB.
 func (k intakeKind) extFor(p string) (string, error) {
 	if fileIsPDF(p) {
 		return ".pdf", nil
+	}
+	if k.Key == intakeTextbooks.Key && isZipFile(p) {
+		if _, err := bookscan.ParseEPUB(p); err == nil {
+			return ".epub", nil
+		}
 	}
 	if k.Key != intakeComics.Key {
 		return "", errors.New(k.NotIt)
@@ -317,6 +334,10 @@ func (h *Handler) booksSheetUpload(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) booksComicsUpload(w http.ResponseWriter, r *http.Request) {
 	h.booksUpload(w, r, intakeComics)
+}
+
+func (h *Handler) booksTextbooksUpload(w http.ResponseWriter, r *http.Request) {
+	h.booksUpload(w, r, intakeTextbooks)
 }
 
 // booksUpload files a file the user downloaded in their browser under the

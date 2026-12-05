@@ -1,0 +1,143 @@
+{{define "content"}}
+{{template "books-tabs" "textbooks"}}
+
+{{if .NeedsSetup}}
+{{/* First visit, the Free books shape: one press does whatever is missing —
+     the Books library and OpenStax's catalog. Nothing is contacted before
+     it. */}}
+<section class="form-card free-setup">
+  <h2 class="section-title">Open textbooks</h2>
+  <p><strong>OpenStax</strong>, from Rice University, publishes college textbooks anyone may read and share: calculus, physics, biology, chemistry, economics, history and more, some in Spanish. Each one can be added to your library in one press, as a PDF.</p>
+  <p class="not-tv">Searching here also looks through <strong>the Open Textbook Library</strong>, about two thousand open textbooks from many publishers. Those open in your browser, on the site that publishes each book. When you download one there, it's added to your library by itself.</p>
+  <p>Hespera downloads OpenStax's list of books once (about 1 MB).</p>
+  <form method="post" action="/books/textbooks/setup">
+    {{if .NeedsLibrary}}
+    <p>Textbooks will be saved in <strong>{{.DefaultFolder}}</strong>, under Textbooks.</p>
+    {{else}}
+    <p>Textbooks will be saved in your <strong>{{.Library.Name}}</strong> library, under Textbooks.</p>
+    {{end}}
+    {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">{{if .Error}}Try again{{else}}Set up{{end}}</button>
+    </div>
+    {{if .NeedsLibrary}}
+    <details class="free-folder">
+      <summary>Save them somewhere else</summary>
+      <div class="form-group">
+        <label for="textbooks-folder">Folder</label>
+        <input type="text" id="textbooks-folder" name="folder" class="input" value="{{.DefaultFolder}}"
+               autocomplete="off" autocapitalize="off" spellcheck="false" />
+        <small class="form-help">It must be inside your media folder ({{.MediaRoot}}). A Books library is created for it.</small>
+      </div>
+    </details>
+    {{end}}
+  </form>
+</section>
+
+{{else}}
+<template data-free-icon="check">{{template "icon-check"}}</template>
+<form method="get" action="/books/textbooks" class="free-search" role="search">
+  <input type="search" name="q" class="input free-q" value="{{.Q}}"
+         placeholder="Search by title, subject or author" aria-label="Search textbooks" autocomplete="off" />
+  <button type="submit" class="btn btn-primary">{{template "icon-search"}} Search</button>
+</form>
+
+<div class="free-target">
+  {{if gt (len .Libraries) 1}}
+  <form method="post" action="/books/free/library" class="free-target-form">
+    <input type="hidden" name="back" value="{{$.Back}}" />
+    <label for="textbooks-library">Adding to</label>
+    <select id="textbooks-library" name="library" class="input" data-free-autosubmit>
+      {{range .Libraries}}<option value="{{.ID}}"{{if eq .ID $.Library.ID}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+    <noscript><button type="submit" class="btn btn-sm">Use</button></noscript>
+  </form>
+  {{else}}
+  <span>Adding to your <strong>{{.Library.Name}}</strong> library</span>
+  {{end}}
+</div>
+
+{{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+
+{{template "incoming-tray" .}}
+
+{{if .Searching}}
+<h2 class="section-title">From OpenStax</h2>
+{{if not .Cards}}<p class="form-help">No OpenStax book matches &ldquo;{{.Q}}&rdquo;.</p>{{end}}
+{{else}}
+<div class="free-facets">
+  {{range .Subjects}}<a class="btn free-facet{{if .Active}} is-active{{end}}" href="{{.Href}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}} <span class="free-count">{{.Count}}</span></a>{{end}}
+</div>
+<h2 class="section-title">OpenStax <span class="free-count">{{if .Subject}}{{.Subject}} · {{end}}{{len .Cards}} books · Rice University · CC BY or CC BY-NC-SA</span></h2>
+{{end}}
+
+{{if .Cards}}
+<div class="band-albums-grid book-grid">
+  {{range .Cards}}
+  <div class="band-album-card free-card textbook-card" data-free-card="{{.Slug}}">
+    <div class="band-album-art">
+      {{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />{{end}}
+      <div class="album-art-ph"{{if .Cover}} hidden{{end}}>{{template "icon-book"}}</div>
+    </div>
+    <div class="band-album-meta">
+      <div class="artist-card-name" title="{{.Title}}">{{.Title}}</div>
+      <div class="artist-card-stats" title="{{if .Byline}}{{.Byline}} · {{end}}{{.License}}">{{.Byline}}</div>
+      {{if .BookID}}
+      <a class="btn free-add is-done" href="/book/reader?id={{.BookID}}">{{template "icon-check"}} Read</a>
+      {{else if .InLibrary}}
+      <span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
+      {{else if .Downloading}}
+      <span class="btn free-add" aria-disabled="true"><span class="free-spinner" aria-hidden="true"></span> Downloading…</span>
+      {{else}}
+      <form method="post" action="/books/textbooks/add" data-free-add>
+        <input type="hidden" name="id" value="{{.Slug}}" />
+        <input type="hidden" name="back" value="{{$.Back}}" />
+        <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
+      </form>
+      <p class="form-error free-add-error" hidden></p>
+      {{end}}
+    </div>
+  </div>
+  {{end}}
+</div>
+{{end}}
+
+{{if .Searching}}
+{{/* The Open Textbook Library: a catalog whose books live on their
+     publishers' sites, so each result opens in the browser and arms the
+     Downloads watcher (data-incoming). Not on the TV: the remote cannot come
+     back from another site (couch.js, leavesHespera). */}}
+<p class="form-help tv-only">The Open Textbook Library opens in a web browser, and the remote can't find its way back from one, so it isn't searched on the TV.</p>
+<div class="not-tv">
+<h2 class="section-title">From the Open Textbook Library{{if .OTLTotal}} <span class="free-count">{{.OTLTotal}} found</span>{{end}}</h2>
+<p class="form-help">Open textbooks from many publishers, reviewed by faculty. Each opens on the Open Textbook Library, which links to the publisher's site to read or download it.</p>
+{{if .OTLError}}
+<p class="form-help">{{.OTLError}}</p>
+{{else if .OTL}}
+<div class="sheet-works">
+  {{range .OTL}}<a class="btn sheet-work" href="{{.Href}}" target="_blank" rel="noopener noreferrer" data-incoming="textbooks"><span class="sheet-work-name">{{.Title}}</span>{{if .Author}} <span class="free-count">{{.Author}}</span>{{end}}{{if .Year}} <span class="free-count">{{.Year}}</span>{{end}}{{if .License}} <span class="free-count">{{.License}}</span>{{end}} <span aria-hidden="true">&#8599;</span></a>{{end}}
+</div>
+{{else if .OTLSearched}}
+<p class="form-help">Nothing in the Open Textbook Library for &ldquo;{{.Q}}&rdquo;.</p>
+{{end}}
+{{if .OTLSearchURL}}<p><a class="btn btn-sm" href="{{.OTLSearchURL}}" target="_blank" rel="noopener noreferrer" data-incoming="textbooks">More on the Open Textbook Library &#8599;</a></p>{{end}}
+</div>
+{{else}}
+<div class="not-tv">
+<h2 class="section-title">More open textbooks</h2>
+<p class="form-help">Search above to look through the Open Textbook Library too. Its books open in your browser, and what you download there is added here.</p>
+<div class="free-facets">
+  <a class="btn" href="{{.OTLHome}}" target="_blank" rel="noopener noreferrer" data-incoming="textbooks">The Open Textbook Library &#8599;</a>
+</div>
+</div>
+{{end}}
+
+{{template "textbooks-upload" .}}
+
+<form method="post" action="/books/textbooks/refresh" class="free-catalog-note">
+  <input type="hidden" name="back" value="{{$.Back}}" />
+  <span class="form-help">OpenStax list of books from {{.ListDate}}</span>
+  <button type="submit" class="btn btn-sm">Update list</button>
+</form>
+{{end}}
+{{end}}

@@ -2886,6 +2886,8 @@ code {
 .free-heading .section-title { margin: 0; }
 .free-count { color: var(--text-muted); font-weight: 400; font-size: 0.85em; }
 .free-facets { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.25rem; }
+/* The subject being shown (Textbooks), marked like the active subtab. */
+.free-facet.is-active { background: var(--accent-bg); color: var(--page-fg); font-weight: 600; }
 .free-categories { grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); margin-bottom: 1.5rem; }
 .free-category {
   display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem;
