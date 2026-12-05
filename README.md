@@ -15,6 +15,8 @@ Licensed under the [GNU AGPL v3](LICENSE); third-party attributions in
   <img src="https://hespera.alexander4.io/img/screenshot-player.png" alt="Now playing, with synced lyrics" width="49%">
   <img src="https://hespera.alexander4.io/img/screenshot-books.png" alt="The Books library" width="49%">
   <img src="https://hespera.alexander4.io/img/screenshot-reader.png" alt="An EPUB open in the reader, laid out as pages" width="49%">
+  <img src="https://hespera.alexander4.io/img/screenshot-textbooks.png" alt="Open textbooks from OpenStax in the Textbooks tab" width="49%">
+  <img src="https://hespera.alexander4.io/img/screenshot-comics.png" alt="Free comics in the Comics tab" width="49%">
 </p>
 
 More at [hespera.alexander4.io](https://hespera.alexander4.io).
