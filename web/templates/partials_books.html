@@ -48,7 +48,7 @@
      {"Incoming": tray-data}; nil renders nothing. */}}
 {{define "incoming-tray"}}
 {{with .Incoming}}
-<section class="incoming" id="incoming" data-incoming-kind="{{.Kind}}"{{if .Armed}} data-armed="1"{{end}} aria-live="polite">
+<section class="incoming not-tv" id="incoming" data-incoming-kind="{{.Kind}}"{{if .Armed}} data-armed="1"{{end}} aria-live="polite">
   <p class="form-help">
     {{if .Armed}}<span class="free-spinner" aria-hidden="true"></span> Watching your Downloads folder.{{else}}Downloads you start from this page are added here when they finish.{{end}}
     <span class="incoming-dir">({{.Dir}})</span>

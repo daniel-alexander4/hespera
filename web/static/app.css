@@ -301,6 +301,18 @@ html.is-fullscreen [data-app-fullscreen] .fs-exit { display: flex; }
 html[data-scale="large"] .main { max-width: 1600px; }
 html[data-scale="tv"] .main { max-width: 2000px; }
 
+/* Links to other sites, on the TV (couch.js's leavesHespera keeps the remote
+   off them): a control that exists only to go out is hidden, a .not-tv block
+   (an outside source's whole section) goes with it, and a text link or a card
+   stays as what it says, without looking pressable. .tv-only is the note that
+   takes a hidden section's place. */
+html:not([data-scale="tv"]) .tv-only { display: none; }
+html[data-scale="tv"] .not-tv,
+html[data-scale="tv"] .btn[target="_blank"],
+html[data-scale="tv"] form[target="_blank"] { display: none; }
+html[data-scale="tv"] a[target="_blank"] { cursor: default; }
+html[data-scale="tv"] a[target="_blank"]:not(.band-album-card) { color: inherit; text-decoration: none; }
+
 /* Parent-navigation breadcrumb — a consistent "up to parent" trail at the top of
    every non-root page (partials_breadcrumb.html). In the content flow, so it is
    visible and remote-focusable in couch mode — and it is the only upward nav on

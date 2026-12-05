@@ -754,6 +754,12 @@ This only works for a browser on the machine Hespera runs on, since that is
 the only Downloads folder Hespera can see. Set `HESPERA_DOWNLOADS_DIR` to point
 it somewhere else, or to `off` to turn it off.
 
+On a TV (the `tv` display scale) none of this is offered. A remote has no way
+back from another website, so links that open another site are left out of
+the remote's path and do nothing when pressed, and the sections for sources
+that only work in a browser are replaced by a note. The same goes for links
+to TMDB, Wikipedia, MusicBrainz and podcast websites elsewhere in the app.
+
 ### Security posture
 
 Hespera has **no authentication layer, by design** — it is a single-machine

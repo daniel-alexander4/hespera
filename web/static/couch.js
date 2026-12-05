@@ -3,9 +3,10 @@
 // Backspace/Escape walks back up the UI) works identically on the desktop and
 // from a TV remote that emits standard key events (e.g. a Flirc dongle or BT
 // remote). There is ONE mode: only the display scale varies (html[data-scale],
-// set by the layout bootstrap from the display's physical size). The one input
-// nicety keyed to the tv scale class is auto-focusing a starting element after
-// each render (focusFirst) — on a desk it would steal focus for no benefit.
+// set by the layout bootstrap from the display's physical size). Two things are
+// keyed to the tv scale class: auto-focusing a starting element after each
+// render (focusFirst) — on a desk it would steal focus for no benefit — and
+// keeping the remote off links to other sites (leavesHespera, below).
 //
 // Back walks up the UI in stages, then goes Home:
 // dismiss an open overlay/menu → pull focus out of a subtab panel onto its
@@ -53,9 +54,31 @@
     return !d || d.open;
   };
 
+  // ---- Links to other sites, on the TV ----------------------------------------
+  // A link or form that opens another site in a new tab strands a TV: the kiosk
+  // window has no tab strip, the remote's Back does nothing on someone else's
+  // page, and its Home loads the browser's own blank home page there (walked on
+  // the Pi 5, 2026-12-05). So at the tv scale they are not in the ring and
+  // pressing one does nothing; app.css hides the ones that exist only to go out
+  // and shows text links as plain text. Keyed to the attribute, not a list of
+  // pages, so a new outside link is covered the day it is written.
+  const OUTSIDE = 'a[target="_blank"], form[target="_blank"]';
+  const leavesHespera = (el) => isTVScale() && !!(el && el.closest && el.closest(OUTSIDE));
+  // Capture on window runs before every document listener — Turbo's, and
+  // book_catalog.js's, which would otherwise arm the Downloads pickup for a
+  // download the TV cannot make.
+  const refuseOutside = (e) => {
+    if (!leavesHespera(e.target)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  window.addEventListener('click', refuseOutside, true);
+  window.addEventListener('submit', refuseOutside, true);
+
   // Focus candidates are scoped to the open overlay when one is present, so
   // arrows can't drift to the dimmed page behind it; otherwise the whole page.
-  const candidates = () => Array.from((openOverlay() || document).querySelectorAll(FOCUSABLE)).filter(visible).filter(reachable);
+  const candidates = () => Array.from((openOverlay() || document).querySelectorAll(FOCUSABLE))
+    .filter(visible).filter(reachable).filter((el) => !leavesHespera(el));
 
   const center = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
 

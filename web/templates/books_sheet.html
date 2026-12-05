@@ -6,8 +6,8 @@
      the Books library and Mutopia's catalog. Nothing is contacted before it. */}}
 <section class="form-card free-setup">
   <h2 class="section-title">Free sheet music</h2>
-  <p>Search three free sheet-music libraries at once. Scores from <strong>the Mutopia Project</strong> (over 2,000 pieces, all public domain or Creative Commons) can be added to your library in one press.</p>
-  <p><strong>IMSLP</strong> and <strong>CPDL</strong> have far more, but they only let people download, not apps. Hespera shows what they have and opens the score on their site; you can then add the PDF you download.</p>
+  <p><span class="not-tv">Search three free sheet-music libraries at once. </span>Scores from <strong>the Mutopia Project</strong> (over 2,000 pieces, all public domain or Creative Commons) can be added to your library in one press.</p>
+  <p class="not-tv"><strong>IMSLP</strong> and <strong>CPDL</strong> have far more, but they only let people download, not apps. Hespera shows what they have and opens the score on their site; you can then add the PDF you download.</p>
   <p>Hespera downloads Mutopia's catalog once (about 1&nbsp;MB) so you can browse and search it here.</p>
   <form method="post" action="/books/sheet/setup">
     {{if .NeedsLibrary}}
@@ -93,7 +93,7 @@
 <div class="band-albums-grid free-categories">
   {{range .Categories}}<a class="free-category" href="{{.Href}}"><span class="free-category-name">{{.Label}}</span> <span class="free-count">{{.Count}}</span></a>{{end}}
 </div>
-<p class="form-help sheet-more">Search above to look through IMSLP and CPDL too.</p>
+<p class="form-help sheet-more not-tv">Search above to look through IMSLP and CPDL too.</p>
 {{else if .Cards}}
 <div class="band-albums-grid book-grid" data-grid-pager data-page="{{.Page.Page}}" data-total-pages="{{.Page.TotalPages}}">
   {{template "sheet-cards" .}}
@@ -105,7 +105,10 @@
 {{/* IMSLP and CPDL: results Hespera can show but not fetch. IMSLP's are
      looked up live (only when there is a search); each opens Hespera's list
      of the work's files and their copyright labels. CPDL is a link to its
-     own search. */}}
+     own search. Not on the TV: the remote cannot come back from another site
+     (couch.js, leavesHespera). */}}
+<p class="form-help tv-only">IMSLP and CPDL open in a web browser, and the remote can't find its way back from one, so they aren't searched on the TV.</p>
+<div class="not-tv">
 <h3 class="section-title">From IMSLP</h3>
 {{if .IMSLPError}}
 <p class="form-help">{{.IMSLPError}}</p>
@@ -121,6 +124,7 @@
 <h3 class="section-title">From CPDL</h3>
 <p class="form-help">The Choral Public Domain Library has choral and vocal scores. It only works in a browser, so its search opens on its own site.</p>
 <p><a class="btn" href="{{.CPDLURL}}" target="_blank" rel="noopener noreferrer" data-incoming="sheet">Search CPDL for &ldquo;{{.Query.Q}}&rdquo; &#8599;</a></p>
+</div>
 {{end}}
 
 {{template "incoming-tray" .}}

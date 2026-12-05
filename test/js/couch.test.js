@@ -553,3 +553,65 @@ test('focusFirst landing on a text field parks it', () => {
   assert.strictEqual(env.document.activeElement.id, 'name');
   assert.ok($(env, 'name').hasAttribute('data-couch-parked'), 'a page that opens on a form does not trap the remote');
 });
+
+// ---- Links to other sites, on the TV ----------------------------------------
+// A new-tab link strands a kiosk TV (no tab strip; Back does nothing on another
+// site; Home loads the browser's blank page there). At the tv scale the ring
+// skips them and pressing one does nothing; at any other scale they work.
+const outsideMarkup = '<main>' +
+  '<a id="top" href="/books/comics">in</a>' +
+  '<a id="out" href="https://example.org/" target="_blank">out</a>' +
+  '<form id="outform" action="https://example.org/s" method="post" target="_blank"><button id="outbtn">go</button></form>' +
+  '<a id="bottom" href="/books/sheet">in</a></main>';
+const outsideBoxes = {
+  top: { x: 0, y: 0, w: 50, h: 20 },
+  out: { x: 0, y: 40, w: 50, h: 20 },
+  outbtn: { x: 0, y: 80, w: 50, h: 20 },
+  bottom: { x: 0, y: 120, w: 50, h: 20 },
+};
+
+test('on the TV the ring walks past links and forms that open another site', () => {
+  const tv = boot({ body: outsideMarkup, url: 'http://localhost/books/comics' });
+  withLayout(tv, outsideBoxes);
+  $(tv, 'top').focus();
+  pressOnEl(tv, $(tv, 'top'), 'ArrowDown');
+  assert.strictEqual(tv.document.activeElement.id, 'bottom', 'the outside link and the outside form are not stops');
+
+  const desk = boot({ body: outsideMarkup, url: 'http://localhost/books/comics', couch: false });
+  withLayout(desk, outsideBoxes);
+  $(desk, 'top').focus();
+  pressOnEl(desk, $(desk, 'top'), 'ArrowDown');
+  assert.strictEqual(desk.document.activeElement.id, 'out', 'below the tv scale an outside link is an ordinary stop');
+});
+
+test('on the TV pressing an outside link or form does nothing — and nothing downstream sees it', () => {
+  const tv = boot({ body: outsideMarkup, url: 'http://localhost/books/comics' });
+  const seen = [];
+  tv.document.addEventListener('click', () => seen.push('click'), true);
+  tv.document.addEventListener('submit', () => seen.push('submit'), true);
+  // On window too: the guard must run ahead of EVERY listener whatever order
+  // the scripts loaded in, and only a window-capture guard silences these.
+  tv.window.addEventListener('click', () => seen.push('window click'), true);
+  tv.window.addEventListener('submit', () => seen.push('window submit'), true);
+
+  const click = new tv.window.MouseEvent('click', { bubbles: true, cancelable: true });
+  $(tv, 'out').dispatchEvent(click);
+  assert.strictEqual(click.defaultPrevented, true, 'the new tab never opens');
+  const submit = new tv.window.Event('submit', { bubbles: true, cancelable: true });
+  $(tv, 'outform').dispatchEvent(submit);
+  assert.strictEqual(submit.defaultPrevented, true, 'the outside form never posts');
+  assert.deepStrictEqual(seen, [], 'document listeners (Turbo, the Downloads arming) never run');
+
+  const inside = new tv.window.MouseEvent('click', { bubbles: true, cancelable: true });
+  $(tv, 'top').dispatchEvent(inside);
+  assert.strictEqual(inside.defaultPrevented, false, 'a link inside Hespera still works');
+  assert.deepStrictEqual(seen, ['window click', 'click']);
+
+  const desk = boot({ body: outsideMarkup, url: 'http://localhost/books/comics', couch: false });
+  const deskClick = new desk.window.MouseEvent('click', { bubbles: true, cancelable: true });
+  desk.document.addEventListener('click', (e) => e.preventDefault()); // keep jsdom from navigating
+  let reached = false;
+  desk.document.addEventListener('click', () => { reached = true; }, true);
+  $(desk, 'out').dispatchEvent(deskClick);
+  assert.strictEqual(reached, true, 'below the tv scale the click goes through');
+});
