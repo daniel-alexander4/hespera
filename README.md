@@ -1,7 +1,7 @@
 # Hespera
 
-A local app for your **Music, TV, Movies, Photos, Books, and Audiobooks**,
-with automatic metadata matching. Written in Go: a single static binary that opens a chromeless app
+A local app for your **Music, TV, Movies, Photos, Books, Audiobooks and
+Podcasts**, with automatic metadata matching. Written in Go: a single static binary that opens a chromeless app
 window on your machine (loopback-only — a single-machine app, not a network
 server). SQLite storage, server-rendered HTML, no external services required to
 run. A headless server mode is also available if you want to reach it from
@@ -9,6 +9,15 @@ other devices.
 
 Licensed under the [GNU AGPL v3](LICENSE); third-party attributions in
 [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+
+<p align="center">
+  <img src="https://hespera.alexander4.io/img/screenshot-home.png" alt="Hespera's home screen" width="49%">
+  <img src="https://hespera.alexander4.io/img/screenshot-player.png" alt="Now playing, with synced lyrics" width="49%">
+  <img src="https://hespera.alexander4.io/img/screenshot-books.png" alt="The Books library" width="49%">
+  <img src="https://hespera.alexander4.io/img/screenshot-reader.png" alt="An EPUB open in the reader, laid out as pages" width="49%">
+</p>
+
+More at [hespera.alexander4.io](https://hespera.alexander4.io).
 
 ## Features
 
