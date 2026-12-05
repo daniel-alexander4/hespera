@@ -20,7 +20,11 @@
   {{/* One spine document at a time; relative hrefs inside it resolve against
        /book/asset/{id}/... naturally. sandbox without allow-scripts keeps any
        embedded JS inert; allow-same-origin lets the reader track scroll. */}}
-  <iframe class="book-reader-frame" id="bookFrame" sandbox="allow-same-origin" title="{{.BookTitle}}"></iframe>
+  {{/* The focusable stage is what the remote lands on: ←/→ there turn pages
+       (the frame itself can't take the ring). */}}
+  <div class="book-reader-stage book-reader-stage--epub" id="bookStage" tabindex="0">
+    <iframe class="book-reader-frame" id="bookFrame" sandbox="allow-same-origin" title="{{.BookTitle}}"></iframe>
+  </div>
   {{else}}
   <div class="book-reader-stage" id="bookStage" tabindex="0">
     <img class="book-reader-page" id="bookPage" alt="{{.BookTitle}}" />

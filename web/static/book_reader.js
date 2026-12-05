@@ -3,8 +3,9 @@
 // other controllers and tears its listeners down on turbo:before-cache.
 //
 // EPUB: one spine document at a time in a sandboxed same-origin iframe (its
-// relative hrefs resolve against /book/asset/{id}/... natively); Prev/Next
-// step chapters, and the scroll fraction inside the current one is tracked.
+// relative hrefs resolve against /book/asset/{id}/... natively), laid out as
+// pages; Prev/Next (or ←/→ on the focused stage) turn pages and cross chapter
+// boundaries, and the position inside a chapter is a 0..1 fraction.
 // CBZ: an image sequence; Prev/Next (or ←/→ on the focused stage) step pages.
 //
 // Progress beacons mirror media_player.js's reportProgress: 15s throttle,
@@ -20,6 +21,12 @@
   function boot() {
     const root = document.getElementById('bookReader');
     if (!root || !root.dataset.kind || root.dataset.kind === 'pdf') return;
+    // Boot once per page: a direct load fires both the ready-state boot below
+    // and Turbo's turbo:load, and a second controller on the same element
+    // doubled every listener and every progress beacon. A Turbo visit brings
+    // a new #bookReader, so the next page still boots.
+    if (root.__hesperaBooted) return;
+    root.__hesperaBooted = true;
 
     const bookID = parseInt(root.dataset.bookId, 10) || 0;
     const kind = root.dataset.kind;
@@ -29,7 +36,7 @@
 
     const assetBase = `/book/asset/${bookID}/`;
     const frame = document.getElementById('bookFrame');
-    const page = document.getElementById('bookPage');
+    const pageImg = document.getElementById('bookPage');
     const stage = document.getElementById('bookStage');
     const posLabel = document.getElementById('bookPos');
     const prevBtn = document.getElementById('bookPrevBtn');
@@ -39,25 +46,134 @@
     let restoreFraction = parseFloat(root.dataset.startFraction) || 0;
     let lastReport = 0;
     let reachedEnd = false;
+    let reportOnLoad = false; // a chapter change reports once the new chapter is laid out
+
+    // ---- EPUB pages ----------------------------------------------------------
+    // Each chapter is laid out as pages: the parent injects a style sheet into
+    // the (same-origin, script-less) frame that gives the body the frame's
+    // height and flows it into columns, so the overflow runs sideways and a
+    // page is exactly one frame width (body padding PAD each side + a column
+    // gap of 2*PAD makes the stride equal the width). Wide frames get more than
+    // one column per page so lines stay a readable length. A chapter that
+    // can't be paged (no <body>, e.g. an SVG spine item, or a fixed-layout
+    // document — those carry a viewport <meta>) stays a scrolling chapter.
+    const PAD = 40;          // px, horizontal page margin; the column gap is 2*PAD
+    const PAD_V = 28;        // px, top and bottom margin
+    const MIN_COL_EM = 30;   // a column is at least this many ems wide
+    let paged = false;
+    let page = 0;
+    let pages = 1;
+    let anchor = null; // a live Range at the top of the current page: what a resize keeps on screen
+
+    const frameDoc = () => {
+      try { return (frame && frame.contentDocument) || null; } catch (e) { return null; }
+    };
+    const scroller = (d) => d.scrollingElement || d.documentElement;
+
+    const pageCSS = (n) => `
+html { height: 100% !important; overflow: hidden !important; }
+body { position: relative !important; margin: 0 !important; padding: ${PAD_V}px ${PAD}px !important; height: 100% !important;
+  box-sizing: border-box !important; width: auto !important; max-width: none !important;
+  column-count: ${n} !important; column-gap: ${2 * PAD}px !important; column-fill: auto !important;
+  overflow-wrap: break-word; }
+img, video { max-width: 100% !important; max-height: calc(100vh - ${2 * PAD_V}px) !important;
+  object-fit: contain; break-inside: avoid; }
+svg { max-width: 100% !important; max-height: calc(100vh - ${2 * PAD_V}px) !important; }
+table, pre { max-width: 100%; }
+pre { white-space: pre-wrap !important; }
+#hespera-pages-end { position: absolute !important; top: 0 !important; width: 1px !important; height: 1px !important;
+  margin: 0 !important; padding: 0 !important; visibility: hidden !important; }`;
+
+    // Lay the loaded chapter out as pages (or leave it scrolling) and measure.
+    const layout = () => {
+      const d = frameDoc();
+      paged = false;
+      if (!d || !d.body || d.querySelector('meta[name="viewport"]')) return;
+      let style = d.getElementById('hespera-pages');
+      if (!style) {
+        style = d.createElementNS(d.documentElement.namespaceURI || 'http://www.w3.org/1999/xhtml', 'style');
+        style.setAttribute('id', 'hespera-pages');
+        (d.head || d.documentElement).appendChild(style);
+      }
+      const width = scroller(d).clientWidth;
+      const view = d.defaultView || window;
+      const em = parseFloat(view.getComputedStyle(d.body).fontSize) || 16;
+      const cols = Math.max(1, Math.floor((width - 2 * PAD + 2 * PAD) / (MIN_COL_EM * em + 2 * PAD)));
+      style.textContent = pageCSS(cols);
+      paged = true;
+      measure();
+    };
+    // Count the pages, then pad the chapter out to whole pages. The last page
+    // is usually only partly filled, and the browser won't scroll past the end
+    // of the content — so without the marker the last page could never be
+    // shown, and Next could never reach the next chapter.
+    const measure = () => {
+      const d = frameDoc();
+      if (!d || !d.body) return;
+      let end = d.getElementById('hespera-pages-end');
+      if (!end) {
+        end = d.createElementNS(d.documentElement.namespaceURI || 'http://www.w3.org/1999/xhtml', 'div');
+        end.setAttribute('id', 'hespera-pages-end');
+        end.setAttribute('aria-hidden', 'true');
+      }
+      d.body.appendChild(end); // last, so a re-measure after a resize starts clean
+      end.style.left = '0px';
+      const se = scroller(d);
+      const w = se.clientWidth;
+      // The small tolerance keeps a rounding sliver from counting as a page.
+      pages = w > 0 ? Math.max(1, Math.ceil(se.scrollWidth / w - 0.01)) : 1;
+      end.style.left = `${pages * w - 1}px`;
+    };
+    // The text at the top-left of the page on screen, as a live Range (it
+    // follows its text through any re-layout). Chromium/WebKit only; without
+    // it a resize falls back to the fraction.
+    const topOfPage = (d) => {
+      if (typeof d.caretRangeFromPoint !== 'function') return null;
+      const r = d.caretRangeFromPoint(PAD + 2, PAD_V + 2);
+      if (!r || !r.startContainer || r.startContainer.nodeType !== 3) return null;
+      const len = r.startContainer.length;
+      if (r.startOffset < len) r.setEnd(r.startContainer, r.startOffset + 1); // a collapsed range has no box
+      return r;
+    };
+    const pageOf = (d, range) => {
+      const rect = range.getBoundingClientRect();
+      const se = scroller(d);
+      const w = se.clientWidth;
+      if (!rect || w <= 0 || (rect.width === 0 && rect.height === 0)) return null;
+      return Math.floor((rect.left + se.scrollLeft) / w);
+    };
+    const goTo = (p, keepAnchor) => {
+      page = Math.min(Math.max(p, 0), pages - 1);
+      const d = frameDoc();
+      if (d && paged) {
+        scroller(d).scrollLeft = page * scroller(d).clientWidth;
+        if (!keepAnchor) anchor = topOfPage(d);
+      }
+      show(false);
+    };
 
     const fraction = () => {
-      if (kind !== 'epub' || !frame) return 0;
-      try {
-        const d = frame.contentDocument && frame.contentDocument.documentElement;
-        if (!d) return 0;
-        const span = d.scrollHeight - d.clientHeight;
-        return span > 0 ? Math.min(1, Math.max(0, d.scrollTop / span)) : 0;
-      } catch (e) { return 0; }
+      if (kind !== 'epub') return 0;
+      if (paged) return pages > 1 ? page / (pages - 1) : 0;
+      const d = frameDoc();
+      if (!d || !d.documentElement) return 0;
+      const el = d.documentElement;
+      const span = el.scrollHeight - el.clientHeight;
+      return span > 0 ? Math.min(1, Math.max(0, el.scrollTop / span)) : 0;
     };
+
+    // The end of the book: the last chapter's last page (a fraction test can
+    // never pass on a one-page last chapter, whose fraction is always 0).
+    const atBookEnd = () => idx === entries.length - 1 &&
+      (kind === 'cbz' || (paged ? page >= pages - 1 : fraction() > 0.98));
 
     const report = (force) => {
       const now = Date.now();
       if (!force && now - lastReport < 15000) return;
       lastReport = now;
-      const frac = fraction();
-      if (idx === entries.length - 1 && (kind === 'cbz' || frac > 0.98)) reachedEnd = true;
+      if (atBookEnd()) reachedEnd = true;
       const body = JSON.stringify({
-        book_id: bookID, spine_index: idx, scroll_fraction: frac, completed: reachedEnd,
+        book_id: bookID, spine_index: idx, scroll_fraction: fraction(), completed: reachedEnd,
       });
       if (navigator.sendBeacon) {
         navigator.sendBeacon('/book/reading-progress', new Blob([body], { type: 'application/json' }));
@@ -66,56 +182,151 @@
       }
     };
 
-    const show = () => {
-      if (posLabel) posLabel.textContent = `${idx + 1} / ${entries.length}`;
-      if (prevBtn) prevBtn.disabled = idx <= 0;
-      if (nextBtn) nextBtn.disabled = idx >= entries.length - 1;
+    // Prev/Next are dimmed at the ends, never `disabled`: Chrome blurs a
+    // focused control the moment it becomes disabled, which would drop the
+    // remote's ring to <body> on the last page of every book.
+    const setOff = (btn, off) => { if (btn) btn.setAttribute('aria-disabled', off ? 'true' : 'false'); };
+
+    // Update the label and buttons; with load=true also load the chapter/page.
+    const show = (load) => {
+      const atStart = idx <= 0 && (!paged || page <= 0);
+      const atEnd = idx >= entries.length - 1 && (!paged || page >= pages - 1);
+      setOff(prevBtn, atStart);
+      setOff(nextBtn, atEnd);
+      root.dataset.page = String(page);
+      root.dataset.pages = String(pages);
+      if (posLabel) {
+        if (kind !== 'epub') posLabel.textContent = `${idx + 1} / ${entries.length}`;
+        else {
+          const chapter = `Chapter ${idx + 1} of ${entries.length}`;
+          posLabel.textContent = paged && pages > 1 ? `${chapter} · Page ${page + 1} of ${pages}` : chapter;
+        }
+      }
+      if (!load) return;
       if (kind === 'epub' && frame) {
         frame.src = assetBase + entries[idx];
-      } else if (page) {
-        page.src = assetBase + entries[idx];
+      } else if (pageImg) {
+        pageImg.src = assetBase + entries[idx];
         if (stage) stage.scrollTop = 0;
       }
     };
 
-    const step = (delta) => {
+    // Move one chapter (EPUB) or one image (CBZ). toEnd opens the chapter on
+    // its last page — what Prev means when it crosses back over a boundary.
+    const step = (delta, toEnd) => {
       const next = idx + delta;
       if (next < 0 || next >= entries.length) return;
       report(true); // flush the position we're leaving
       idx = next;
-      restoreFraction = 0;
-      show();
-      report(true);
+      restoreFraction = toEnd ? 1 : 0;
+      page = 0;
+      pages = 1;
+      paged = false;
+      anchor = null;
+      show(true);
+      if (kind === 'epub') reportOnLoad = true; // the new chapter's place is known once it's laid out
+      else report(true);
+    };
+
+    // One page forward or back; at a chapter's edge, into the next/previous one.
+    const turn = (delta) => {
+      if (kind === 'epub' && paged) {
+        const p = page + delta;
+        if (p >= 0 && p < pages) { goTo(p); report(false); return; }
+      }
+      step(delta, delta < 0 && kind === 'epub');
+    };
+
+    const TURN_KEYS = { ArrowRight: 1, ArrowLeft: -1, PageDown: 1, PageUp: -1 };
+    const keyDelta = (e) => (e.key === ' ' ? (e.shiftKey ? -1 : 1) : TURN_KEYS[e.key] || 0);
+
+    // ←/→ (and PageUp/PageDown/Space) on the focused stage turn pages. Handled
+    // here — the stage's listener runs before couch.js's document one — and
+    // consumed so the remote's arrows turn the page instead of moving the ring.
+    // ↑/↓ stay couch's: they take the ring up to Prev/Next.
+    const onStageKey = (e) => {
+      const d = keyDelta(e);
+      if (!d) return;
+      e.preventDefault();
+      e.stopPropagation();
+      turn(d);
+    };
+
+    // Inside the frame (after a click into the text): the same keys, and the
+    // wheel turns one page per gesture — a gesture ends after a short quiet
+    // spell, so a trackpad's stream of events doesn't flick through a chapter.
+    let lastWheel = 0;
+    const onFrameKey = (e) => {
+      if (!paged) return; // a scrolling chapter keeps its native keys
+      onStageKey(e);
+    };
+    const onFrameWheel = (e) => {
+      if (!paged) return;
+      e.preventDefault();
+      const now = Date.now();
+      const fresh = now - lastWheel > 250;
+      lastWheel = now;
+      if (!fresh) return;
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (d) turn(d > 0 ? 1 : -1);
+    };
+    // Anything else that scrolls the frame (an in-chapter link, find-in-page)
+    // lands mid-page; snap to the page that holds the target.
+    const onFrameScroll = () => {
+      const d = frameDoc();
+      if (paged && d) {
+        const se = scroller(d);
+        const w = se.clientWidth;
+        if (w > 0 && Math.abs(se.scrollLeft - page * w) > 2) {
+          goTo(Math.floor((se.scrollLeft + 2) / w));
+        }
+      }
+      report(false);
     };
 
     const onFrameLoad = () => {
-      // Restore the stored scroll once, on the resumed chapter; every later
-      // load starts at the top. Then watch scrolling for the throttled beacon.
-      try {
-        const doc = frame.contentDocument;
-        if (!doc) return;
-        if (restoreFraction > 0) {
-          const d = doc.documentElement;
-          d.scrollTop = restoreFraction * (d.scrollHeight - d.clientHeight);
-          restoreFraction = 0;
+      const d = frameDoc();
+      if (!d) return;
+      layout();
+      if (paged) {
+        goTo(Math.round(restoreFraction * (pages - 1)));
+      } else {
+        // A scrolling chapter: restore the stored scroll, as before paging.
+        if (restoreFraction > 0 && d.documentElement) {
+          const el = d.documentElement;
+          el.scrollTop = restoreFraction * (el.scrollHeight - el.clientHeight);
         }
-        doc.addEventListener('scroll', () => report(false), { passive: true });
-      } catch (e) { /* cross-origin can't happen (same origin), but stay quiet */ }
+        show(false);
+      }
+      restoreFraction = 0;
+      d.addEventListener('scroll', onFrameScroll, { passive: true });
+      d.addEventListener('keydown', onFrameKey);
+      d.addEventListener('wheel', onFrameWheel, { passive: false });
+      if (reportOnLoad) { reportOnLoad = false; report(true); }
     };
     if (frame) frame.addEventListener('load', onFrameLoad);
 
-    const onPrev = () => step(-1);
-    const onNext = () => step(1);
+    // A resize re-measures and keeps the same place in the chapter.
+    let resizeObs = null;
+    if (frame && typeof ResizeObserver === 'function') {
+      resizeObs = new ResizeObserver(() => {
+        if (!paged) return;
+        const f = fraction();
+        const held = anchor;
+        layout();
+        if (!paged) return;
+        const d = frameDoc();
+        const p = held && d ? pageOf(d, held) : null;
+        if (p !== null) goTo(p, true); // the same words stay on screen
+        else goTo(Math.round(f * (pages - 1)));
+      });
+      resizeObs.observe(frame);
+    }
+
+    const onPrev = () => turn(-1);
+    const onNext = () => turn(1);
     if (prevBtn) prevBtn.addEventListener('click', onPrev);
     if (nextBtn) nextBtn.addEventListener('click', onNext);
-
-    // ←/→ on the focused CBZ stage step pages; handled here (bubble reaches
-    // this container before couch.js's document listener) and consumed so the
-    // remote's arrows page the comic instead of moving the focus ring.
-    const onStageKey = (e) => {
-      if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); step(-1); }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); step(1); }
-    };
     if (stage) stage.addEventListener('keydown', onStageKey);
 
     const onUnload = () => report(true);
@@ -125,13 +336,14 @@
       report(true);
       window.removeEventListener('beforeunload', onUnload);
       if (frame) frame.removeEventListener('load', onFrameLoad);
+      if (resizeObs) resizeObs.disconnect();
       if (prevBtn) prevBtn.removeEventListener('click', onPrev);
       if (nextBtn) nextBtn.removeEventListener('click', onNext);
       if (stage) stage.removeEventListener('keydown', onStageKey);
       teardown = null;
     };
 
-    show();
+    show(true);
     if (stage) stage.focus();
   }
 

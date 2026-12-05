@@ -48,7 +48,7 @@ test('boots at the stored page and steps with the buttons', async () => {
 
   env.document.getElementById('bookNextBtn').dispatchEvent(new env.window.Event('click'));
   assert.ok(page.getAttribute('src').indexOf('p3.jpg') >= 0, 'next steps forward');
-  assert.strictEqual(env.document.getElementById('bookNextBtn').disabled, true, 'next disabled at the last page');
+  assert.strictEqual(env.document.getElementById('bookNextBtn').getAttribute('aria-disabled'), 'true', 'next dimmed at the last page');
 
   env.document.getElementById('bookPrevBtn').dispatchEvent(new env.window.Event('click'));
   assert.ok(page.getAttribute('src').indexOf('p2.jpg') >= 0, 'prev steps back');
@@ -76,7 +76,7 @@ test('arrow keys on the focused stage page the comic', async () => {
   assert.ok(page.getAttribute('src').indexOf('p2.jpg') >= 0, '→ pages forward');
   stage.dispatchEvent(new env.window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
   assert.ok(page.getAttribute('src').indexOf('p1.jpg') >= 0, '← pages back');
-  assert.strictEqual(env.document.getElementById('bookPrevBtn').disabled, true, 'prev disabled at page 1');
+  assert.strictEqual(env.document.getElementById('bookPrevBtn').getAttribute('aria-disabled'), 'true', 'prev dimmed at page 1');
 });
 
 test('a PDF reader page boots no JS machinery', async () => {
@@ -88,4 +88,198 @@ test('a PDF reader page boots no JS machinery', async () => {
   env.window.document.dispatchEvent(new env.window.Event('turbo:load'));
   await flush();
   assert.strictEqual(env.window.__beacons.length, 0, 'no beacons for the native viewer');
+});
+
+// ---- EPUB pages --------------------------------------------------------------
+// jsdom has no layout, so each test stands in for the browser: it gives the
+// frame's document a width, a scroll width (pages × width, the last page
+// partial) and a scrollLeft, then fires the frame's load as a chapter arriving.
+
+function epubFixture({ entries = ['c1.xhtml', 'c2.xhtml', 'c3.xhtml'], startIndex = 0, startFraction = 0 } = {}) {
+  const data = JSON.stringify(entries).replace(/"/g, '&quot;');
+  return `
+  <main>
+    <div id="bookReader" data-book-id="7" data-kind="epub" data-entry-count="${entries.length}"
+         data-start-index="${startIndex}" data-start-fraction="${startFraction}" data-entries="${data}">
+      <div class="book-reader-bar">
+        <button id="bookPrevBtn"></button><span id="bookPos"></span><button id="bookNextBtn"></button>
+      </div>
+      <div id="bookStage" tabindex="0"><iframe id="bookFrame"></iframe></div>
+    </div>
+  </main>`;
+}
+
+async function bootEpub(opts) {
+  const env = loadController('book_reader.js', {
+    html: epubFixture(opts),
+    url: 'http://localhost/book/reader?id=7',
+    stubs: { fetch: makeFetch({}) },
+  });
+  let now = 1000000;
+  env.window.Date.now = () => now;
+  env.advance = (ms) => { now += ms; };
+  env.window.document.dispatchEvent(new env.window.Event('turbo:load'));
+  await flush();
+  env.frame = env.document.getElementById('bookFrame');
+  env.root = env.document.getElementById('bookReader');
+  env.stage = env.document.getElementById('bookStage');
+  env.pos = () => env.document.getElementById('bookPos').textContent;
+  // A chapter arrives: `pages` pages of `width` px; viewport=true makes it a
+  // fixed-layout document; noBody makes it an SVG-like document.
+  env.load = ({ pages = 5, width = 1000, viewport = false } = {}) => {
+    const d = env.frame.contentDocument;
+    if (!d.documentElement) d.appendChild(d.createElement('html'));
+    d.documentElement.innerHTML = `<head>${viewport ? '<meta name="viewport" content="width=600, height=800">' : ''}</head><body><p>text</p></body>`;
+    const se = d.scrollingElement || d.documentElement;
+    let left = 0;
+    Object.defineProperty(se, 'clientWidth', { configurable: true, get: () => width });
+    Object.defineProperty(se, 'scrollWidth', { configurable: true, get: () => width * pages - Math.round(width / 3) });
+    Object.defineProperty(se, 'scrollLeft', { configurable: true, get: () => left, set: (v) => { left = v; } });
+    env.frame.dispatchEvent(new env.window.Event('load'));
+    return { d, se };
+  };
+  env.key = (target, key) => target.dispatchEvent(new env.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  env.click = (id) => env.document.getElementById(id).dispatchEvent(new env.window.Event('click'));
+  env.bodies = async () => (await beaconBodies(env)).map((b) => JSON.parse(b));
+  return env;
+}
+
+test('EPUB: a chapter is laid out as pages and resumes on the stored page', async () => {
+  const env = await bootEpub({ startIndex: 1, startFraction: 0.5 });
+  assert.ok(env.frame.getAttribute('src').endsWith('/book/asset/7/c2.xhtml'), 'resumes in chapter 2');
+  const { d, se } = env.load({ pages: 5 });
+  assert.ok(d.getElementById('hespera-pages'), 'the page style is injected into the chapter');
+  assert.match(d.getElementById('hespera-pages').textContent, /column-count/);
+  assert.strictEqual(env.root.dataset.pages, '5', 'five pages measured (the last one partial)');
+  assert.strictEqual(env.root.dataset.page, '2', 'fraction 0.5 of 5 pages = page 3');
+  assert.strictEqual(se.scrollLeft, 2000, 'scrolled to that page edge');
+  assert.strictEqual(env.pos(), 'Chapter 2 of 3 · Page 3 of 5');
+});
+
+test('EPUB: Next and → turn pages, and the last page crosses into the next chapter', async () => {
+  const env = await bootEpub({ startIndex: 0 });
+  const { d, se } = env.load({ pages: 3 });
+  env.click('bookNextBtn');
+  assert.strictEqual(env.root.dataset.page, '1', 'Next turns a page');
+  assert.strictEqual(se.scrollLeft, 1000);
+  env.key(env.stage, 'ArrowRight');
+  assert.strictEqual(env.root.dataset.page, '2', '→ on the stage turns a page');
+  env.key(env.stage, 'ArrowLeft');
+  assert.strictEqual(env.root.dataset.page, '1', '← turns back');
+  env.key(d, 'PageDown');
+  assert.strictEqual(env.root.dataset.page, '2', 'PageDown inside the text turns a page');
+  assert.ok(env.frame.getAttribute('src').endsWith('c1.xhtml'), 'still in chapter 1 on its last page');
+  env.key(env.stage, 'ArrowRight');
+  assert.ok(env.frame.getAttribute('src').endsWith('c2.xhtml'), 'past the last page: the next chapter');
+  env.load({ pages: 4 });
+  assert.strictEqual(env.root.dataset.page, '0', 'a new chapter opens on its first page');
+  assert.strictEqual(env.pos(), 'Chapter 2 of 3 · Page 1 of 4');
+});
+
+test('EPUB: ↑/↓ on the stage are left to couch (they move the ring, not the page)', async () => {
+  const env = await bootEpub({});
+  env.load({ pages: 3 });
+  const ev = new env.window.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true });
+  env.stage.dispatchEvent(ev);
+  assert.strictEqual(ev.defaultPrevented, false);
+  assert.strictEqual(env.root.dataset.page, '0');
+});
+
+test('EPUB: Prev on a chapter\'s first page opens the previous chapter on its LAST page', async () => {
+  const env = await bootEpub({ startIndex: 1 });
+  env.load({ pages: 3 });
+  env.click('bookPrevBtn');
+  assert.ok(env.frame.getAttribute('src').endsWith('c1.xhtml'), 'back to chapter 1');
+  const { se } = env.load({ pages: 4 });
+  assert.strictEqual(env.root.dataset.page, '3', 'its last page');
+  assert.strictEqual(se.scrollLeft, 3000);
+});
+
+test('EPUB: beacons carry the page as a fraction; only the last chapter\'s last page is completion', async () => {
+  const env = await bootEpub({ startIndex: 1 });
+  env.load({ pages: 5 });
+  env.advance(20000);
+  env.click('bookNextBtn'); // page 2 of 5 → fraction 0.25
+  await flush();
+  let bodies = await env.bodies();
+  let last = bodies[bodies.length - 1];
+  assert.strictEqual(last.spine_index, 1);
+  assert.strictEqual(last.scroll_fraction, 0.25, 'page 1 of 0..4');
+  assert.strictEqual(last.completed, false);
+  // Into the last chapter, which is ONE page: a fraction test could never
+  // pass there (its fraction is 0), the last-page test does.
+  for (let i = 0; i < 4; i++) env.click('bookNextBtn');
+  assert.ok(env.frame.getAttribute('src').endsWith('c3.xhtml'));
+  env.load({ pages: 1 });
+  await flush();
+  bodies = await env.bodies();
+  last = bodies[bodies.length - 1];
+  assert.strictEqual(last.spine_index, 2, 'the new chapter is reported once it is laid out');
+  assert.strictEqual(last.completed, true, 'the last page of the last chapter completes the book');
+  assert.ok(bodies.slice(0, -1).every((b) => b.completed === false), 'nothing earlier claimed completion');
+});
+
+test('EPUB: at the very end Next is dimmed, not disabled, so the remote keeps the ring', async () => {
+  const env = await bootEpub({ startIndex: 2 });
+  env.load({ pages: 2 });
+  const next = env.document.getElementById('bookNextBtn');
+  next.focus();
+  env.click('bookNextBtn');
+  assert.strictEqual(next.getAttribute('aria-disabled'), 'true', 'dimmed at the end');
+  assert.strictEqual(next.disabled, false, 'never disabled (Chrome blurs a disabled focused button)');
+  assert.strictEqual(env.document.activeElement, next);
+  env.click('bookNextBtn');
+  assert.strictEqual(env.root.dataset.page, '1', 'pressing it at the end does nothing');
+});
+
+test('EPUB: a fixed-layout chapter is not paged — it scrolls, and → moves to the next chapter', async () => {
+  const env = await bootEpub({});
+  const { d } = env.load({ pages: 3, viewport: true });
+  assert.strictEqual(d.getElementById('hespera-pages'), null, 'no page style in a fixed-layout document');
+  assert.strictEqual(env.pos(), 'Chapter 1 of 3');
+  const ev = new env.window.KeyboardEvent('keydown', { key: 'PageDown', bubbles: true, cancelable: true });
+  d.dispatchEvent(ev);
+  assert.strictEqual(ev.defaultPrevented, false, 'inside a scrolling chapter PageDown scrolls natively');
+  assert.ok(env.frame.getAttribute('src').endsWith('c1.xhtml'), 'and does not change chapter');
+  env.key(env.stage, 'ArrowRight');
+  assert.ok(env.frame.getAttribute('src').endsWith('c2.xhtml'));
+});
+
+test('EPUB: the wheel turns one page per gesture', async () => {
+  const env = await bootEpub({});
+  const { d } = env.load({ pages: 5 });
+  const wheel = (dy) => d.dispatchEvent(new env.window.WheelEvent('wheel', { deltaY: dy, bubbles: true, cancelable: true }));
+  wheel(40); env.advance(30); wheel(40); env.advance(30); wheel(40);
+  assert.strictEqual(env.root.dataset.page, '1', 'a stream of wheel events is one turn');
+  env.advance(400);
+  wheel(-40);
+  assert.strictEqual(env.root.dataset.page, '0', 'after a pause, a new gesture turns again');
+});
+
+test('EPUB: a scroll the reader didn\'t make (an in-chapter link) snaps to the page holding it', async () => {
+  const env = await bootEpub({});
+  const { d, se } = env.load({ pages: 5 });
+  se.scrollLeft = 2600; // a link jumped to the middle of page 3
+  d.dispatchEvent(new env.window.Event('scroll'));
+  assert.strictEqual(env.root.dataset.page, '2');
+  assert.strictEqual(se.scrollLeft, 2000, 'snapped to the page edge');
+});
+
+test('the reader boots once per page, however many load events fire', async () => {
+  const env = await boot({ startIndex: 1 }); // ready-state boot + turbo:load
+  env.window.document.dispatchEvent(new env.window.Event('turbo:load'));
+  await flush();
+  env.document.getElementById('bookNextBtn').dispatchEvent(new env.window.Event('click'));
+  await flush();
+  const bodies = (await beaconBodies(env)).map((b) => JSON.parse(b));
+  assert.strictEqual(bodies.length, 2, `one step = one leave + one land beacon, got ${bodies.length}`);
+});
+
+test('EPUB: the chapter is padded out to whole pages, so a partly filled last page can be reached', async () => {
+  const env = await bootEpub({});
+  const { d } = env.load({ pages: 5, width: 1000 }); // content ends a third of a page short
+  const end = d.getElementById('hespera-pages-end');
+  assert.ok(end, 'an end marker is placed');
+  assert.strictEqual(end.style.left, '4999px', 'at the far edge of the last page');
+  assert.strictEqual(end.parentNode.lastChild, end, 'after all the content');
 });

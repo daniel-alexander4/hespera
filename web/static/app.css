@@ -2752,6 +2752,9 @@ code {
 .book-reader-stage { max-height: calc(100vh - 13rem); overflow: auto; text-align: center; outline: none; }
 .book-reader-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
 .book-reader-page { max-width: 100%; height: auto; }
+.book-reader-stage--epub { max-height: none; overflow: visible; text-align: initial; }
+.book-reader-stage--epub .book-reader-frame { display: block; }
+.book-reader-bar .btn[aria-disabled="true"] { opacity: 0.45; cursor: default; }
 .book-reader-pdf { width: 100%; height: calc(100vh - 10rem); border: 0; border-radius: 8px; }
 
 /* --- Audiobooks --- */
