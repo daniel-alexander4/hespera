@@ -59,9 +59,32 @@
 
   const center = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
 
+  // ---- Parked text fields ----------------------------------------------------
+  // A text-entry field wants the arrow keys (they move its caret), so for the
+  // remote it would be a one-way door — the same problem the engage protocol
+  // below solves for selects and sliders, solved the same way. A field the RING
+  // walks into (move(), focusFirst) is "parked": focused, caret hidden, arrows
+  // pass straight through. Enter, typing anything, or a click puts it into
+  // typing mode; Escape/Back while typing parks it again rather than blurring
+  // (a blur drops focus to <body>, and the next arrow restarted at the top of
+  // the page). A field focused any other way — a click, Tab, a script like the
+  // "/" palette, `autofocus` — starts in typing mode exactly as before.
+  const TEXT_TYPES = new Set(['text', 'search', 'password', 'email', 'url', 'tel', 'number']);
+  const isTextEntry = (el) => !!el && (el.tagName === 'TEXTAREA' || el.isContentEditable ||
+    (el.tagName === 'INPUT' && TEXT_TYPES.has(el.type)));
+  const PARKED = 'data-couch-parked';
+  const isParked = (el) => !!el && !!el.hasAttribute && el.hasAttribute(PARKED);
+  const park = (el) => { if (isTextEntry(el)) el.setAttribute(PARKED, ''); };
+  const unpark = (el) => { if (isParked(el)) el.removeAttribute(PARKED); };
+  // The ring's own way of focusing something.
+  const ringFocus = (el) => { el.focus(); if (document.activeElement === el) park(el); };
+  document.addEventListener('input', (e) => unpark(e.target), true);   // typed, pasted, IME
+  document.addEventListener('mousedown', (e) => unpark(e.target), true); // clicked into it
+  document.addEventListener('focusout', (e) => unpark(e.target), true);  // left it
+
   const focusMoved = (el) => {
     if (!el) return;
-    el.focus();
+    ringFocus(el);
     el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
   };
 
@@ -86,7 +109,7 @@
     const all = candidates();
     if (!all.length) return;
     const active = document.activeElement;
-    if (!active || !all.includes(active)) { all[0].focus(); return; }
+    if (!active || !all.includes(active)) { ringFocus(all[0]); return; }
     const a = active.getBoundingClientRect();
     const ac = center(a);
     const horizontal = dir === 'left' || dir === 'right';
@@ -228,9 +251,10 @@
     // Arrows must keep editing text; back keys are exempted from text fields
     // only. Text-ENTRY inputs only — a range/checkbox is an INPUT too, but has
     // no caret and takes the engage protocol / normal focus moves instead.
-    const TEXT_TYPES = new Set(['text', 'search', 'password', 'email', 'url', 'tel', 'number']);
-    const typing = target && (target.tagName === 'TEXTAREA' || target.isContentEditable ||
-      (target.tagName === 'INPUT' && TEXT_TYPES.has(target.type)));
+    const typing = isTextEntry(target) && !isParked(target);
+    // Backspace inside any text field is always an edit, parked or not — never
+    // a Back press that leaves the page under the user's fingers.
+    if (e.key === 'Backspace' && isTextEntry(target)) return;
 
     if (e.key in DIRS) {
       if (typing) return; // native arrows (caret / spinner)
@@ -238,6 +262,14 @@
       html.classList.remove('using-mouse');
       e.preventDefault(); // also stops an unengaged select/range from adjusting
       move(DIRS[e.key]);
+      return;
+    }
+    // Enter on a parked field: start typing (and don't submit its form — the
+    // user hasn't typed anything yet). The next Enter submits as usual.
+    if (e.key === 'Enter' && isParked(target)) {
+      html.classList.remove('using-mouse');
+      e.preventDefault();
+      unpark(target);
       return;
     }
     if (e.key === 'Enter' && isEngageable(target)) {
@@ -258,14 +290,13 @@
       target.click();
       return;
     }
-    // A focused text input is otherwise a one-way door for a remote (arrows move
-    // the caret, Back keys are suppressed while typing) — so Escape-family keys
-    // exit the field instead of doing nothing. Backspace stays native: it must
-    // keep deleting characters.
+    // Escape-family keys while typing stop typing: the field is parked, keeping
+    // the ring, so the next arrow moves on from here and the next Back walks
+    // the usual ladder. (Backspace returned above: it keeps deleting.)
     if (typing && (e.key === 'Escape' || e.key === 'BrowserBack' || e.key === 'GoBack')) {
       html.classList.remove('using-mouse');
       e.preventDefault();
-      target.blur();
+      park(target);
       return;
     }
     // Home goes straight to the landing page and lands the ring on the Music
@@ -385,7 +416,7 @@
     const main = document.querySelector('main');
     const inContent = (el) => !!main && main.contains(el) && !el.closest('.breadcrumb');
     const first = all.find(inContent) || all.find((el) => !el.closest('.breadcrumb')) || all[0];
-    first.focus();
+    ringFocus(first);
   };
   document.addEventListener('turbo:load', focusFirst);
 })();

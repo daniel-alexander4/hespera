@@ -81,17 +81,20 @@ test('Backspace inside a text field edits text, never navigates', () => {
   assert.strictEqual(env.backCalls.length, 0);
 });
 
-test('Escape inside a text field blurs it (exits the trap) without navigating', () => {
+test('Escape inside a text field parks it — the ring stays, nothing navigates', () => {
   const env = boot({ body: breadcrumb(['/', '/music']) + '<input id="q" />' });
   const input = env.document.getElementById('q');
   input.focus();
   assert.strictEqual(env.document.activeElement, input);
   pressKey(env, 'Escape', input);
-  assert.notStrictEqual(env.document.activeElement, input); // focus left the field
-  assert.strictEqual(env.visited.length, 0); // first press only exits — no navigation
+  // Parked, not blurred: a blur dropped focus to <body> and the next arrow
+  // restarted at the top of the page.
+  assert.strictEqual(env.document.activeElement, input, 'focus stays on the field');
+  assert.ok(input.hasAttribute('data-couch-parked'), 'the field is parked');
+  assert.strictEqual(env.visited.length, 0); // first press only stops typing — no navigation
   assert.strictEqual(env.backCalls.length, 0);
-  // The next press (no longer typing, nothing to dismiss) reaches the Home stage.
-  pressKey(env, 'Escape');
+  // The next press (parked, nothing to dismiss) reaches the Home stage.
+  pressKey(env, 'Escape', input);
   assert.deepStrictEqual(env.visited, ['/']);
 });
 
@@ -444,4 +447,109 @@ test('focusFirst yields to an anchor another controller already set', () => {
   env.document.dispatchEvent(new env.window.Event('turbo:load'));
   assert.strictEqual(env.document.activeElement.id, 'pre',
     'a pre-set anchor (e.g. the media player focusing play/pause) is never stolen');
+});
+
+// ---- Parked text fields: the ring walks THROUGH a text field ----------------
+// jsdom has no layout, so these give each element a fixed box (offsetParent +
+// getBoundingClientRect) and let couch.js's real move() run on it.
+function withLayout(env, boxes) {
+  const proto = env.window.HTMLElement.prototype;
+  Object.defineProperty(proto, 'offsetParent', { configurable: true, get() { return this.ownerDocument.body; } });
+  proto.getBoundingClientRect = function () {
+    const b = boxes[this.id] || { x: 0, y: 0, w: 0, h: 0 };
+    return { left: b.x, top: b.y, right: b.x + b.w, bottom: b.y + b.h, width: b.w, height: b.h, x: b.x, y: b.y };
+  };
+  proto.scrollIntoView = () => {};
+}
+
+// Three stacked rows: a tab, a search box, a card.
+function stacked() {
+  const env = boot({
+    body: '<main><a id="tab" href="/books/free">Free books</a>' +
+      '<form id="f"><input id="q" type="search" /></form>' +
+      '<a id="card" href="/books/view?id=1">Card</a></main>',
+    url: 'http://localhost/books/free',
+  });
+  withLayout(env, {
+    tab: { x: 0, y: 0, w: 100, h: 20 },
+    q: { x: 0, y: 50, w: 300, h: 20 },
+    card: { x: 0, y: 100, w: 100, h: 100 },
+  });
+  return env;
+}
+const $ = (env, id) => env.document.getElementById(id);
+function pressOnEl(env, el, key) {
+  const ev = new env.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  el.dispatchEvent(ev);
+  return ev;
+}
+
+test('a field the ring arrives at is parked, and the next arrow walks on through it', () => {
+  const env = stacked();
+  $(env, 'card').focus();
+  pressOnEl(env, $(env, 'card'), 'ArrowUp');
+  assert.strictEqual(env.document.activeElement.id, 'q', 'ring arrived at the search box');
+  assert.ok($(env, 'q').hasAttribute('data-couch-parked'), 'arrival parks it');
+  const ev = pressOnEl(env, $(env, 'q'), 'ArrowUp');
+  assert.strictEqual(ev.defaultPrevented, true, 'the arrow is a focus move, not a caret move');
+  assert.strictEqual(env.document.activeElement.id, 'tab', 'ring walked through the field');
+  assert.strictEqual($(env, 'q').hasAttribute('data-couch-parked'), false, 'leaving clears the parked mark');
+});
+
+test('Enter on a parked field starts typing without submitting; then arrows are the caret again', () => {
+  const env = stacked();
+  let submitted = 0;
+  $(env, 'f').addEventListener('submit', (e) => { submitted++; e.preventDefault(); });
+  $(env, 'tab').focus();
+  pressOnEl(env, $(env, 'tab'), 'ArrowDown');
+  assert.strictEqual(env.document.activeElement.id, 'q');
+  const enter = pressOnEl(env, $(env, 'q'), 'Enter');
+  assert.strictEqual(enter.defaultPrevented, true, 'no implicit submit on the starting Enter');
+  assert.strictEqual(submitted, 0);
+  assert.strictEqual($(env, 'q').hasAttribute('data-couch-parked'), false, 'typing mode');
+  assert.strictEqual(pressOnEl(env, $(env, 'q'), 'ArrowLeft').defaultPrevented, false, 'caret arrows are native again');
+  assert.strictEqual(env.document.activeElement.id, 'q');
+});
+
+test('typing into a parked field (an input event) starts typing mode', () => {
+  const env = stacked();
+  $(env, 'tab').focus();
+  pressOnEl(env, $(env, 'tab'), 'ArrowDown');
+  $(env, 'q').value = 'c';
+  $(env, 'q').dispatchEvent(new env.window.Event('input', { bubbles: true }));
+  assert.strictEqual($(env, 'q').hasAttribute('data-couch-parked'), false);
+  assert.strictEqual(pressOnEl(env, $(env, 'q'), 'ArrowRight').defaultPrevented, false);
+});
+
+test('a click into a parked field starts typing mode', () => {
+  const env = stacked();
+  $(env, 'tab').focus();
+  pressOnEl(env, $(env, 'tab'), 'ArrowDown');
+  $(env, 'q').dispatchEvent(new env.window.MouseEvent('mousedown', { bubbles: true }));
+  assert.strictEqual($(env, 'q').hasAttribute('data-couch-parked'), false);
+});
+
+test('Backspace in a parked field never navigates (it is an edit, not Back)', () => {
+  const env = stacked();
+  $(env, 'tab').focus();
+  pressOnEl(env, $(env, 'tab'), 'ArrowDown');
+  const ev = pressOnEl(env, $(env, 'q'), 'Backspace');
+  assert.strictEqual(ev.defaultPrevented, false, 'native delete');
+  assert.deepStrictEqual(env.visited, [], 'no Home');
+});
+
+test('a field focused directly (click, Tab, a script) is NOT parked — typing as before', () => {
+  const env = stacked();
+  $(env, 'q').focus(); // the palette / autofocus / Tab path
+  assert.strictEqual($(env, 'q').hasAttribute('data-couch-parked'), false);
+  assert.strictEqual(pressOnEl(env, $(env, 'q'), 'ArrowUp').defaultPrevented, false, 'arrows stay the caret');
+  assert.strictEqual(env.document.activeElement.id, 'q');
+});
+
+test('focusFirst landing on a text field parks it', () => {
+  const env = boot({ body: '<main><input id="name" type="text" /><a id="b" href="/x">x</a></main>', url: 'http://localhost/libraries/new' });
+  withLayout(env, { name: { x: 0, y: 0, w: 200, h: 20 }, b: { x: 0, y: 50, w: 50, h: 20 } });
+  env.document.dispatchEvent(new env.window.Event('turbo:load'));
+  assert.strictEqual(env.document.activeElement.id, 'name');
+  assert.ok($(env, 'name').hasAttribute('data-couch-parked'), 'a page that opens on a form does not trap the remote');
 });
