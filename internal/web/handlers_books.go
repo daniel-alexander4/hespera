@@ -79,12 +79,15 @@ ORDER BY `+gutenberg.TitleSort("title")+`, id LIMIT ? OFFSET ?`, listPageSize, o
 
 	var libs int
 	_ = h.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM libraries WHERE type='books'").Scan(&libs)
+	// The empty state covers no book at all, whether or not a Books library
+	// exists: Free books, Sheet music and Comics each create an empty one at
+	// Set up, and an empty grid rendered as a blank page (Pi 5 TV, 2026-12-05).
 	h.render(w, "books_home.html", map[string]any{
 		"Breadcrumb":   []crumb{bcHome},
 		"Title":        "Books",
 		"Cards":        cards,
 		"Page":         nav,
-		"LibraryEmpty": libs == 0,
+		"LibraryEmpty": libs == 0 || total == 0,
 		"Deleted":      r.URL.Query().Get("deleted"),
 	})
 }

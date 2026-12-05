@@ -350,6 +350,10 @@ ORDER BY a.title COLLATE NOCASE, a.id LIMIT ? OFFSET ?`, listPageSize, offset)
 		"Cards":        cards,
 		"Page":         nav,
 		"LibraryEmpty": libs == 0,
+		// A library with nothing in it yet rendered a heading over an empty
+		// grid; say what to do instead. (No library at all is LibraryEmpty,
+		// which the template checks first.)
+		"NothingYet": total == 0,
 	})
 }
 
