@@ -24,6 +24,7 @@
     <button type="button" class="btn" id="bookPrevBtn">{{template "icon-chevron-left"}} Prev</button>
     <span class="book-reader-pos" id="bookPos"></span>
     <button type="button" class="btn" id="bookNextBtn">Next {{template "icon-chevron-right"}}</button>
+    <button type="button" class="btn not-tv" id="pdfThumbsBtn" aria-pressed="true" aria-controls="pdfThumbs">{{template "icon-panel-left"}} Pages</button>
     {{template "book-fit-btn"}}
     <button type="button" class="btn" id="pdfFindBtn" aria-expanded="false">{{template "icon-search"}} Search</button>
     <button type="button" class="btn" id="pdfOutlineBtn" hidden>{{template "icon-list"}} Contents</button>
@@ -46,6 +47,12 @@
     <a class="btn btn-sm not-tv" id="pdfFallback" href="/book/file/{{.ID}}" target="_blank" rel="noopener" hidden>Open the file</a>
   </p>
   <div class="pdf-reader-body">
+    {{/* Nib's page sidebar: a thumbnail per page, the current one marked,
+         a click goes there. Thumbnails render only as they scroll into
+         view. Off the TV, where ←/→ already turn pages. */}}
+    <nav class="pdf-thumbs not-tv" id="pdfThumbs" aria-label="Pages">
+      <ol id="pdfThumbList"></ol>
+    </nav>
     <nav class="pdf-outline" id="pdfOutline" aria-label="Contents" data-couch-overlay hidden>
       <button type="button" id="pdfOutlineClose" data-couch-dismiss hidden>Close</button>
       <ol id="pdfOutlineList"></ol>
@@ -59,6 +66,7 @@
       </div>
     </div>
   </div>
+  <p class="pdf-credit">This reader comes from <a href="https://nib.alexander4.io/" target="_blank" rel="noopener">Nib</a>, every PDF tool you need on your own machine.</p>
   {{else}}
   <div class="book-reader-bar">
     <button type="button" class="btn" id="bookPrevBtn">{{template "icon-chevron-left"}} Prev</button>

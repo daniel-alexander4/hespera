@@ -38,6 +38,14 @@ function fakePdfjs({ numPages = 10, outline = [], failLoad = null, editorThrows 
     getDownloadInfo: async () => ({ length: 5 }),
     saveDocument: async () => { log.saves++; return new Uint8Array([37, 80, 68, 70, 45, 117, 112, 100]); },
     getOutline: async () => outline,
+    getPage: async (n) => {
+      log.pagesGot = (log.pagesGot || []).concat(n);
+      return {
+        getViewport: ({ scale }) => ({ width: 600 * scale, height: 800 * scale }),
+        render: () => { log.thumbRenders = (log.thumbRenders || []).concat(n); return { promise: Promise.resolve() }; },
+        cleanup() {},
+      };
+    },
     destroy() { log.destroyed++; },
   };
   log.doc = doc;
@@ -75,6 +83,7 @@ function fixture({ startIndex = 0, fit = 'page' } = {}) {
          data-fit="${fit}" data-file-version="V1">
       <div class="book-reader-bar">
         <button id="bookPrevBtn"></button><span id="bookPos"></span><button id="bookNextBtn"></button>
+        <button id="pdfThumbsBtn" aria-pressed="true"></button>
         <button id="bookFitBtn"></button>
         <button id="pdfFindBtn" aria-expanded="false"></button>
         <button id="pdfOutlineBtn" hidden></button>
@@ -91,17 +100,37 @@ function fixture({ startIndex = 0, fit = 'page' } = {}) {
       </form>
       <p id="pdfStatus" hidden><span id="pdfStatusText"></span><button id="pdfSaveAnyway" hidden></button>
         <a id="pdfFallback" href="/book/file/7" hidden></a></p>
+      <nav id="pdfThumbs"><ol id="pdfThumbList"><li id="oldThumb"></li></ol></nav>
       <nav id="pdfOutline" data-couch-overlay hidden><button id="pdfOutlineClose" data-couch-dismiss hidden></button><ol id="pdfOutlineList"></ol></nav>
       <div id="bookStage" tabindex="0"><div id="pdfPages"><div class="page" id="inPage"></div></div></div>
     </div>
   </main>`;
 }
 
-async function boot({ pdf = {}, fetch, startIndex, fit, turbo } = {}) {
+// An IntersectionObserver the test drives: nothing is "in view" until seen().
+function fakeObserver() {
+  const made = [];
+  class IO {
+    constructor(cb, opts) { this.cb = cb; this.opts = opts; this.watched = new Set(); made.push(this); }
+    observe(el) { this.watched.add(el); }
+    unobserve(el) { this.watched.delete(el); }
+    disconnect() { this.watched.clear(); this.disconnected = true; }
+    seen(els) { this.cb(els.filter((el) => this.watched.has(el)).map((target) => ({ target, isIntersecting: true }))); }
+  }
+  IO.made = made;
+  return IO;
+}
+
+async function boot({ pdf = {}, fetch, startIndex, fit, turbo, storage } = {}) {
   const fake = fakePdfjs(pdf);
-  const stubs = { hesperaPdfjsLoader: fake.loader, fetch: fetch || saveFetch([{ status: 200, body: { ok: true, version: 'V2' } }]) };
+  const IO = fakeObserver();
+  const stubs = {
+    hesperaPdfjsLoader: fake.loader, IntersectionObserver: IO,
+    fetch: fetch || saveFetch([{ status: 200, body: { ok: true, version: 'V2' } }]),
+  };
   if (turbo) stubs.Turbo = turbo;
-  const env = loadController('pdf_reader.js', { html: fixture({ startIndex, fit }), url: 'http://localhost/book/reader?id=7', stubs });
+  const env = loadController('pdf_reader.js', { html: fixture({ startIndex, fit }), url: 'http://localhost/book/reader?id=7', stubs, storage });
+  fake.log.IO = IO;
   env.window.document.dispatchEvent(new env.window.Event('turbo:load'));
   await flush(4);
   return { env, log: fake.log, $: (id) => env.document.getElementById(id) };
@@ -342,4 +371,75 @@ test('a PDF that will not open says so and offers the file', async () => {
   assert.strictEqual($('pdfStatus').hidden, false);
   assert.match($('pdfStatusText').textContent, /couldn't be shown here \(Invalid PDF structure\.\)/);
   assert.strictEqual($('pdfFallback').hidden, false);
+});
+
+// jsdom has no canvas: a context that pdf.js's fake render ignores, and a
+// toBlob/createObjectURL pair that hands back a recognisable URL.
+function fakeCanvas(env) {
+  const urls = { made: [], revoked: [] };
+  env.window.HTMLCanvasElement.prototype.getContext = () => ({});
+  env.window.HTMLCanvasElement.prototype.toBlob = (cb) => cb(new env.window.Blob(['jpg']));
+  env.window.URL.createObjectURL = () => { const u = `blob:thumb-${urls.made.length + 1}`; urls.made.push(u); return u; };
+  env.window.URL.revokeObjectURL = (u) => urls.revoked.push(u);
+  return urls;
+}
+const thumbButtons = ($) => Array.from($('pdfThumbList').querySelectorAll('.pdf-thumb'));
+
+test('the page sidebar has a thumbnail per page, marks the current one, and a click goes there', async () => {
+  const { env, log, $ } = await boot({ startIndex: 2 });
+  assert.strictEqual($('oldThumb'), null, "a Turbo snapshot's old thumbnails are cleared");
+  const thumbs = thumbButtons($);
+  assert.deepStrictEqual(thumbs.map((b) => b.textContent), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+  assert.strictEqual(thumbs[0].querySelector('img').style.aspectRatio, '600 / 800', "placeholders take page 1's shape");
+  const current = () => thumbButtons($).filter((b) => b.classList.contains('is-current')).map((b) => b.dataset.page);
+  assert.deepStrictEqual(current(), ['3'], 'the page it opened at is marked');
+  assert.strictEqual(thumbs[2].getAttribute('aria-current'), 'page');
+
+  click(env, thumbs[6].querySelector('span'));
+  assert.strictEqual(log.viewer.currentPageNumber, 7, 'a click on a thumbnail (or its number) goes to its page');
+  assert.deepStrictEqual(current(), ['7'], 'and the mark follows the page, only one at a time');
+  assert.strictEqual(thumbs[2].hasAttribute('aria-current'), false);
+  key(env, $('bookStage'), 'ArrowRight');
+  assert.deepStrictEqual(current(), ['8'], 'turning the page moves the mark too');
+});
+
+test('a thumbnail renders only once it scrolls into the sidebar, once, and its image is freed on leave', async () => {
+  const { env, log, $ } = await boot();
+  const urls = fakeCanvas(env);
+  const IO = log.IO.made[0];
+  assert.ok(IO, 'thumbnails wait for an IntersectionObserver');
+  assert.strictEqual(IO.opts.root, $('pdfThumbs'), "rooted at the sidebar's own scroller");
+  assert.strictEqual(log.thumbRenders, undefined, 'nothing renders before it is seen');
+
+  const thumbs = thumbButtons($);
+  IO.seen([thumbs[0], thumbs[1]]);
+  await flush(8);
+  assert.deepStrictEqual(log.thumbRenders, [1, 2]);
+  assert.deepStrictEqual(thumbs.slice(0, 3).map((b) => b.querySelector('img').getAttribute('src')), ['blob:thumb-1', 'blob:thumb-2', null]);
+  IO.cb([{ target: thumbs[3], isIntersecting: false }]);
+  await flush(8);
+  assert.deepStrictEqual(log.thumbRenders, [1, 2], 'a thumbnail leaving the view is not rendered');
+  IO.seen([thumbs[0], thumbs[4]]);
+  await flush(8);
+  assert.deepStrictEqual(log.thumbRenders, [1, 2, 5], 'a thumbnail seen again is not rendered again');
+
+  env.document.dispatchEvent(new env.window.Event('turbo:before-cache'));
+  assert.deepStrictEqual(urls.revoked, ['blob:thumb-1', 'blob:thumb-2', 'blob:thumb-3']);
+  assert.strictEqual(IO.disconnected, true);
+});
+
+test('Pages shows and hides the sidebar and the choice is remembered on this device', async () => {
+  let { env, $ } = await boot();
+  assert.strictEqual($('pdfThumbs').hidden, false, 'shown by default');
+  click(env, $('pdfThumbsBtn'));
+  assert.strictEqual($('pdfThumbs').hidden, true);
+  assert.strictEqual($('pdfThumbsBtn').getAttribute('aria-pressed'), 'false');
+  assert.strictEqual(env.window.localStorage.getItem('hespera.pdfThumbs'), '0');
+  click(env, $('pdfThumbsBtn'));
+  assert.strictEqual($('pdfThumbs').hidden, false);
+  assert.strictEqual(env.window.localStorage.getItem('hespera.pdfThumbs'), '1');
+
+  ({ $ } = await boot({ storage: { 'hespera.pdfThumbs': '0' } }));
+  assert.strictEqual($('pdfThumbs').hidden, true, 'a hidden sidebar stays hidden on the next book');
+  assert.strictEqual($('pdfThumbsBtn').getAttribute('aria-pressed'), 'false');
 });

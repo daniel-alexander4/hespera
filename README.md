@@ -659,8 +659,9 @@ PDFs open in Hespera's own reader, built on the same pdf.js that
 [Nib](https://github.com/daniel-alexander4/nib) uses, instead of the browser's
 PDF viewer. It shows one page at a time (or the full width, with **Fit to
 screen** off), turns pages with the arrow keys or a remote, and opens where you
-stopped reading. **Search** finds words anywhere in the book, and **Contents**
-lists the book's own chapters when it has them.
+stopped reading. **Pages** shows a thumbnail of every page down the side, as Nib
+does; click one to go there. **Search** finds words anywhere in the book, and
+**Contents** lists the book's own chapters when it has them.
 
 On a computer or phone, **Highlight**, **Draw** and **Text** mark up the page.
 Press **Save** to write the marks into the PDF file itself, where any PDF reader

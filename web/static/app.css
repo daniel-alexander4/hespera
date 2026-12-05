@@ -2795,6 +2795,28 @@ code {
 .pdf-status { display: flex; align-items: center; justify-content: center; gap: 0.75rem; margin: 0; color: var(--text-muted); }
 .pdf-status[hidden] { display: none; }
 .pdf-reader-body { display: flex; gap: 0.75rem; }
+.pdf-thumbs {
+  position: relative; /* offsetTop of a thumbnail is measured from here (markThumb) */
+  flex: 0 0 9.5rem; height: calc(100vh - 13rem); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--surface-panel); border-radius: 8px; padding: 0.5rem;
+}
+.pdf-thumbs[hidden] { display: none; }
+.pdf-thumbs, .pdf-reader-stage { scrollbar-color: var(--border-default) var(--surface-panel); }
+.pdf-thumbs ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.pdf-thumb {
+  display: flex; flex-direction: column; align-items: center; gap: 0.2rem; width: 100%;
+  background: none; border: 0; padding: 0; color: var(--text-muted); font: inherit; font-size: 0.8rem; cursor: pointer;
+}
+.pdf-thumb-img {
+  display: block; width: 100%; background: #fff; border: 2px solid transparent; border-radius: 4px; object-fit: contain;
+}
+.pdf-thumb:hover .pdf-thumb-img { border-color: var(--border-default); }
+.pdf-thumb.is-current { color: var(--page-fg); }
+.pdf-thumb.is-current .pdf-thumb-img { border-color: var(--accent); }
+.pdf-thumb:focus-visible { outline: none; }
+.pdf-thumb:focus-visible .pdf-thumb-img { outline: 2px solid var(--accent); outline-offset: 2px; }
+#pdfThumbsBtn[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent); }
+.pdf-credit { margin: 0.5rem 0 0; text-align: right; font-size: 0.85rem; color: var(--page-fg); }
 .pdf-outline {
   flex: 0 0 18rem; max-height: calc(100vh - 13rem); overflow: auto;
   background: var(--surface-panel); border-radius: 8px; padding: 0.5rem;

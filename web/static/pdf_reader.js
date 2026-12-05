@@ -13,6 +13,12 @@
 //   EPUB and comics (spine_index = page - 1), 15 s throttle plus a flush on
 //   leave; completed is reported only once this session reaches the last page.
 // - Search (PDFFindController) and Contents (the document's outline).
+// - Pages: nib's page sidebar (nib web/app.js buildThumbnails) — a thumbnail
+//   per page, the current one marked, a click goes there. Each renders only
+//   when it scrolls into the sidebar's view, one at a time, into a small JPEG
+//   (a 1,300-page textbook would otherwise hold 1,300 canvases). Pages shows
+//   and hides it, remembered per device; the TV hides it (.not-tv), where it
+//   would be one more stop between the toolbar and the page.
 // - Markup: pdf.js's own highlight / draw / text-box editors, the ones nib's
 //   toolbar drives (nib web/app.js setTool). Save serializes the document with
 //   saveDocument() and POSTs it to /book/save, which writes it into the file —
@@ -76,11 +82,15 @@
     const statusText = $('pdfStatusText');
     const fallback = $('pdfFallback');
     const toolBtns = Array.from(root.querySelectorAll('[data-pdf-tool]'));
+    const thumbs = $('pdfThumbs');
+    const thumbList = $('pdfThumbList');
+    const thumbsBtn = $('pdfThumbsBtn');
 
     // A Turbo snapshot of this page keeps the last visit's rendered pages and
     // outline; the viewer builds its own.
     pagesEl.textContent = '';
     if (outlineList) outlineList.textContent = '';
+    if (thumbList) thumbList.textContent = '';
 
     let alive = true;
     let lib = null;
@@ -103,6 +113,8 @@
     let reachedEnd = false;
     let lastQuery = '';
     let resizeObs = null;
+    let thumbObs = null;
+    const thumbURLs = [];
 
     const setStatus = (text, { anyway = false, fallbackLink = false } = {}) => {
       if (!statusEl) return;
@@ -284,6 +296,122 @@
       }
     };
 
+    // ---- pages sidebar ----------------------------------------------------------------
+    const THUMB_KEY = 'hespera.pdfThumbs';
+    const THUMB_PX = 150; // nib's thumbnail width
+    const thumbQueue = [];
+    let thumbBusy = false;
+    let thumbCanvas = null;
+
+    const thumbAt = (n) => (thumbList ? thumbList.children[n - 1] : null);
+    // The current page's thumbnail, marked and kept in the sidebar's view —
+    // by its own scrollTop, so the window never scrolls with it.
+    const markThumb = () => {
+      if (!thumbList) return;
+      const prev = thumbList.querySelector('.pdf-thumb.is-current');
+      if (prev) { prev.classList.remove('is-current'); prev.removeAttribute('aria-current'); }
+      const li = thumbAt(pageNum);
+      const b = li && li.firstElementChild;
+      if (!b) return;
+      b.classList.add('is-current');
+      b.setAttribute('aria-current', 'page');
+      if (!thumbs || thumbs.hidden) return;
+      const top = li.offsetTop;
+      const bottom = top + li.offsetHeight;
+      if (top < thumbs.scrollTop) thumbs.scrollTop = top;
+      else if (bottom > thumbs.scrollTop + thumbs.clientHeight) thumbs.scrollTop = bottom - thumbs.clientHeight;
+    };
+
+    const renderThumbs = async () => {
+      if (thumbBusy) return;
+      thumbBusy = true;
+      try {
+        while (alive && thumbQueue.length) {
+          const n = thumbQueue.shift();
+          const li = thumbAt(n);
+          const img = li && li.querySelector('img');
+          if (!img) continue;
+          const page = await pdfDoc.getPage(n);
+          if (!alive) return;
+          const base = page.getViewport({ scale: 1 });
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const viewport = page.getViewport({ scale: (THUMB_PX * dpr) / base.width });
+          if (!thumbCanvas) thumbCanvas = document.createElement('canvas');
+          thumbCanvas.width = Math.ceil(viewport.width);
+          thumbCanvas.height = Math.ceil(viewport.height);
+          const ctx = thumbCanvas.getContext('2d');
+          await page.render({ canvasContext: ctx, viewport }).promise;
+          if (!alive) return;
+          const blob = await new Promise((res) => thumbCanvas.toBlob(res, 'image/jpeg', 0.8));
+          if (!alive || !blob) continue;
+          const url = URL.createObjectURL(blob);
+          thumbURLs.push(url);
+          img.style.aspectRatio = `${base.width} / ${base.height}`;
+          img.src = url;
+          page.cleanup();
+        }
+      } catch (err) {
+        if (alive) console.warn('pdf_reader: a page thumbnail failed', err);
+      } finally {
+        thumbBusy = false;
+      }
+    };
+    const wantThumb = (n) => {
+      thumbQueue.push(n);
+      renderThumbs();
+    };
+
+    const buildThumbs = async () => {
+      if (!thumbList || !thumbs) return;
+      // Every placeholder takes page 1's shape until its own page renders.
+      let ratio = '1 / 1.294';
+      try {
+        const first = (await pdfDoc.getPage(1)).getViewport({ scale: 1 });
+        ratio = `${first.width} / ${first.height}`;
+      } catch (e) { /* keep the letter-size guess */ }
+      if (!alive) return;
+      const frag = document.createDocumentFragment();
+      for (let n = 1; n <= numPages; n++) {
+        const li = document.createElement('li');
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pdf-thumb';
+        b.dataset.page = String(n);
+        b.setAttribute('aria-label', `Page ${n}`);
+        const img = document.createElement('img');
+        img.className = 'pdf-thumb-img';
+        img.alt = '';
+        img.style.aspectRatio = ratio;
+        const num = document.createElement('span');
+        num.textContent = String(n);
+        b.append(img, num);
+        li.appendChild(b);
+        frag.appendChild(li);
+      }
+      thumbList.appendChild(frag);
+      if (typeof IntersectionObserver === 'function') {
+        thumbObs = new IntersectionObserver((entries) => {
+          for (const e of entries) {
+            if (!e.isIntersecting) continue;
+            thumbObs.unobserve(e.target);
+            wantThumb(parseInt(e.target.dataset.page, 10));
+          }
+        }, { root: thumbs, rootMargin: '400px 0px' });
+        thumbList.querySelectorAll('.pdf-thumb').forEach((b) => thumbObs.observe(b));
+      } else {
+        for (let n = 1; n <= numPages; n++) wantThumb(n);
+      }
+      markThumb();
+    };
+
+    const showThumbs = (on) => {
+      if (!thumbs) return;
+      thumbs.hidden = !on;
+      if (thumbsBtn) thumbsBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (on) markThumb();
+    };
+    try { showThumbs(window.localStorage.getItem(THUMB_KEY) !== '0'); } catch (e) { showThumbs(true); }
+
     // ---- listeners ------------------------------------------------------------------
     const onPrev = () => turn(-1);
     const onNext = () => turn(1);
@@ -308,6 +436,15 @@
       if (first) first.focus();
     };
     const onOutlineClose = () => closeOutline(outlineBtn);
+    const onThumbsBtn = () => {
+      const on = thumbs ? thumbs.hidden : false;
+      showThumbs(on);
+      try { window.localStorage.setItem(THUMB_KEY, on ? '1' : '0'); } catch (e) { /* not remembered */ }
+    };
+    const onThumbClick = (e) => {
+      const b = e.target.closest('.pdf-thumb');
+      if (b) goTo(parseInt(b.dataset.page, 10));
+    };
     // Leaving with unsaved markup: hold the visit, save, then go. A failed
     // save keeps the page, with the reason on screen.
     const onBeforeVisit = (e) => {
@@ -338,6 +475,8 @@
     if (findPrev) findPrev.addEventListener('click', onFindPrev);
     if (outlineBtn) outlineBtn.addEventListener('click', onOutlineBtn);
     if (outlineClose) outlineClose.addEventListener('click', onOutlineClose);
+    if (thumbsBtn) thumbsBtn.addEventListener('click', onThumbsBtn);
+    if (thumbList) thumbList.addEventListener('click', onThumbClick);
     document.addEventListener('turbo:before-visit', onBeforeVisit);
     window.addEventListener('beforeunload', onUnload);
     setDirty(false);
@@ -358,6 +497,11 @@
       if (findPrev) findPrev.removeEventListener('click', onFindPrev);
       if (outlineBtn) outlineBtn.removeEventListener('click', onOutlineBtn);
       if (outlineClose) outlineClose.removeEventListener('click', onOutlineClose);
+      if (thumbsBtn) thumbsBtn.removeEventListener('click', onThumbsBtn);
+      if (thumbList) thumbList.removeEventListener('click', onThumbClick);
+      if (thumbObs) thumbObs.disconnect();
+      thumbQueue.length = 0;
+      thumbURLs.forEach((u) => URL.revokeObjectURL(u));
       document.removeEventListener('turbo:before-visit', onBeforeVisit);
       window.removeEventListener('beforeunload', onUnload);
       if (resizeObs) resizeObs.disconnect();
@@ -408,6 +552,7 @@
       bus.on('pagechanging', (e) => {
         pageNum = e.pageNumber;
         show();
+        markThumb();
         if (numPages && pageNum >= numPages) report(true); // the end is earned now, not 15 s later
         else report(false);
       });
@@ -433,6 +578,7 @@
         resizeObs = new ResizeObserver(() => fit());
         resizeObs.observe(stage);
       }
+      buildThumbs().catch((err) => { if (alive) console.warn('pdf_reader: no page sidebar', err); });
       doc.getOutline().then((items) => {
         if (!alive || !items || !items.length || !outlineList || !outlineBtn) return;
         buildOutline(items, outlineList);

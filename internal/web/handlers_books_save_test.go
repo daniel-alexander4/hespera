@@ -341,6 +341,9 @@ func TestPDFReaderPageOpensPDFJSAtTheStoredPage(t *testing.T) {
 		`href="/static/vendor/pdfjs/pdf_viewer.css?v=9.9.9"`,
 		`id="pdfPages"`,
 		`class="pdf-tools not-tv"`,
+		`class="pdf-thumbs not-tv" id="pdfThumbs"`, // nib's page sidebar, off the TV
+		`id="pdfThumbsBtn"`,
+		`href="https://nib.alexander4.io/"`, // the Nib credit
 		`/static/pdf_reader.js?v=9.9.9`,
 	} {
 		if !strings.Contains(body, want) {
