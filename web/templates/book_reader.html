@@ -5,18 +5,22 @@
      data-entry-count="{{.EntryCount}}"
      data-start-index="{{.StartIndex}}"
      data-start-fraction="{{.StartFraction}}"
+     {{if ne .Kind "epub"}}data-fit="page"{{end}}
      {{if .PrevBook}}data-prev-book="{{.PrevBook}}"{{end}}
      {{if .NextBook}}data-next-book="{{.NextBook}}"{{end}}
      {{if .EntriesJSON}}data-entries="{{.EntriesJSON}}"{{end}}>
 
   {{if eq .Kind "pdf"}}
-  {{/* Chromium's built-in viewer owns rendering, paging, and zoom. */}}
-  <embed class="book-reader-pdf" src="/book/file/{{.ID}}" type="application/pdf" />
+  <div class="book-reader-bar">{{template "book-fit-btn"}}</div>
+  {{/* Chromium's built-in viewer owns rendering, paging, and zoom; #view=
+       sets its fit (Fit = whole page, FitH = width), measured in Chrome. */}}
+  <embed class="book-reader-pdf" id="bookPdf" src="/book/file/{{.ID}}#view=Fit" type="application/pdf" />
   {{else}}
   <div class="book-reader-bar">
     <button type="button" class="btn" id="bookPrevBtn">{{template "icon-chevron-left"}} Prev</button>
     <span class="book-reader-pos" id="bookPos"></span>
     <button type="button" class="btn" id="bookNextBtn">Next {{template "icon-chevron-right"}}</button>
+    {{if ne .Kind "epub"}}{{template "book-fit-btn"}}{{end}}
   </div>
   {{if eq .Kind "epub"}}
   {{/* One spine document at a time; relative hrefs inside it resolve against
@@ -35,3 +39,8 @@
   {{end}}
 </div>
 {{end}}
+
+{{/* Fit to screen (comics and PDF; an EPUB is already laid out as pages):
+     on, the whole page fits the window with nothing to scroll; off, it fills
+     the width and scrolls. Remembered per device by book_reader.js. */}}
+{{define "book-fit-btn"}}<button type="button" class="btn book-reader-fit is-on" id="bookFitBtn" aria-pressed="true">{{template "icon-maximize"}} Fit to screen</button>{{end}}

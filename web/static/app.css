@@ -2769,7 +2769,17 @@ code {
 .book-reader-stage--epub { max-height: none; overflow: visible; text-align: initial; }
 .book-reader-stage--epub .book-reader-frame { display: block; }
 .book-reader-bar .btn[aria-disabled="true"] { opacity: 0.45; cursor: default; }
-.book-reader-pdf { width: 100%; height: calc(100vh - 10rem); border: 0; border-radius: 8px; }
+.book-reader-pdf { width: 100%; height: calc(100vh - 13rem); border: 0; border-radius: 8px; }
+/* Fit to screen (book_reader.js): the stage takes a fixed height and the page
+   is scaled down to fit inside it, so nothing scrolls. Off, the page fills the
+   width and the stage scrolls, as before. */
+.book-reader[data-fit="page"] .book-reader-stage {
+  height: calc(100vh - 13rem); overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+}
+.book-reader[data-fit="page"] .book-reader-page { max-width: 100%; max-height: 100%; width: auto; height: auto; }
+.book-reader-fit.is-on { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.book-reader-fit.is-on:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--text-on-accent); }
 
 /* --- Audiobooks --- */
 /* The player's <video> renders no frames (audio-only source); the cover art

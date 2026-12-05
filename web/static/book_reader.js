@@ -18,15 +18,57 @@
 
   let teardown = null;
 
+  // Fit to screen (comics and PDF): "page" fits the whole page in the window
+  // with nothing to scroll — on the TV the only way to see all of a tall comic
+  // page, since ↑/↓ move the remote's ring rather than scrolling — and "width"
+  // fills the width and scrolls. One setting per device, shared by every book.
+  const FIT_KEY = 'hespera.bookFit';
+  const storedFit = () => {
+    try { return localStorage.getItem(FIT_KEY) === 'width' ? 'width' : 'page'; } catch (e) { return 'page'; }
+  };
+  function applyFit(root, fit) {
+    root.dataset.fit = fit;
+    const btn = document.getElementById('bookFitBtn');
+    if (btn) {
+      btn.setAttribute('aria-pressed', fit === 'page' ? 'true' : 'false');
+      btn.classList.toggle('is-on', fit === 'page');
+    }
+    // Chromium's PDF viewer reads its fit from the URL fragment, and only when
+    // it loads, so a change swaps in a fresh <embed> (the file is cached).
+    const pdf = document.getElementById('bookPdf');
+    if (pdf) {
+      const want = `${(pdf.getAttribute('src') || '').split('#')[0]}#view=${fit === 'page' ? 'Fit' : 'FitH'}`;
+      if (pdf.getAttribute('src') !== want) {
+        const fresh = pdf.cloneNode(false);
+        fresh.setAttribute('src', want);
+        pdf.replaceWith(fresh);
+      }
+    }
+  }
+  function bootFit(root) {
+    const btn = document.getElementById('bookFitBtn');
+    if (!btn) return;
+    applyFit(root, storedFit());
+    btn.addEventListener('click', () => {
+      const fit = root.dataset.fit === 'page' ? 'width' : 'page';
+      try { localStorage.setItem(FIT_KEY, fit); } catch (e) { /* private mode: this page only */ }
+      applyFit(root, fit);
+      const stage = document.getElementById('bookStage');
+      if (stage) stage.scrollTop = 0;
+    });
+  }
+
   function boot() {
     const root = document.getElementById('bookReader');
-    if (!root || !root.dataset.kind || root.dataset.kind === 'pdf') return;
+    if (!root || !root.dataset.kind) return;
     // Boot once per page: a direct load fires both the ready-state boot below
     // and Turbo's turbo:load, and a second controller on the same element
     // doubled every listener and every progress beacon. A Turbo visit brings
     // a new #bookReader, so the next page still boots.
     if (root.__hesperaBooted) return;
     root.__hesperaBooted = true;
+    bootFit(root);
+    if (root.dataset.kind === 'pdf') return; // the viewer owns everything else
 
     const bookID = parseInt(root.dataset.bookId, 10) || 0;
     const kind = root.dataset.kind;

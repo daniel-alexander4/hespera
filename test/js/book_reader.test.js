@@ -330,3 +330,60 @@ test('series: mid-episode steps stay in the comic, and a lone comic still stops 
   assert.deepStrictEqual(env.visits, [], 'no next episode, no crossing');
   assert.strictEqual(env.document.getElementById('bookNextBtn').getAttribute('aria-disabled'), 'true');
 });
+
+// ---- Fit to screen -----------------------------------------------------------
+// One setting per device: "page" (the default) fits the whole page with
+// nothing to scroll, "width" fills the width. The CSS reads #bookReader's
+// data-fit; the PDF viewer reads its #view= fragment when it loads.
+
+const FIT_BTN = '<button id="bookFitBtn" class="is-on" aria-pressed="true"></button>';
+
+function fitComic(storage) {
+  const html = fixture().replace('<button id="bookNextBtn"></button>', `<button id="bookNextBtn"></button>${FIT_BTN}`)
+    .replace('data-kind="cbz"', 'data-kind="cbz" data-fit="page"');
+  const env = loadController('book_reader.js', { html, url: 'http://localhost/book/reader?id=7', storage, stubs: { fetch: makeFetch({}) } });
+  env.window.document.dispatchEvent(new env.window.Event('turbo:load'));
+  return env;
+}
+function fitPDF(storage) {
+  const html = `<main><div id="bookReader" data-book-id="7" data-kind="pdf" data-fit="page">
+    <div class="book-reader-bar">${FIT_BTN}</div><embed id="bookPdf" src="/book/file/7#view=Fit"></div></main>`;
+  const env = loadController('book_reader.js', { html, url: 'http://localhost/book/reader?id=7', storage, stubs: { fetch: makeFetch({}) } });
+  env.window.document.dispatchEvent(new env.window.Event('turbo:load'));
+  return env;
+}
+const fitState = (env) => {
+  const b = env.document.getElementById('bookFitBtn');
+  return [env.document.getElementById('bookReader').dataset.fit, b.getAttribute('aria-pressed'), b.classList.contains('is-on')];
+};
+
+test('fit: a comic fits the screen by default, and the button flips it to the width and back, remembered', async () => {
+  const env = fitComic();
+  await flush();
+  assert.deepStrictEqual(fitState(env), ['page', 'true', true]);
+  env.document.getElementById('bookFitBtn').dispatchEvent(new env.window.Event('click'));
+  assert.deepStrictEqual(fitState(env), ['width', 'false', false]);
+  assert.strictEqual(env.window.localStorage.getItem('hespera.bookFit'), 'width', 'the choice is remembered on this device');
+  env.document.getElementById('bookFitBtn').dispatchEvent(new env.window.Event('click'));
+  assert.deepStrictEqual(fitState(env), ['page', 'true', true]);
+  assert.strictEqual(env.window.localStorage.getItem('hespera.bookFit'), 'page');
+});
+
+test('fit: a remembered "width" applies when the next book opens', async () => {
+  const env = fitComic({ 'hespera.bookFit': 'width' });
+  await flush();
+  assert.deepStrictEqual(fitState(env), ['width', 'false', false]);
+});
+
+test('fit: a PDF opens the viewer at the remembered fit, and the button reopens it the other way', async () => {
+  let env = fitPDF({ 'hespera.bookFit': 'width' });
+  await flush();
+  assert.strictEqual(env.document.getElementById('bookPdf').getAttribute('src'), '/book/file/7#view=FitH');
+  env.document.getElementById('bookFitBtn').dispatchEvent(new env.window.Event('click'));
+  assert.strictEqual(env.document.getElementById('bookPdf').getAttribute('src'), '/book/file/7#view=Fit');
+  env = fitPDF();
+  await flush();
+  const pdf = env.document.getElementById('bookPdf');
+  assert.strictEqual(pdf.getAttribute('src'), '/book/file/7#view=Fit', 'the default needs no reload');
+  assert.strictEqual(env.window.__beacons.length, 0, 'still no beacons for the native viewer');
+});
