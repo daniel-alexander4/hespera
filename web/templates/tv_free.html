@@ -1,0 +1,125 @@
+{{define "content"}}
+{{template "tv-tabs" "free"}}
+
+{{if .NeedsSetup}}
+{{/* No TV library yet: one press creates it (and its folder). The button
+     comes before the folder field, which sits in a closed <details>, so a
+     remote reaches it without passing through a text box. */}}
+<section class="form-card free-setup">
+  <h2 class="section-title">Free shows</h2>
+  <p>MIT OpenCourseWare gives away the videos of hundreds of MIT courses, and the Prelinger Archives hold nearly two thousand public-domain films: advertising, educational, industrial and home movies. A course or a film can be added to your library in one press.</p>
+  <form method="post" action="/tv/free/setup">
+    <input type="hidden" name="back" value="/tv/free?src={{.Src}}" />
+    <p>They will be saved in <strong>{{.DefaultFolder}}</strong>.</p>
+    {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">{{if .Error}}Try again{{else}}Set up{{end}}</button>
+    </div>
+    <details class="free-folder">
+      <summary>Save them somewhere else</summary>
+      <div class="form-group">
+        <label for="freeshows-folder">Folder</label>
+        <input type="text" id="freeshows-folder" name="folder" class="input" value="{{.DefaultFolder}}"
+               autocomplete="off" autocapitalize="off" spellcheck="false" />
+        <small class="form-help">It must be inside your media folder ({{.MediaRoot}}). A TV library is created for it.</small>
+      </div>
+    </details>
+  </form>
+</section>
+
+{{else}}
+<template data-free-icon="check">{{template "icon-check"}}</template>
+<nav class="subtabs" aria-label="Free shows">
+  <a class="subtab{{if eq .Src "ocw"}} active{{end}}" href="/tv/free?src=ocw"{{if eq .Src "ocw"}} aria-current="page"{{end}}>MIT OpenCourseWare</a>
+  <a class="subtab{{if eq .Src "prelinger"}} active{{end}}" href="/tv/free?src=prelinger"{{if eq .Src "prelinger"}} aria-current="page"{{end}}>Prelinger Archives</a>
+</nav>
+
+<form method="get" action="/tv/free" class="free-search" role="search">
+  <input type="hidden" name="src" value="{{.Src}}" />
+  <input type="search" name="q" class="input free-q" value="{{.Q}}"
+         placeholder="{{if eq .Src "ocw"}}Search courses by title{{else}}Search films by title{{end}}" aria-label="Search" autocomplete="off" />
+  <button type="submit" class="btn btn-primary">{{template "icon-search"}} Search</button>
+</form>
+
+<div class="free-target">
+  <span>Adding to your <strong>{{.Library.Name}}</strong> library</span>
+</div>
+
+{{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+
+{{if eq .Src "ocw"}}
+<h2 class="section-title">MIT OpenCourseWare {{if .Searching}}<span class="free-count">for &ldquo;{{.Q}}&rdquo;</span>{{else}}<span class="free-count">most watched · Creative Commons BY-NC-SA</span>{{end}}</h2>
+{{if .SearchError}}
+<p class="form-help">{{.SearchError}}</p>
+{{else if not .Courses}}
+<p class="form-help">No course matches &ldquo;{{.Q}}&rdquo;.</p>
+{{end}}
+{{if .Courses}}
+{{/* A course opens its own page, which lists its lectures and their size
+     before anything is downloaded. */}}
+<div class="band-albums-grid">
+  {{range .Courses}}
+  <a class="band-album-card free-card" href="/tv/free/course?id={{.ID}}">
+    <div class="band-album-art">
+      <img src="{{.Cover}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />
+      <div class="album-art-ph" hidden>{{template "icon-tv"}}</div>
+    </div>
+    <div class="band-album-meta">
+      <div class="artist-card-name" title="{{.Title}}">{{.Title}}</div>
+      <div class="artist-card-stats">{{if .Adding}}Adding…{{else if .InLibrary}}In your library{{else}}Course{{end}}</div>
+    </div>
+  </a>
+  {{end}}
+</div>
+{{template "pagination" .Pager}}
+{{end}}
+
+{{else}}
+<h2 class="section-title">Prelinger Archives {{if .Searching}}<span class="free-count">for &ldquo;{{.Q}}&rdquo;</span>{{else}}<span class="free-count">most watched · public domain</span>{{end}}</h2>
+{{if .SearchError}}
+<p class="form-help">{{.SearchError}}</p>
+{{else if not .Films}}
+<p class="form-help">No film matches &ldquo;{{.Q}}&rdquo;.</p>
+{{end}}
+{{if .Films}}
+{{/* Each card's Add downloads the film from the Internet Archive, checks it
+     against the archive's checksum, and adds it to the one Prelinger Archives
+     show, where films list by year. */}}
+<div class="band-albums-grid">
+  {{range .Films}}
+  <div class="band-album-card free-card" data-free-card="{{.ID}}">
+    <div class="band-album-art">
+      <img src="{{.Cover}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />
+      <div class="album-art-ph" hidden>{{template "icon-tv"}}</div>
+    </div>
+    <div class="band-album-meta">
+      <div class="artist-card-name" title="{{.Title}}">{{.Title}}</div>
+      <div class="artist-card-stats">{{.Year}}{{if and .Year .Runtime}} · {{end}}{{.Runtime}}</div>
+      {{if .FileID}}
+      <a class="btn free-add is-done" href="/tv/player?file={{.FileID}}">{{template "icon-check"}} Watch</a>
+      {{else if .InLibrary}}
+      <span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
+      {{else if .Downloading}}
+      <span class="btn free-add" aria-disabled="true"><span class="free-spinner" aria-hidden="true"></span> Adding…</span>
+      {{else}}
+      <form method="post" action="/tv/free/film/add" data-free-add data-free-done="Watch">
+        <input type="hidden" name="id" value="{{.ID}}" />
+        <input type="hidden" name="back" value="{{$.Back}}" />
+        <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
+      </form>
+      <p class="form-error free-add-error" hidden></p>
+      {{end}}
+    </div>
+  </div>
+  {{end}}
+</div>
+{{template "pagination" .Pager}}
+{{end}}
+{{end}}
+
+{{/* archive.org's own search, for what the tab doesn't show. Not on the TV:
+     the remote cannot come back from another site (couch.js,
+     leavesHespera). */}}
+<p class="not-tv"><a class="btn btn-sm" href="{{.ArchiveSearchURL}}" target="_blank" rel="noopener noreferrer">More on the Internet Archive &#8599;</a></p>
+{{end}}
+{{end}}

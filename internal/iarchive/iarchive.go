@@ -2,7 +2,8 @@
 // (archive.org): its search API, an item's file list, and file downloads.
 // Books → Comics searches it (and opens results in the user's browser);
 // Audiobooks → Free audiobooks searches LibriVox's uploads and downloads their
-// m4b files.
+// m4b files; TV → Free shows searches MIT OpenCourseWare's and the Prelinger
+// Archives' uploads and downloads their videos.
 //
 // Every request goes to archive.org over https. A download answers with a
 // redirect to whichever storage server holds the file (dn710308.ca.archive.org,
@@ -35,6 +36,11 @@ const (
 	// its caller's context instead (an audiobook runs to 600 MB).
 	apiTimeout = 30 * time.Second
 )
+
+// MaxResults is as deep as the search pages: asking for a page that reaches
+// past the 10,000th result is refused with DEEP_PAGING (measured
+// 2026-12-05).
+const MaxResults = 10000
 
 // ErrTooLarge reports a download or answer past its cap.
 var ErrTooLarge = errors.New("download is larger than the size limit")
@@ -88,10 +94,12 @@ type Doc struct {
 	Downloads                                   int64
 }
 
-// File is one file of an item.
+// File is one file of an item. Source is "original" for a file the uploader
+// sent and "derivative" for one the archive made from it; SHA1 is the
+// archive's checksum of the file, so a download can be checked against it.
 type File struct {
-	Name, Format string
-	Size         int64
+	Name, Format, Source, Title, SHA1 string
+	Size                              int64
 }
 
 // Client talks to archive.org and nothing else.
@@ -180,6 +188,16 @@ func (c *Client) getJSON(ctx context.Context, rawURL string, v any) error {
 // Prejudice). terms must already be Terms' output. Results come most
 // downloaded first.
 func (c *Client) Search(ctx context.Context, filter, terms string, rows int) ([]Doc, error) {
+	docs, _, err := c.SearchPage(ctx, filter, terms, rows, 1)
+	return docs, err
+}
+
+// SearchPage is Search's page-th page (from 1) of rows results, with the
+// number of items the whole search matches.
+func (c *Client) SearchPage(ctx context.Context, filter, terms string, rows, page int) ([]Doc, int, error) {
+	if page < 1 {
+		page = 1
+	}
 	q := filter
 	if clauses := wordClauses(terms); clauses != "" {
 		q = clauses + " AND " + filter
@@ -189,11 +207,13 @@ func (c *Client) Search(ctx context.Context, filter, terms string, rows int) ([]
 		"fl[]":   {"identifier", "title", "creator", "year", "language", "runtime", "downloads"},
 		"sort[]": {"downloads desc"},
 		"rows":   {fmt.Sprint(rows)},
+		"page":   {fmt.Sprint(page)},
 		"output": {"json"},
 	}
 	var out struct {
 		Response struct {
-			Docs []struct {
+			NumFound int `json:"numFound"`
+			Docs     []struct {
 				ID        string          `json:"identifier"`
 				Title     json.RawMessage `json:"title"`
 				Creator   json.RawMessage `json:"creator"`
@@ -205,7 +225,7 @@ func (c *Client) Search(ctx context.Context, filter, terms string, rows int) ([]
 		} `json:"response"`
 	}
 	if err := c.getJSON(ctx, c.base+"/advancedsearch.php?"+v.Encode(), &out); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	docs := make([]Doc, 0, len(out.Response.Docs))
 	for _, d := range out.Response.Docs {
@@ -220,7 +240,27 @@ func (c *Client) Search(ctx context.Context, filter, terms string, rows int) ([]
 		}
 		docs = append(docs, doc)
 	}
-	return docs, nil
+	return docs, out.Response.NumFound, nil
+}
+
+// Lookup finds the item with identifier id among filter's results. ok is
+// false for anything else on archive.org: an add downloads only what this
+// returns, so the browser can't point it at any other item.
+func (c *Client) Lookup(ctx context.Context, filter, id string) (Doc, bool, error) {
+	if !ValidID(id) {
+		return Doc{}, false, nil
+	}
+	// ValidID's alphabet holds no quote, so id can't leave the phrase.
+	docs, err := c.Search(ctx, filter+` AND identifier:"`+id+`"`, "", 2)
+	if err != nil {
+		return Doc{}, false, err
+	}
+	for _, d := range docs {
+		if d.ID == id {
+			return d, true, nil
+		}
+	}
+	return Doc{}, false, nil
 }
 
 // wordClauses is one "(title:(w) OR creator:(w))" per word of terms, joined
@@ -248,6 +288,9 @@ func (c *Client) Files(ctx context.Context, id string) ([]File, error) {
 		Files []struct {
 			Name   string          `json:"name"`
 			Format string          `json:"format"`
+			Source string          `json:"source"`
+			Title  json.RawMessage `json:"title"`
+			SHA1   string          `json:"sha1"`
 			Size   json.RawMessage `json:"size"`
 		} `json:"files"`
 	}
@@ -259,7 +302,7 @@ func (c *Client) Files(ctx context.Context, id string) ([]File, error) {
 		if f.Name == "" || strings.Contains(f.Name, "..") || strings.HasPrefix(f.Name, "/") {
 			continue
 		}
-		file := File{Name: f.Name, Format: f.Format}
+		file := File{Name: f.Name, Format: f.Format, Source: f.Source, Title: FirstString(f.Title), SHA1: strings.ToLower(f.SHA1)}
 		fmt.Sscan(FirstString(f.Size), &file.Size)
 		files = append(files, file)
 	}

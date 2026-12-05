@@ -151,6 +151,20 @@ test('the pending page polls status and reloads once the catalog is ready', asyn
   env.document.dispatchEvent(new env.window.Event('turbo:before-cache'));
 });
 
+test('a course add writes its progress in place while it runs', async () => {
+  let n = 1;
+  const fetch = makeFetch({ '/tv/free/course/status': () => ({ pending: true, progress: `Adding lecture ${n} of 3…` }) });
+  const env = boot({ cards: [], fetch, extra: '<span data-free-pending="/tv/free/course/status?id=X"><span data-free-progress>Adding lecture 1 of 3…</span></span>' });
+  const visits = [];
+  env.window.Turbo = { visit: (u, o) => visits.push([u, o]) };
+  n = 2;
+  await new Promise((r) => setTimeout(r, 1600));
+  await flush();
+  assert.strictEqual(env.document.querySelector('[data-free-progress]').textContent, 'Adding lecture 2 of 3…');
+  assert.strictEqual(visits.length, 0, 'still running → no reload');
+  env.document.dispatchEvent(new env.window.Event('turbo:before-cache'));
+});
+
 test('a page without the pending marker never polls', async () => {
   const fetch = makeFetch({});
   boot({ fetch });

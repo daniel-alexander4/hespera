@@ -234,7 +234,10 @@ them.
   provider='local', series_id='local-<n>'`, `guessed_title` = the show's name; files
   with no parsed episode get `match_method='local_order'` and are renumbered in
   file-name order on every later keep into the same show. Rescan and relink
-  preserve it like any match; `tvMatchRematch` resets it.
+  preserve it like any match; `tvMatchRematch` resets it. TV → Free shows makes
+  the same rows without the review page: each downloaded lecture or film is
+  `tvscan.ScanFile`d and kept under the course title or "Prelinger Archives"
+  (`internal/web/handlers_tv_free.go`).
 - These are one-time POSTs keyed on `lower(guessed_title)`, **not persisted as
   rules** — a brand-new post-move row does not inherit them.
 

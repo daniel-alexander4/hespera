@@ -143,6 +143,9 @@
       try {
         const res = await fetch(statusURL, { headers: { Accept: 'application/json' } });
         const s = await res.json();
+        // A course add reports how far it has got; say so in place.
+        const progress = document.querySelector('[data-free-progress]');
+        if (progress && s.progress) progress.textContent = s.progress;
         if (s.ready || !s.pending) {
           if (window.Turbo) window.Turbo.visit(location.href, { action: 'replace' });
           else location.reload();

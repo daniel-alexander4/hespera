@@ -112,7 +112,7 @@ func TestSearchAndLookupStayInsideLibriVoxUploads(t *testing.T) {
 	ia.Transport(srv.Client().Transport)
 	c := &Client{IA: ia}
 
-	if _, err := c.Search(context.Background(), `war" OR *`, 5); err != nil {
+	if _, _, err := c.Search(context.Background(), `war" OR *`, 5, 1); err != nil {
 		t.Fatal(err)
 	}
 	if want := "(title:(war) OR creator:(war)) AND (title:(or) OR creator:(or)) AND " + Filter; queries[0] != want {

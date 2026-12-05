@@ -32,8 +32,6 @@ import (
 )
 
 const (
-	// librivoxResults is how many books the tab shows.
-	librivoxResults = 48
 	// librivoxSearchTimeout bounds the search made while the page renders, and
 	// Add's check that the book is LibriVox's.
 	librivoxSearchTimeout = 10 * time.Second
@@ -45,7 +43,7 @@ const (
 // librivoxFetcher is the seam between the handlers and archive.org. A Handler
 // field so no test makes a live request.
 type librivoxFetcher interface {
-	Search(ctx context.Context, q string, n int) ([]librivox.Book, error)
+	Search(ctx context.Context, q string, n, page int) ([]librivox.Book, int, error)
 	Lookup(ctx context.Context, id string) (librivox.Book, bool, error)
 	Files(ctx context.Context, id string) ([]iarchive.File, error)
 	Download(ctx context.Context, id, name string, w io.Writer, max int64) error
@@ -106,14 +104,17 @@ func (h *Handler) audiobooksFree(w http.ResponseWriter, r *http.Request) {
 	if !searching {
 		q = ""
 	}
+	page := pageParam(r)
 	sctx, cancel := context.WithTimeout(ctx, librivoxSearchTimeout)
-	books, err := h.librivoxClient().Search(sctx, q, librivoxResults)
+	books, total, err := h.librivoxClient().Search(sctx, q, listPageSize, page)
 	cancel()
 	if err != nil {
 		slog.Warn("librivox search failed", "err", err)
 		data["SearchError"] = "The Internet Archive didn't answer. Try again in a moment."
 	}
 	data["Cards"] = h.librivoxCards(ctx, lib, books)
+	data["Pager"] = archivePager(page, total, r.URL.Path, url.Values{"q": {q}})
+	data["Back"] = withPage(back, page)
 	data["ArchiveSearchURL"] = "https://" + iarchive.Host + "/search?" + url.Values{"query": {q}, "and[]": {`collection:"librivoxaudio"`}}.Encode()
 	h.render(w, "audiobooks_free.html", data)
 }

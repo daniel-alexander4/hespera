@@ -34,7 +34,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   on-demand OpenSubtitles subtitles, **skip-intro detected by audio
   fingerprinting**, scrub-preview thumbnails, per-episode screen-capture
   thumbnails, Up Next auto-advance, and watched/resume tracking. **Free
-  movies** adds the Blender Foundation's open movies in one press each, and
+  movies** adds the Blender Foundation's open movies in one press each, **Free
+  shows** adds MIT OpenCourseWare courses and Prelinger Archives films, and
   video TMDB doesn't know (a lecture series, your own films) can be kept as a
   **local show**.
 - **Photos** — a capture-date timeline built from EXIF (with a folders view
@@ -55,7 +56,7 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
 - **Audiobooks** — chaptered m4b (and plain audio) with embedded covers,
   chapter skipping, variable speed, and resume to the second, played through
   the same transport as TV and movies. LibriVox's free public-domain
-  recordings can be added in one press.
+  recordings can be searched page by page and added in one press.
 - **Podcasts** — search Apple's directory or paste any RSS feed, then stream
   episodes with variable speed and resume to the second. The only part of
   Hespera that is not about files you own — nothing is downloaded and no audio
@@ -832,6 +833,33 @@ episode numbers its files carry. A local show has a plain poster and no cast or
 details, and otherwise works like any other: it resumes, appears in Continue
 Watching, and Up Next plays the next episode. Files added to the folder later
 appear on the review page again; keeping them adds them to the same show.
+
+### Free shows: MIT OpenCourseWare and the Prelinger Archives
+
+TV has two tabs, **My shows** and **Free shows**. Free shows has two sources,
+both read from the Internet Archive and searched by title page by page.
+
+**MIT OpenCourseWare** lists the course videos MIT itself uploaded there (under
+Creative Commons BY-NC-SA), most watched first. A course opens a page listing
+its lectures and how big they are before anything is downloaded. **Add course**
+downloads the lectures one at a time into
+`<library>/MIT OpenCourseWare/<Course> [<id>]/`, checks each against the
+archive's SHA-1, and adds it to a local show named after the course as it
+lands, so the first lecture can be watched while the rest download. Lectures
+are numbered in course order. Where MIT publishes a lecture's captions only as
+a separate `.srt`, they are added to the video as a subtitle track. If a
+lecture fails, the rest still land and **Add the rest** fetches only what is
+missing. A course is a few gigabytes, so the course page shows how far the add
+has got.
+
+**Prelinger Archives** lists the public-domain films in Rick Prelinger's
+collection: advertising, educational, industrial and amateur films. **Add**
+downloads the film's H.264 copy, checks it the same way and saves it as
+`<library>/Prelinger Archives/<Year> - <Title> [<id>].mp4`. Every film joins one
+show, Prelinger Archives, where they list by year.
+
+**Set up** creates a TV library if there isn't one. An add carries on if you
+leave the page.
 
 ### Downloads you make in your browser
 

@@ -1,0 +1,43 @@
+{{define "content"}}
+{{template "tv-tabs" "free"}}
+
+{{if .Course}}
+<div class="page-header">
+  <h1>{{.Course.Title}}</h1>
+</div>
+<p class="form-help">MIT OpenCourseWare · Creative Commons BY-NC-SA <span class="not-tv">· <a href="{{.Course.DetailsURL}}" target="_blank" rel="noopener noreferrer">on the Internet Archive &#8599;</a></span></p>
+{{end}}
+
+{{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+{{if .State.Err}}<p class="form-error" role="alert">{{.State.Err}}</p>{{end}}
+
+{{if .LoadError}}
+<p class="form-help">{{.LoadError}}</p>
+{{else if .Lectures}}
+<section class="form-card free-course">
+  <p>{{len .Lectures}} lectures · {{.TotalSize}}{{if .Captioned}} · captions for {{.Captioned}}{{end}}{{if .Present}} · {{.Present}} in your <strong>{{.Library.Name}}</strong> library{{end}}</p>
+  <div class="form-actions">
+    {{if .State.Running}}
+    {{/* book_catalog.js polls the status and writes its progress here, then
+         reloads the page when the add ends. */}}
+    <span class="btn" aria-disabled="true" data-free-pending="/tv/free/course/status?id={{.Course.ID}}"><span class="free-spinner" aria-hidden="true"></span> <span data-free-progress>{{.Progress}}</span></span>
+    {{else if not .Complete}}
+    <form method="post" action="/tv/free/course/add">
+      <input type="hidden" name="id" value="{{.Course.ID}}" />
+      <button type="submit" class="btn btn-primary">{{template "icon-plus"}} {{if .Present}}Add the rest{{else}}Add course{{end}}</button>
+    </form>
+    {{end}}
+    {{if .SeriesHref}}<a class="btn{{if .Complete}} btn-primary{{end}}" href="{{.SeriesHref}}">{{template "icon-tv"}} Watch</a>{{end}}
+  </div>
+</section>
+
+<ol class="free-lectures">
+  {{range .Lectures}}
+  <li>
+    <span class="free-lecture-title">{{.Title}}</span>
+    <span class="free-count">{{.Size}}{{if .Captions}} · captions{{end}}{{if .Present}} · ✓{{end}}</span>
+  </li>
+  {{end}}
+</ol>
+{{end}}
+{{end}}

@@ -1,11 +1,9 @@
 {{define "content"}}
-<div class="page-header">
-  <h1>TV Shows</h1>
-</div>
+{{template "tv-tabs" ""}}
 
 {{if and (not .Series) (eq .UnmatchedCount 0)}}
 <div class="empty-state">
-  <p>No TV series found. Use <a href="/libraries">Libraries</a> to add a TV library, then scan and match.</p>
+  <p>No TV series found. Use <a href="/libraries">Libraries</a> to add a TV library, then scan and match, or add free ones under <a href="/tv/free">Free shows</a>.</p>
 </div>
 {{else}}
 

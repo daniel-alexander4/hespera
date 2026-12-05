@@ -32,6 +32,7 @@ import (
 
 	"hespera/internal/bookscan"
 	"hespera/internal/gutenberg"
+	"hespera/internal/iarchive"
 	"hespera/internal/pathguard"
 )
 
@@ -723,6 +724,35 @@ func isZipFile(path string) bool {
 		return false
 	}
 	return bytes.Equal(magic, []byte("PK\x03\x04"))
+}
+
+// archivePager pages an Internet Archive search for a free tab: total is
+// the search's match count, held to the pages the archive will serve
+// (iarchive.MaxResults), and query carries the tab's other parameters.
+func archivePager(page, total int, basePath string, query url.Values) pageNav {
+	if limit := iarchive.MaxResults / listPageSize * listPageSize; total > limit {
+		total = limit
+	}
+	for k, v := range query {
+		if len(v) == 0 || v[0] == "" {
+			delete(query, k)
+		}
+	}
+	nav, _ := paginate(page, total, basePath)
+	nav.Query = template.URL(query.Encode())
+	return nav
+}
+
+// withPage adds page to a tab's back link when it is past the first.
+func withPage(back string, page int) string {
+	if page <= 1 {
+		return back
+	}
+	sep := "?"
+	if strings.Contains(back, "?") {
+		sep = "&"
+	}
+	return back + sep + "page=" + strconv.Itoa(page)
 }
 
 // archiveDownloader writes one of an archive.org item's files to w, capped

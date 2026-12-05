@@ -31,6 +31,8 @@ type fakeLibrivox struct {
 	files     map[string][]iarchive.File
 	bodies    map[string][]byte // file name → bytes
 	searches  []string
+	pages     []int
+	total     int // the search's match count; 0 means len(books)
 	lookups   []string
 	downloads []string
 	searchErr error
@@ -38,11 +40,16 @@ type fakeLibrivox struct {
 	gate      chan struct{} // when set, downloads wait for it
 }
 
-func (f *fakeLibrivox) Search(ctx context.Context, q string, n int) ([]librivox.Book, error) {
+func (f *fakeLibrivox) Search(ctx context.Context, q string, n, page int) ([]librivox.Book, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.searches = append(f.searches, q)
-	return f.books, f.searchErr
+	f.pages = append(f.pages, page)
+	total := f.total
+	if total == 0 {
+		total = len(f.books)
+	}
+	return f.books, total, f.searchErr
 }
 
 func (f *fakeLibrivox) Lookup(ctx context.Context, id string) (librivox.Book, bool, error) {
@@ -328,5 +335,33 @@ func TestFreeAudiobooksAddOutlivesTheRequestAndRunsOnce(t *testing.T) {
 	res := <-done
 	if !res.OK || res.BookID == 0 {
 		t.Fatalf("the add died with its request: %+v", res)
+	}
+}
+
+func TestFreeAudiobooksPagesThroughTheSearch(t *testing.T) {
+	h, fake, _ := newLibrivoxHandler(t, true)
+	fake.total = 21999
+	code, body := getPage(t, h, "/audiobooks/free?q=war&page=2")
+	if code != 200 {
+		t.Fatalf("page %d", code)
+	}
+	if len(fake.pages) != 1 || fake.pages[0] != 2 {
+		t.Fatalf("asked the archive for pages %v, want [2]", fake.pages)
+	}
+	// 21,999 matches, but the archive serves only its first 10,000:
+	// 166 pages of 60.
+	if !strings.Contains(body, "Page 2 of 166") {
+		t.Fatalf("pager missing or wrong: %s", body)
+	}
+	if !strings.Contains(body, `href="/audiobooks/free?q=war&page=1"`) || !strings.Contains(body, `href="/audiobooks/free?q=war&page=3"`) {
+		t.Fatalf("pager links lose the query: %s", body)
+	}
+	// An Add from page 2 comes back to page 2.
+	if !strings.Contains(body, `name="back" value="/audiobooks/free?q=war&amp;page=2"`) {
+		t.Fatalf("back link drops the page: %s", body)
+	}
+	fake.total = 2
+	if _, body := getPage(t, h, "/audiobooks/free"); strings.Contains(body, `class="pagination"`) {
+		t.Fatal("a one-page search shows a pager")
 	}
 }

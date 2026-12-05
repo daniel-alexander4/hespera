@@ -1,0 +1,10 @@
+{{/* The TV tab bar: the viewer's own shows and the free ones they can add
+     (MIT OpenCourseWare courses, Prelinger Archives films). Server-driven
+     links like the Movies tabs; couch.js lands the remote's ring on the
+     active tab when the page loads. Pass "free" or "" as the dot. */}}
+{{define "tv-tabs"}}
+<nav class="subtabs" aria-label="TV">
+  <a class="subtab{{if ne . "free"}} active{{end}}" href="/tv"{{if ne . "free"}} aria-current="page"{{end}}>My shows</a>
+  <a class="subtab{{if eq . "free"}} active{{end}}" href="/tv/free"{{if eq . "free"}} aria-current="page"{{end}}>Free shows</a>
+</nav>
+{{end}}

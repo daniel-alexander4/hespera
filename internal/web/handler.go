@@ -109,6 +109,15 @@ type Handler struct {
 	openMovieSrc archiveDownloader
 	freeAddMu    sync.Mutex
 	freeAdds     map[string]bool
+	// ocwSrc and prelingerSrc reach archive.org for TV → Free shows (nil →
+	// the real client). courseAdds is each course add's progress, kept after
+	// it ends so the course page can say how it went; freeWG counts the
+	// course adds running in the background, which Shutdown waits for.
+	ocwSrc       ocwFetcher
+	prelingerSrc prelingerFetcher
+	courseMu     sync.Mutex
+	courseAdds   map[string]*courseAdd
+	freeWG       sync.WaitGroup
 	// bookSaveMu serialises PDF markup saves (handlers_books_save.go), so
 	// the file-changed check and the write it guards are one step.
 	bookSaveMu sync.Mutex
@@ -201,6 +210,8 @@ func New(d Deps) (*Handler, error) {
 		"audiobooks_home.html",
 		"audiobooks_free.html",
 		"movies_free.html",
+		"tv_free.html",
+		"tv_free_course.html",
 		"audiobook_player.html",
 		"podcasts_home.html",
 		"podcast_show.html",
@@ -321,6 +332,7 @@ func (h *Handler) Shutdown() {
 	if h.incoming != nil {
 		h.incoming.Wait()
 	}
+	h.freeWG.Wait()
 	if h.jobs != nil {
 		h.jobs.Shutdown()
 	}

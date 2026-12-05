@@ -74,6 +74,41 @@ func (s *Scanner) ScanTVDirs(ctx context.Context, jobID, libraryID int64, dirs [
 
 // tvLibraryRoot returns the cleaned library root + media root, validating the
 // library is a tv library whose root is under the media root.
+// ScanFile records one file just placed in a TV library (TV → Free shows'
+// adds) and returns its tv_series_files id. It and the walk share
+// ingestTVFile, so the file gets exactly the row the next scan would give it.
+// path must be under the library's root.
+func (s *Scanner) ScanFile(ctx context.Context, libraryID int64, path string) (int64, error) {
+	var root string
+	if err := s.DB.QueryRowContext(ctx,
+		"SELECT root_path FROM libraries WHERE id=? AND type='tv'", libraryID,
+	).Scan(&root); err != nil {
+		return 0, fmt.Errorf("library %d not found or not tv: %w", libraryID, err)
+	}
+	cleanRoot := filepath.Clean(root)
+	resolved, err := pathguard.ResolveExistingUnderRoot(cleanRoot, path)
+	if err != nil {
+		return 0, err
+	}
+	// Lstat the path itself, as the walk's DirEntry does: a symlinked file's
+	// stored (size, mtime) are the link's.
+	info, err := os.Lstat(path)
+	if err != nil {
+		return 0, err
+	}
+	extraCategory, _ := ClassifyExtra(path, cleanRoot, false)
+	counted, err := s.ingestTVFile(ctx, libraryID, path, fs.FileInfoToDirEntry(info), extraCategory)
+	if err != nil {
+		return 0, err
+	}
+	if !counted {
+		return 0, fmt.Errorf("%s could not be read", path)
+	}
+	var id int64
+	err = s.DB.QueryRowContext(ctx, "SELECT id FROM tv_series_files WHERE library_id=? AND abs_path=?", libraryID, resolved).Scan(&id)
+	return id, err
+}
+
 func (s *Scanner) tvLibraryRoot(ctx context.Context, libraryID int64) (cleanRoot, mediaRoot string, err error) {
 	var root string
 	if err = s.DB.QueryRowContext(ctx,

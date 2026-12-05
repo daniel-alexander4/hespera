@@ -127,18 +127,19 @@ type Client struct {
 // NewClient builds the client; userAgent names the app and its project page.
 func NewClient(userAgent string) *Client { return &Client{IA: iarchive.NewClient(userAgent)} }
 
-// Search is the most downloaded books whose title or author holds q's words,
-// or the most downloaded books of all when q has none.
-func (c *Client) Search(ctx context.Context, q string, n int) ([]Book, error) {
-	docs, err := c.IA.Search(ctx, Filter, iarchive.Terms(q), n)
+// Search is page page (from 1) of the most downloaded books whose title or
+// author holds q's words, or of the most downloaded books of all when q has
+// none, n to a page, with how many books match in all.
+func (c *Client) Search(ctx context.Context, q string, n, page int) ([]Book, int, error) {
+	docs, total, err := c.IA.SearchPage(ctx, Filter, iarchive.Terms(q), n, page)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	books := make([]Book, 0, len(docs))
 	for _, d := range docs {
 		books = append(books, fromDoc(d))
 	}
-	return books, nil
+	return books, total, nil
 }
 
 // Lookup finds the book with identifier id among LibriVox's uploads. ok is

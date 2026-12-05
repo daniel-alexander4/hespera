@@ -87,13 +87,34 @@ func TestSearchBuildsTheQueryAndReadsEveryFieldShape(t *testing.T) {
 	}
 }
 
+func TestSearchPageAsksForThePageAndReportsTheTotal(t *testing.T) {
+	var got url.Values
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL.Query()
+		w.Write([]byte(`{"response":{"numFound":1876,"docs":[{"identifier":"Doctorin1946","title":"Doctor in Industry"}]}}`))
+	})
+	docs, total, err := c.SearchPage(context.Background(), "collection:(x)", "", 60, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Get("page") != "3" || got.Get("rows") != "60" {
+		t.Fatalf("params = %v", got)
+	}
+	if total != 1876 || len(docs) != 1 || docs[0].ID != "Doctorin1946" {
+		t.Fatalf("total %d, docs %+v", total, docs)
+	}
+	if _, _, err := c.SearchPage(context.Background(), "collection:(x)", "", 60, 0); err != nil || got.Get("page") != "1" {
+		t.Fatalf("page 0 asked for page %q (err %v), want 1", got.Get("page"), err)
+	}
+}
+
 func TestFilesSkipsUnsafeNames(t *testing.T) {
 	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/metadata/some_item" {
 			t.Errorf("path = %s", r.URL.Path)
 		}
 		w.Write([]byte(`{"files":[
-		  {"name":"Part1.m4b","format":"Apple Audiobook","size":"1234"},
+		  {"name":"Part1.m4b","format":"Apple Audiobook","source":"original","title":"Part One","sha1":"ABCDEF","size":"1234"},
 		  {"name":"../etc/passwd","size":"1"},
 		  {"name":"/abs","size":"1"},
 		  {"name":"cover.jpg","format":"JPEG","size":99}
@@ -103,7 +124,7 @@ func TestFilesSkipsUnsafeNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 2 || files[0] != (File{Name: "Part1.m4b", Format: "Apple Audiobook", Size: 1234}) || files[1].Size != 99 {
+	if len(files) != 2 || files[0] != (File{Name: "Part1.m4b", Format: "Apple Audiobook", Source: "original", Title: "Part One", SHA1: "abcdef", Size: 1234}) || files[1].Size != 99 {
 		t.Fatalf("files = %+v", files)
 	}
 	if _, err := c.Files(context.Background(), "a/b"); err == nil {
@@ -140,5 +161,30 @@ func TestARedirectOffArchiveOrgIsRefused(t *testing.T) {
 	err := c.Download(context.Background(), "item", "a.m4b", &bytes.Buffer{}, 1<<20)
 	if err == nil || !strings.Contains(err.Error(), "refusing redirect") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLookupFindsOnlyThatItemInsideTheFilter(t *testing.T) {
+	var asked []string
+	answer := `{"response":{"numFound":1,"docs":[{"identifier":"Doctorin1946","title":"Doctor in Industry"}]}}`
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Query().Get("q"))
+		w.Write([]byte(answer))
+	})
+	d, ok, err := c.Lookup(context.Background(), "collection:(prelinger)", "Doctorin1946")
+	if err != nil || !ok || d.Title != "Doctor in Industry" {
+		t.Fatalf("lookup = %+v %v %v", d, ok, err)
+	}
+	if len(asked) != 1 || !strings.Contains(asked[0], `collection:(prelinger) AND identifier:"Doctorin1946"`) {
+		t.Fatalf("asked %q", asked)
+	}
+	// The archive answering with some other item is not a match.
+	if _, ok, _ := c.Lookup(context.Background(), "collection:(prelinger)", "Other1950"); ok {
+		t.Fatal("matched an item the archive didn't return")
+	}
+	// An id that could leave the quoted phrase is refused before any request.
+	n := len(asked)
+	if _, ok, err := c.Lookup(context.Background(), "collection:(prelinger)", `x" OR identifier:"y`); ok || err != nil || len(asked) != n {
+		t.Fatalf("a bad id was looked up: ok %v err %v requests %d", ok, err, len(asked)-n)
 	}
 }

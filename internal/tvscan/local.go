@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -202,8 +203,17 @@ WHERE i.series_id = ? AND i.status = 'matched'`, seriesID)
 }
 
 // LocalEpisodeTitle is a local episode's display name: its file name without
-// the extension, with underscores read as spaces.
+// the extension, with underscores read as spaces and a trailing bracketed
+// tag with no space in it dropped — the archive id Free shows puts on a
+// Prelinger film ("1946 - Doctor in Industry [Doctorin1946]"), or a release
+// tag ("[1080p]").
 func LocalEpisodeTitle(absPath string) string {
 	base := strings.TrimSuffix(filepath.Base(absPath), filepath.Ext(absPath))
+	if m := trailingTag.FindStringIndex(base); m != nil && m[0] > 0 {
+		base = base[:m[0]]
+	}
 	return strings.TrimSpace(strings.ReplaceAll(base, "_", " "))
 }
+
+// trailingTag is a " [tag]" ending a file name, the tag holding no space.
+var trailingTag = regexp.MustCompile(`\s+\[[^\]\s]+\]$`)

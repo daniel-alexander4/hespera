@@ -2944,6 +2944,12 @@ code {
 .free-heading { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
 .free-heading .section-title { margin: 0; }
 .free-count { color: var(--text-muted); font-weight: 400; font-size: 0.85em; }
+/* TV → Free shows: a course's lecture list. */
+.free-course { max-width: 42rem; margin-bottom: 1.25rem; }
+.free-course p { margin: 0 0 0.75rem; }
+.free-lectures { max-width: 48rem; padding-left: 2rem; }
+.free-lectures li { padding: 0.35rem 0; border-bottom: 1px solid var(--border-default); display: flex; gap: 1rem; justify-content: space-between; align-items: baseline; }
+.free-lecture-title { overflow-wrap: anywhere; }
 .free-facets { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.25rem; }
 /* The subject being shown (Textbooks), marked like the active subtab. */
 .free-facet.is-active { background: var(--accent-bg); color: var(--page-fg); font-weight: 600; }
