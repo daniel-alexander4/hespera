@@ -96,6 +96,10 @@ type Handler struct {
 	displayAvailable func() (bool, string)
 	displayOutputs   func(ctx context.Context) ([]display.Output, error)
 	displaySetMode   func(ctx context.Context, output string, m display.Mode) error
+	// displayBootDone closes when New's boot-time applySavedDisplayMode has
+	// returned. Tests wait on it before installing display stubs, so the boot
+	// goroutine can never read a stub or a seeded mode meant for the test.
+	displayBootDone chan struct{}
 	// displayMu guards displayPending: the armed undo for a runtime display-mode
 	// change (Settings → Features). The timer lives here rather than in the page
 	// because the page is on the screen that just changed — a browser that
@@ -260,7 +264,8 @@ func New(d Deps) (*Handler, error) {
 	// session is up. In a goroutine because it waits: on a kiosk the autologin
 	// shell starts X after this service. A no-op unless the owner opted in and
 	// confirmed a mode.
-	go h.applySavedDisplayMode()
+	h.displayBootDone = make(chan struct{})
+	go func() { defer close(h.displayBootDone); h.applySavedDisplayMode() }()
 
 	return h, nil
 }

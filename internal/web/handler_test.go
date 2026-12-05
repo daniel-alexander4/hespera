@@ -185,6 +185,11 @@ func newTestHandler(t *testing.T) (*Handler, *sql.DB) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
+	// The boot-time display re-apply runs in a goroutine from New. A fresh DB
+	// has display control off, so it returns at once; wait for it, or it races
+	// the display tests that install stubs and seed a saved mode right after
+	// this returns (it applied a seeded mode a second time, ~1 run in 15).
+	<-h.displayBootDone
 	return h, db
 }
 
