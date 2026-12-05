@@ -177,7 +177,7 @@ func (h *Handler) loadHomeStats(ctx context.Context, musicLib int64) homeStats {
 			"SELECT COUNT(*) FROM music_albums WHERE library_id=? AND COALESCE(is_compilation,0)=0", musicLib,
 		).Scan(&s.Albums)
 	}
-	const matched = "i.status='matched' AND i.provider='tmdb' AND i.series_id != ''"
+	const matched = "i.status='matched' AND i.provider IN ('tmdb','local') AND i.series_id != ''"
 	_ = h.db.QueryRowContext(ctx,
 		"SELECT COUNT(DISTINCT i.series_id) FROM tv_series_identities i WHERE "+matched,
 	).Scan(&s.Series)

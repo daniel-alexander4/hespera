@@ -90,6 +90,7 @@ func (h *Handler) Router() http.Handler {
 	mux.HandleFunc("/tv/match/review", h.tvMatchReview)
 	mux.HandleFunc("/tv/match/approve", h.tvMatchApprove)
 	mux.HandleFunc("/tv/match/skip", h.tvMatchSkip)
+	mux.HandleFunc("/tv/match/keep", h.tvMatchKeep)
 	mux.HandleFunc("/tv/match/rematch", h.tvMatchRematch)
 	mux.HandleFunc("/tv/match/search", h.tvMatchSearch)
 	mux.HandleFunc("/tv/player", h.tvPlayer)

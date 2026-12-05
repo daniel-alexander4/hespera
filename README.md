@@ -34,7 +34,9 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   on-demand OpenSubtitles subtitles, **skip-intro detected by audio
   fingerprinting**, scrub-preview thumbnails, per-episode screen-capture
   thumbnails, Up Next auto-advance, and watched/resume tracking. **Free
-  movies** adds the Blender Foundation's open movies in one press each.
+  movies** adds the Blender Foundation's open movies in one press each, and
+  video TMDB doesn't know (a lecture series, your own films) can be kept as a
+  **local show**.
 - **Photos** — a capture-date timeline built from EXIF (with a folders view
   and year filters); home-video clips play through the same engine as TV.
 - **Books** — EPUB, CBZ and CBR comics, and PDF in an in-app reader with covers,
@@ -816,6 +818,19 @@ names (its size and SHA-1), and saves it as
 film straight away, so it appears under My movies with its poster and details;
 without one it waits in the review list like any other unmatched film. The add
 carries on if you leave the page.
+
+### Local shows: video TMDB doesn't know
+
+TV lists the shows it has matched to TMDB. Anything it couldn't match waits on
+the review page (**N shows need matching →** on the TV page): titles TMDB
+doesn't have, and folders whose files have no episode numbers at all, such as
+`My Course/Lecture 1.mp4`. **Keep as a local show** puts either in TV as a show
+of its own. A folder becomes a show named after the folder, its files episodes
+in name order (Lecture 2 before Lecture 10). A title keeps the season and
+episode numbers its files carry. A local show has a plain poster and no cast or
+details, and otherwise works like any other: it resumes, appears in Continue
+Watching, and Up Next plays the next episode. Files added to the folder later
+appear on the review page again; keeping them adds them to the same show.
 
 ### Downloads you make in your browser
 

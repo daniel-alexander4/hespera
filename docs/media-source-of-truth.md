@@ -195,7 +195,8 @@ them.
   `video.ProbeResult`). **No checksum column.**
 - **Identity**: `tv_series_identities`, **1:1** with a file (PK `file_id`,
   `ON DELETE CASCADE`). Holds `status` (`matched`/`unmatched`/`skipped`),
-  `provider`, `series_id` (TMDB id as text), `season_number`,
+  `provider` (`tmdb`, or `local` for a kept local show), `series_id` (TMDB id
+  as text, or `local-<n>`), `season_number`,
   `episode_numbers_csv`, `match_confidence`, `match_method`, `guessed_title`,
   `air_date`, and `year` (release year taken from the show **folder**, e.g.
   `Doctor Who (2023)` — 0 if none; the matcher groups by `(title, year)` and
@@ -229,6 +230,11 @@ them.
 - `tvMatchApprove` → `status='matched', match_method='manual'` with a
   user-chosen TMDB id (`internal/web/handlers_tv.go`).
 - `tvMatchSkip` → `status='skipped'`.
+- `tvMatchKeep` ("Keep as a local show", `tvscan.KeepLocal`) → `status='matched',
+  provider='local', series_id='local-<n>'`, `guessed_title` = the show's name; files
+  with no parsed episode get `match_method='local_order'` and are renumbered in
+  file-name order on every later keep into the same show. Rescan and relink
+  preserve it like any match; `tvMatchRematch` resets it.
 - These are one-time POSTs keyed on `lower(guessed_title)`, **not persisted as
   rules** — a brand-new post-move row does not inherit them.
 

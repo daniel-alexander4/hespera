@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"hespera/internal/opensubtitles"
+	"hespera/internal/tvscan"
 )
 
 // langPattern validates an ISO-ish language code used in cache file names and
@@ -37,7 +38,8 @@ SELECT i.series_id, i.season_number, i.episode_numbers_csv
 FROM tv_series_identities i
 WHERE i.file_id = ? AND i.status = 'matched'
 `, fileID).Scan(&seriesID, &season, &epCSV)
-	if err != nil || strings.TrimSpace(seriesID) == "" || season < 0 {
+	// A local show has no TMDB id to search by.
+	if err != nil || strings.TrimSpace(seriesID) == "" || season < 0 || tvscan.IsLocalSeries(seriesID) {
 		return "", 0, 0, false
 	}
 	episode = firstEpNum(epCSV)

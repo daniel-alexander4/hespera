@@ -3,9 +3,10 @@
   <h1>TV Match Review</h1>
 </div>
 
-{{if not .Groups}}
+{{if and (not .Groups) (not .Folders)}}
 <div class="empty-state"><p>No unmatched TV series. All groups are matched or skipped.</p></div>
-{{else}}
+{{end}}
+{{if .Groups}}
 {{if .Capped}}
 <p class="form-help">Showing the first {{.Shown}} of {{.TotalCount}} unmatched titles — match these and reload to see more.</p>
 {{end}}
@@ -42,6 +43,39 @@
         <form method="post" action="/tv/match/skip" class="inline-form">
           <input type="hidden" name="guessed_title" value="{{.GuessedTitle}}" />
           <button type="submit" class="btn btn-sm">{{template "icon-x"}}Skip</button>
+        </form>
+        <form method="post" action="/tv/match/keep" class="inline-form">
+          <input type="hidden" name="guessed_title" value="{{.GuessedTitle}}" />
+          <button type="submit" class="btn btn-sm" title="Not on TMDB? Show it in TV under this name, episodes as they are.">{{template "icon-tv"}}Keep as a local show</button>
+        </form>
+      </td>
+    </tr>
+    {{end}}
+  </tbody>
+</table>
+{{end}}
+
+{{if .Folders}}
+<h2 class="section-title">Folders with no episode numbers</h2>
+<p class="form-help">These files have no S01E01-style numbers, so they can't be matched to TMDB. Keep a folder to watch it in TV as a show named after the folder, its files as episodes in name order.</p>
+<table class="table">
+  <thead>
+    <tr>
+      <th>Folder</th>
+      <th>Files</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Folders}}
+    <tr>
+      <td>{{.Rel}}</td>
+      <td>{{.FileCount}}</td>
+      <td class="actions-cell">
+        <form method="post" action="/tv/match/keep" class="inline-form">
+          <input type="hidden" name="library" value="{{.LibraryID}}" />
+          <input type="hidden" name="dir" value="{{.Dir}}" />
+          <button type="submit" class="btn btn-sm btn-primary">{{template "icon-tv"}}Keep as a local show</button>
         </form>
       </td>
     </tr>

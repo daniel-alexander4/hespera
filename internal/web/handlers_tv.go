@@ -142,7 +142,7 @@ WITH watched AS (
   FROM tv_playback_progress p
   JOIN tv_series_files f ON f.id = p.file_id
   JOIN tv_series_identities i ON i.file_id = f.id
-  WHERE i.status = 'matched' AND i.provider = 'tmdb' AND i.series_id != ''
+  WHERE i.status = 'matched' AND i.provider IN ('tmdb', 'local') AND i.series_id != ''
   GROUP BY i.series_id
 )
 SELECT w.sid,
@@ -185,7 +185,7 @@ WITH watched AS (
   FROM tv_playback_progress p
   JOIN tv_series_files f ON f.id = p.file_id
   JOIN tv_series_identities i ON i.file_id = f.id
-  WHERE i.status = 'matched' AND i.provider = 'tmdb' AND i.series_id != ''
+  WHERE i.status = 'matched' AND i.provider IN ('tmdb', 'local') AND i.series_id != ''
   GROUP BY i.series_id
 )
 SELECT sid, target_season, recency FROM (
@@ -225,7 +225,7 @@ const tvRecentlyAddedQuery = `
 SELECT i.series_id, i.season_number, MAX(f.mtime_unix) AS recency
 FROM tv_series_identities i
 JOIN tv_series_files f ON f.id = i.file_id
-WHERE i.status = 'matched' AND i.provider = 'tmdb' AND i.series_id != ''
+WHERE i.status = 'matched' AND i.provider IN ('tmdb', 'local') AND i.series_id != ''
 GROUP BY i.series_id
 ORDER BY MAX(f.mtime_unix) DESC
 LIMIT ?`
@@ -263,9 +263,13 @@ func (h *Handler) recentTVSeries(ctx context.Context, query string, limit int) (
 		ids[i] = it.id
 	}
 	metas := h.loadShowMetaSummaries(ctx, ids)
+	titles := h.seriesTitles(ctx, ids)
 	out := make([]tvSeriesRow, 0, len(items))
 	for _, it := range items {
 		meta := metas[it.id]
+		if meta.name == "" {
+			meta.name = titles[it.id]
+		}
 		if meta.name == "" {
 			meta.name = "Unknown Series (TMDB " + it.id + ")"
 		}
@@ -293,14 +297,14 @@ func (h *Handler) recentTVSeries(ctx context.Context, query string, limit int) (
 const tvSeriesListBase = `
 FROM (
   SELECT sub.series_id, sub.ep_count,
-         COALESCE(json_extract(c.payload_json, '$.name'), '') AS name,
+         COALESCE(json_extract(c.payload_json, '$.name'), NULLIF(sub.title, ''), '') AS name,
          COALESCE(json_extract(c.payload_json, '$.poster_path'), '') AS poster_path,
          COALESCE(json_extract(c.payload_json, '$.first_air_date'), '') AS first_air
   FROM (
-    SELECT i.series_id, COUNT(*) AS ep_count
+    SELECT i.series_id, COUNT(*) AS ep_count, MIN(i.guessed_title) AS title
     FROM tv_series_identities i
     JOIN tv_series_files f ON f.id = i.file_id
-    WHERE i.status = 'matched' AND i.provider = 'tmdb' AND i.series_id != ''
+    WHERE i.status = 'matched' AND i.provider IN ('tmdb', 'local') AND i.series_id != ''
     GROUP BY i.series_id
   ) sub
   LEFT JOIN tv_series_metadata_cache c
@@ -353,6 +357,9 @@ SELECT COUNT(*) FROM (
   WHERE i.status = 'unmatched' AND i.guessed_title != ''
   GROUP BY lower(i.guessed_title)
 )`).Scan(&unmatched)
+	if folders, err := h.unidentifiedFolders(ctx, 0, ""); err == nil {
+		unmatched += len(folders)
+	}
 
 	return out, nav, unmatched, nil
 }
@@ -655,10 +662,11 @@ func (h *Handler) tvSeasonDetail(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Load show name from cache.
-	showName, _, _ := h.loadShowMetaSummary(r.Context(), seriesID)
+	showName := h.seriesName(r.Context(), seriesID)
 	if showName == "" {
 		showName = "Series " + seriesID
 	}
+	local := tvscan.IsLocalSeries(seriesID)
 
 	// Load season metadata from cache and unmarshal once, reusing it for the
 	// season name/overview and the per-episode lookup map.
@@ -687,7 +695,7 @@ func (h *Handler) tvSeasonDetail(w http.ResponseWriter, r *http.Request) {
 	fileRows, err := h.db.QueryContext(r.Context(), `
 SELECT f.id, i.episode_numbers_csv,
        COALESCE(p.position_seconds, 0), COALESCE(p.duration_seconds, 0), COALESCE(p.completed, 0),
-       f.integrity_status, f.integrity_detail, f.thumb_path
+       f.integrity_status, f.integrity_detail, f.thumb_path, f.abs_path
 FROM tv_series_identities i
 JOIN tv_series_files f ON f.id = i.file_id
 LEFT JOIN tv_playback_progress p ON p.file_id = f.id
@@ -707,8 +715,8 @@ ORDER BY i.episode_numbers_csv
 		var epCSV string
 		var pos, dur float64
 		var completed int
-		var integStatus, integDetail, thumbPath string
-		if err := fileRows.Scan(&fileID, &epCSV, &pos, &dur, &completed, &integStatus, &integDetail, &thumbPath); err != nil {
+		var integStatus, integDetail, thumbPath, absPath string
+		if err := fileRows.Scan(&fileID, &epCSV, &pos, &dur, &completed, &integStatus, &integDetail, &thumbPath, &absPath); err != nil {
 			httpError(w, 500, "internal server error", "row scan failed", "handler", "tvSeasonDetail", "err", err)
 			return
 		}
@@ -746,6 +754,8 @@ ORDER BY i.episode_numbers_csv
 				epRow.Name = cached.Name
 				epRow.AirDate = cached.AirDate
 				epRow.Overview = cached.Overview
+			} else if local {
+				epRow.Name = tvscan.LocalEpisodeTitle(absPath)
 			}
 			episodes = append(episodes, epRow)
 		}
@@ -973,7 +983,7 @@ func (h *Handler) tvSeriesScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	seriesID := strings.TrimSpace(r.FormValue("series_id"))
-	if _, e := strconv.Atoi(seriesID); e != nil {
+	if !validSeriesID(seriesID) {
 		http.Error(w, "invalid series_id", 400)
 		return
 	}
@@ -1056,7 +1066,7 @@ WHERE i.series_id = ? AND i.status = 'matched'
 		})
 		return
 	}
-	http.Redirect(w, r, "/tv/series/"+seriesID, http.StatusSeeOther)
+	http.Redirect(w, r, "/tv/series/"+url.PathEscape(seriesID), http.StatusSeeOther)
 }
 
 // introDetectWindowSec is how much of each episode's audio (from the start) is
@@ -1232,7 +1242,7 @@ func (h *Handler) tvSeriesDetectIntros(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	seriesID := strings.TrimSpace(r.FormValue("series_id"))
-	if _, e := strconv.Atoi(seriesID); e != nil {
+	if !validSeriesID(seriesID) {
 		http.Error(w, "invalid series_id", 400)
 		return
 	}
@@ -1262,7 +1272,7 @@ func (h *Handler) tvSeriesDetectIntros(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	http.Redirect(w, r, "/tv/series/"+seriesID, http.StatusSeeOther)
+	http.Redirect(w, r, "/tv/series/"+url.PathEscape(seriesID), http.StatusSeeOther)
 }
 
 // --- TV Art ---
@@ -1329,6 +1339,10 @@ func (h *Handler) tvArt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if tvscan.IsLocalSeries(seriesID) && artType != "backdrop" {
+		http.Redirect(w, r, "/static/"+tvPosterPlaceholder, http.StatusFound)
+		return
+	}
 	tmdbID, err := strconv.Atoi(seriesID)
 	if err != nil {
 		http.NotFound(w, r)
@@ -1356,9 +1370,9 @@ func (h *Handler) tvArt(w http.ResponseWriter, r *http.Request) {
 		).Scan(&artPath)
 	}
 	if err != nil || artPath == "" {
-		// Season cards show a placeholder image rather than a broken image
-		// when neither a season nor a series poster is available.
-		if artType == "season" {
+		// Posters and season cards show a placeholder image rather than a
+		// broken one when no art is available.
+		if artType == "season" || artType == "poster" {
 			http.Redirect(w, r, "/static/"+tvPosterPlaceholder, http.StatusFound)
 			return
 		}
@@ -1441,10 +1455,16 @@ LIMIT ?
 		return
 	}
 
+	folders, err := h.unidentifiedFolders(r.Context(), 0, "")
+	if err != nil {
+		slog.Warn("load unidentified tv folders failed", "handler", "tvMatchReview", "err", err)
+	}
+
 	h.render(w, "tv_match_review.html", map[string]any{
 		"Breadcrumb": []crumb{bcHome, bcTV},
 		"Title":      "TV Match Review",
 		"Groups":     groups,
+		"Folders":    folders,
 		"TotalCount": total,
 		"Shown":      len(groups),
 		"Capped":     total > len(groups),
@@ -1708,7 +1728,7 @@ WHERE f.id = ?
 	}
 
 	// Show/episode names from cache.
-	showName, _, _ := h.loadShowMetaSummary(r.Context(), seriesID)
+	showName := h.seriesName(r.Context(), seriesID)
 	if showName == "" && ownerName != "" {
 		showName = ownerName // unmatched show folder: its name beats "Unknown Series"
 	}
@@ -1731,6 +1751,9 @@ WHERE f.id = ?
 					if json.Unmarshal([]byte(epPayload), &ep) == nil {
 						epName = ep.Name
 					}
+				}
+				if epName == "" && tvscan.IsLocalSeries(seriesID) {
+					epName = tvscan.LocalEpisodeTitle(absPath)
 				}
 				if epName == "" {
 					epName = fmt.Sprintf("Episode %d", epNum)
@@ -1782,7 +1805,7 @@ WHERE f.id = ?
 		"PrevFileID":           prevFileID,
 		"NextFileID":           nextFileID,
 		"Container":            container,
-		"OpenSubtitlesEnabled": h.effectiveOpenSubtitlesKey(r.Context()) != "",
+		"OpenSubtitlesEnabled": h.effectiveOpenSubtitlesKey(r.Context()) != "" && !tvscan.IsLocalSeries(seriesID),
 		"CaptionVars":          h.captionStyleVars(r.Context()),
 	})
 }
