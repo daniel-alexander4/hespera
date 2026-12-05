@@ -41,7 +41,12 @@
       } catch (_) {}
     })();
   </script>
-  <link rel="stylesheet" href="{{staticv "/static/app.css"}}" />
+  {{/* data-turbo-track="reload": every asset URL carries ?v=<version>, so the
+       first Turbo visit after an upgrade sees this tag change and does one
+       full page load. Without it a kiosk that is never reloaded keeps the
+       scripts it booted with — the Pi 5's TV page was still running v0.39.11's
+       couch.js under a 0.48.1 server (found live 2026-12-05). */}}
+  <link rel="stylesheet" href="{{staticv "/static/app.css"}}" data-turbo-track="reload" />
   <script src="{{staticv "/static/turbo.umd.js"}}" defer></script>
   <script src="{{staticv "/static/couch.js"}}" defer></script>
   <script src="{{staticv "/static/subtabs.js"}}" defer></script>
