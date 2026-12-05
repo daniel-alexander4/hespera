@@ -1,5 +1,5 @@
-// book_reader.js — the EPUB/CBZ reading surface (#bookReader). PDF pages carry
-// no JS at all: Chromium's own viewer owns them. Boots on turbo:load like the
+// book_reader.js — the EPUB/CBZ reading surface (#bookReader). A PDF gets only
+// the Fit to screen button here; pdf_reader.js owns everything else. Boots on turbo:load like the
 // other controllers and tears its listeners down on turbo:before-cache.
 //
 // EPUB: one spine document at a time in a sandboxed same-origin iframe (its
@@ -33,17 +33,8 @@
       btn.setAttribute('aria-pressed', fit === 'page' ? 'true' : 'false');
       btn.classList.toggle('is-on', fit === 'page');
     }
-    // Chromium's PDF viewer reads its fit from the URL fragment, and only when
-    // it loads, so a change swaps in a fresh <embed> (the file is cached).
-    const pdf = document.getElementById('bookPdf');
-    if (pdf) {
-      const want = `${(pdf.getAttribute('src') || '').split('#')[0]}#view=${fit === 'page' ? 'Fit' : 'FitH'}`;
-      if (pdf.getAttribute('src') !== want) {
-        const fresh = pdf.cloneNode(false);
-        fresh.setAttribute('src', want);
-        pdf.replaceWith(fresh);
-      }
-    }
+    // The PDF reader (pdf_reader.js) re-fits its pages when this fires.
+    root.dispatchEvent(new CustomEvent('hespera:book-fit', { detail: fit }));
   }
   function bootFit(root) {
     const btn = document.getElementById('bookFitBtn');
@@ -68,7 +59,7 @@
     if (root.__hesperaBooted) return;
     root.__hesperaBooted = true;
     bootFit(root);
-    if (root.dataset.kind === 'pdf') return; // the viewer owns everything else
+    if (root.dataset.kind === 'pdf') return; // pdf_reader.js owns everything else
 
     const bookID = parseInt(root.dataset.bookId, 10) || 0;
     const kind = root.dataset.kind;

@@ -2769,7 +2769,6 @@ code {
 .book-reader-stage--epub { max-height: none; overflow: visible; text-align: initial; }
 .book-reader-stage--epub .book-reader-frame { display: block; }
 .book-reader-bar .btn[aria-disabled="true"] { opacity: 0.45; cursor: default; }
-.book-reader-pdf { width: 100%; height: calc(100vh - 13rem); border: 0; border-radius: 8px; }
 /* Fit to screen (book_reader.js): the stage takes a fixed height and the page
    is scaled down to fit inside it, so nothing scrolls. Off, the page fills the
    width and the stage scrolls, as before. */
@@ -2780,6 +2779,44 @@ code {
 .book-reader[data-fit="page"] .book-reader-page { max-width: 100%; max-height: 100%; width: auto; height: auto; }
 .book-reader-fit.is-on { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
 .book-reader-fit.is-on:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--text-on-accent); }
+/* PDF (pdf_reader.js on nib's pdf.js). pdf.js insists its scroll container be
+   absolutely positioned, so the wrap gives the box and the stage fills it.
+   The toolbar wraps on a narrow window rather than overflowing it. */
+.book-reader[data-kind="pdf"] .book-reader-bar { flex-wrap: wrap; gap: 0.6rem 1rem; }
+.pdf-tools { display: inline-flex; gap: 0.6rem; flex-wrap: wrap; }
+.pdf-tools .btn.is-on, .book-reader-bar .btn[data-pdf-tool][aria-pressed="true"] {
+  background: var(--accent); border-color: var(--accent); color: var(--text-on-accent);
+}
+#pdfSaveBtn[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.pdf-find { display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
+.pdf-find[hidden] { display: none; }
+.pdf-find .input { max-width: 22rem; }
+.pdf-find-count { color: var(--text-muted); font-variant-numeric: tabular-nums; min-width: 6rem; }
+.pdf-status { display: flex; align-items: center; justify-content: center; gap: 0.75rem; margin: 0; color: var(--text-muted); }
+.pdf-status[hidden] { display: none; }
+.pdf-reader-body { display: flex; gap: 0.75rem; }
+.pdf-outline {
+  flex: 0 0 18rem; max-height: calc(100vh - 13rem); overflow: auto;
+  background: var(--surface-panel); border-radius: 8px; padding: 0.5rem;
+}
+.pdf-outline[hidden] { display: none; }
+.pdf-outline ol { list-style: none; margin: 0; padding: 0 0 0 0.9rem; }
+.pdf-outline > ol { padding-left: 0; }
+.pdf-outline-item {
+  display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px;
+  color: var(--page-fg); padding: 0.3rem 0.5rem; font: inherit; cursor: pointer;
+}
+.pdf-outline-item:hover, .pdf-outline-item:focus-visible { background: var(--accent-bg); outline: none; }
+.pdf-outline li > span { display: block; padding: 0.3rem 0.5rem; color: var(--text-muted); }
+.pdf-reader-wrap { position: relative; flex: 1 1 auto; min-width: 0; height: calc(100vh - 13rem); }
+.pdf-reader-stage { position: absolute; inset: 0; overflow: auto; outline: none; border-radius: 8px; }
+.pdf-reader-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* pdf.js sizes a page's canvas and its text layer on the browser's default
+   content-box; Hespera's global border-box shrank the canvas inside the page's
+   border while the text layer kept the full size, so search hits and
+   highlights landed a line off the words. :where() keeps this at zero
+   specificity, so pdf.js's own box-sizing rules still win. */
+:where(.pdfViewer, .pdfViewer *, .pdfViewer *::before, .pdfViewer *::after) { box-sizing: content-box; }
 
 /* --- Audiobooks --- */
 /* The player's <video> renders no frames (audio-only source); the cover art

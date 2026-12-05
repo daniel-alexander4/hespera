@@ -9,6 +9,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -19,9 +20,10 @@ import (
 )
 
 // The books vertical's browse/read surfaces. Reading happens in the app window
-// itself — a Chromium — so EPUB spine documents, CBZ page images, and whole
-// PDFs render natively; the server only lists, serves zip entries by exact
-// name, and stores the reading position. No provider matching exists for
+// itself — a Chromium — so EPUB spine documents and CBZ page images render
+// natively and PDFs through nib's vendored pdf.js; the server only lists,
+// serves zip entries by exact name and whole files, stores the reading
+// position, and writes a PDF's markup back into it (bookSave). No provider matching exists for
 // books: everything shown is embedded or filename-derived metadata.
 
 type bookCard struct {
@@ -111,7 +113,7 @@ func (h *Handler) loadBookProgress(ctx context.Context, id int64) (spine int, fr
 }
 
 // bookReadable reports whether the reader can open this format: parsed Tier-1
-// archives plus PDF (which Chromium renders itself). format ” (corrupt Tier-1)
+// archives plus PDF (which pdf.js renders, pdf_reader.js). format ” (corrupt Tier-1)
 // and Tier-2 formats list but don't read.
 func bookReadable(format string) bool {
 	return format == "epub" || isComic(format) || format == "pdf"
@@ -141,7 +143,7 @@ func (h *Handler) bookView(w http.ResponseWriter, r *http.Request) {
 	}
 	spine, frac, completed := h.loadBookProgress(r.Context(), id)
 	unitName := "Chapter"
-	if isComic(b.format) {
+	if isComic(b.format) || b.format == "pdf" {
 		unitName = "Page"
 	}
 	var thumb string
@@ -165,8 +167,8 @@ func (h *Handler) bookView(w http.ResponseWriter, r *http.Request) {
 }
 
 // bookReader opens the reading surface for one book. EPUB and CBZ step
-// through zip entries (an iframe of spine documents / an image sequence); PDF
-// hands the whole file to Chromium's native viewer. ?begin=1 starts from the
+// through zip entries (an iframe of spine documents / an image sequence); a
+// PDF opens in pdf.js (pdf_reader.js) at its stored page. ?begin=1 starts from the
 // top instead of the stored position; ?end=1 opens on the last page (Prev
 // stepping back from the next episode of a series).
 //
@@ -211,13 +213,24 @@ func (h *Handler) bookReader(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// A PDF's place is its page (spine_index = page-1). The server doesn't
+	// count a PDF's pages, so the stored page goes through as it is and the
+	// reader clamps it once pdf.js has opened the file.
 	startIndex, startFrac := 0, 0.0
 	if r.URL.Query().Get("end") == "1" {
 		startIndex, startFrac = len(entries)-1, 1
 	} else if r.URL.Query().Get("begin") != "1" {
 		spine, frac, _ := h.loadBookProgress(r.Context(), id)
-		if spine >= 0 && spine < len(entries) {
+		if spine >= 0 && (spine < len(entries) || b.format == "pdf") {
 			startIndex, startFrac = spine, frac
+		}
+	}
+	// The version a markup save hands back (bookSave), so a file changed
+	// since this page was rendered is never silently overwritten.
+	var fileVersion string
+	if b.format == "pdf" {
+		if fi, err := os.Stat(clean); err == nil {
+			fileVersion = bookFileVersion(fi)
 		}
 	}
 	var prevBook, nextBook int64
@@ -237,6 +250,7 @@ func (h *Handler) bookReader(w http.ResponseWriter, r *http.Request) {
 		"EntryCount":    len(entries),
 		"StartIndex":    startIndex,
 		"StartFraction": startFrac,
+		"FileVersion":   fileVersion,
 	})
 }
 
@@ -299,8 +313,8 @@ func bookAssetMIME(name string) string {
 	return "application/octet-stream"
 }
 
-// bookFile streams the whole source file — the PDF reader's <embed> source
-// (Chromium's built-in viewer renders it).
+// bookFile streams the whole source file — what the PDF reader's pdf.js
+// opens (range requests, so a large textbook's first page shows early).
 func (h *Handler) bookFile(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "/book/file/")
 	if err != nil {

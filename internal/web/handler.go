@@ -107,6 +107,9 @@ type Handler struct {
 	librivoxSrc  librivoxFetcher
 	librivoxMu   sync.Mutex
 	librivoxAdds map[string]bool
+	// bookSaveMu serialises PDF markup saves (handlers_books_save.go), so
+	// the file-changed check and the write it guards are one step.
+	bookSaveMu sync.Mutex
 	// incoming watches the Downloads folder after the user follows a
 	// download link from a catalog tab (handlers_books_intake.go). nil when
 	// there is no Downloads folder — always, in a test, unless the test sets

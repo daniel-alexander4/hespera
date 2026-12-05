@@ -1,3 +1,4 @@
+{{define "headmeta"}}{{if eq .Kind "pdf"}}<link rel="stylesheet" href="{{staticv "/static/vendor/pdfjs/pdf_viewer.css"}}" />{{end}}{{end}}
 {{define "content"}}
 <div class="book-reader" id="bookReader"
      data-book-id="{{.ID}}"
@@ -8,13 +9,56 @@
      {{if ne .Kind "epub"}}data-fit="page"{{end}}
      {{if .PrevBook}}data-prev-book="{{.PrevBook}}"{{end}}
      {{if .NextBook}}data-next-book="{{.NextBook}}"{{end}}
-     {{if .EntriesJSON}}data-entries="{{.EntriesJSON}}"{{end}}>
+     {{if .EntriesJSON}}data-entries="{{.EntriesJSON}}"{{end}}
+     {{if eq .Kind "pdf"}}data-file-version="{{.FileVersion}}"
+     data-pdfjs="{{staticv "/static/vendor/pdfjs/pdf.min.mjs"}}"
+     data-pdfjs-viewer="{{staticv "/static/vendor/pdfjs/pdf_viewer.mjs"}}"
+     data-pdfjs-worker="{{staticv "/static/vendor/pdfjs/pdf.worker.min.mjs"}}"{{end}}>
 
   {{if eq .Kind "pdf"}}
-  <div class="book-reader-bar">{{template "book-fit-btn"}}</div>
-  {{/* Chromium's built-in viewer owns rendering, paging, and zoom; #view=
-       sets its fit (Fit = whole page, FitH = width), measured in Chrome. */}}
-  <embed class="book-reader-pdf" id="bookPdf" src="/book/file/{{.ID}}#view=Fit" type="application/pdf" />
+  {{/* PDF: nib's vendored pdf.js (web/static/vendor/pdfjs), driven by
+       pdf_reader.js — pages, search, contents, resume, and markup that is
+       saved back into the file (POST /book/save). The markup tools are
+       .not-tv: a remote can turn pages and search, not draw. */}}
+  <div class="book-reader-bar">
+    <button type="button" class="btn" id="bookPrevBtn">{{template "icon-chevron-left"}} Prev</button>
+    <span class="book-reader-pos" id="bookPos"></span>
+    <button type="button" class="btn" id="bookNextBtn">Next {{template "icon-chevron-right"}}</button>
+    {{template "book-fit-btn"}}
+    <button type="button" class="btn" id="pdfFindBtn" aria-expanded="false">{{template "icon-search"}} Search</button>
+    <button type="button" class="btn" id="pdfOutlineBtn" hidden>{{template "icon-list"}} Contents</button>
+    <span class="pdf-tools not-tv">
+      <button type="button" class="btn" data-pdf-tool="HIGHLIGHT" aria-pressed="false">{{template "icon-highlighter"}} Highlight</button>
+      <button type="button" class="btn" data-pdf-tool="INK" aria-pressed="false">{{template "icon-pen-line"}} Draw</button>
+      <button type="button" class="btn" data-pdf-tool="FREETEXT" aria-pressed="false">{{template "icon-type"}} Text</button>
+      <button type="button" class="btn" id="pdfSaveBtn" aria-disabled="true">{{template "icon-save"}} Save</button>
+    </span>
+  </div>
+  <form class="pdf-find" id="pdfFind" role="search" hidden>
+    <input type="search" class="input" id="pdfFindQ" placeholder="Find in this book" aria-label="Find in this book" autocomplete="off" />
+    <button type="button" class="btn" id="pdfFindPrev" aria-label="Previous match">{{template "icon-chevron-left"}}</button>
+    <button type="submit" class="btn" id="pdfFindNext" aria-label="Next match">{{template "icon-chevron-right"}}</button>
+    <span class="pdf-find-count" id="pdfFindCount" role="status"></span>
+  </form>
+  <p class="pdf-status" id="pdfStatus" role="status" hidden>
+    <span id="pdfStatusText"></span>
+    <button type="button" class="btn btn-sm" id="pdfSaveAnyway" hidden>Save anyway</button>
+    <a class="btn btn-sm not-tv" id="pdfFallback" href="/book/file/{{.ID}}" target="_blank" rel="noopener" hidden>Open the file</a>
+  </p>
+  <div class="pdf-reader-body">
+    <nav class="pdf-outline" id="pdfOutline" aria-label="Contents" data-couch-overlay hidden>
+      <button type="button" id="pdfOutlineClose" data-couch-dismiss hidden>Close</button>
+      <ol id="pdfOutlineList"></ol>
+    </nav>
+    {{/* pdf.js requires an absolutely positioned scroll container; the
+         wrap gives it the box, and the container itself is the focusable
+         stage the remote lands on (←/→ turn pages there). */}}
+    <div class="pdf-reader-wrap">
+      <div class="pdf-reader-stage" id="bookStage" tabindex="0">
+        <div class="pdfViewer" id="pdfPages"></div>
+      </div>
+    </div>
+  </div>
   {{else}}
   <div class="book-reader-bar">
     <button type="button" class="btn" id="bookPrevBtn">{{template "icon-chevron-left"}} Prev</button>

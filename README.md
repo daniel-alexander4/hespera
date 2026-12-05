@@ -38,7 +38,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   and year filters); home-video clips play through the same engine as TV.
 - **Books** — EPUB, CBZ and CBR comics, and PDF in an in-app reader with covers,
   embedded metadata, page turns (arrows, a remote, or the wheel), per-book resume and a Delete button that removes the book's file (metadata comes from the files
-  themselves). **Free books** browses Project Gutenberg's 78,000 public-domain
+  themselves). PDFs can be searched and marked up with highlights, drawings and
+  typed notes, which are saved into the PDF itself. **Free books** browses Project Gutenberg's 78,000 public-domain
   titles by category, author, subject or title and copies the ones you pick
   into your Books library with one press each. **Textbooks** adds OpenStax's
   open college textbooks the same way and searches the Open Textbook Library.
@@ -648,6 +649,23 @@ Feeds are refreshed when you press **Check for new episodes**; a failure is
 recorded on the show rather than buried in a log. Cover art is displayed
 straight from the show's own host and never copied, so there is nothing to clean
 up when you unfollow — which also removes every episode and your place in them.
+
+### Reading and marking up PDFs
+
+PDFs open in Hespera's own reader, built on the same pdf.js that
+[Nib](https://github.com/daniel-alexander4/nib) uses, instead of the browser's
+PDF viewer. It shows one page at a time (or the full width, with **Fit to
+screen** off), turns pages with the arrow keys or a remote, and opens where you
+stopped reading. **Search** finds words anywhere in the book, and **Contents**
+lists the book's own chapters when it has them.
+
+On a computer or phone, **Highlight**, **Draw** and **Text** mark up the page.
+Press **Save** to write the marks into the PDF file itself, where any PDF reader
+will show them. Leaving the book saves first. If the file changed after you
+opened it, for instance because you marked it up on another device, Hespera
+says so and saves only when you press **Save anyway**. Only the new marks are
+sent to the server, so saving a 476 MB textbook takes about a second. The
+markup tools are hidden on a TV.
 
 ### Free books from Project Gutenberg
 

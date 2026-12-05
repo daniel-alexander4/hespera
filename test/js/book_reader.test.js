@@ -79,15 +79,15 @@ test('arrow keys on the focused stage page the comic', async () => {
   assert.strictEqual(env.document.getElementById('bookPrevBtn').getAttribute('aria-disabled'), 'true', 'prev dimmed at page 1');
 });
 
-test('a PDF reader page boots no JS machinery', async () => {
+test('book_reader.js leaves a PDF to pdf_reader.js', async () => {
   const env = loadController('book_reader.js', {
-    html: `<main><div id="bookReader" data-book-id="7" data-kind="pdf"><embed src="/book/file/7"></div></main>`,
+    html: `<main><div id="bookReader" data-book-id="7" data-kind="pdf"><div id="bookStage" tabindex="0"></div></div></main>`,
     url: 'http://localhost/book/reader?id=7',
     stubs: { fetch: makeFetch({}) },
   });
   env.window.document.dispatchEvent(new env.window.Event('turbo:load'));
   await flush();
-  assert.strictEqual(env.window.__beacons.length, 0, 'no beacons for the native viewer');
+  assert.strictEqual(env.window.__beacons.length, 0, 'no beacons from book_reader.js for a PDF');
 });
 
 // ---- EPUB pages --------------------------------------------------------------
@@ -347,8 +347,11 @@ function fitComic(storage) {
 }
 function fitPDF(storage) {
   const html = `<main><div id="bookReader" data-book-id="7" data-kind="pdf" data-fit="page">
-    <div class="book-reader-bar">${FIT_BTN}</div><embed id="bookPdf" src="/book/file/7#view=Fit"></div></main>`;
+    <div class="book-reader-bar">${FIT_BTN}</div><div id="bookStage" tabindex="0"></div></div></main>`;
   const env = loadController('book_reader.js', { html, url: 'http://localhost/book/reader?id=7', storage, stubs: { fetch: makeFetch({}) } });
+  const fits = [];
+  env.document.getElementById('bookReader').addEventListener('hespera:book-fit', (e) => fits.push(e.detail));
+  env.fits = fits;
   env.window.document.dispatchEvent(new env.window.Event('turbo:load'));
   return env;
 }
@@ -375,15 +378,16 @@ test('fit: a remembered "width" applies when the next book opens', async () => {
   assert.deepStrictEqual(fitState(env), ['width', 'false', false]);
 });
 
-test('fit: a PDF opens the viewer at the remembered fit, and the button reopens it the other way', async () => {
+test('fit: a PDF gets the remembered fit, and the button tells pdf_reader.js each change', async () => {
   let env = fitPDF({ 'hespera.bookFit': 'width' });
   await flush();
-  assert.strictEqual(env.document.getElementById('bookPdf').getAttribute('src'), '/book/file/7#view=FitH');
+  assert.deepStrictEqual(fitState(env), ['width', 'false', false]);
+  assert.deepStrictEqual(env.fits, ['width']);
   env.document.getElementById('bookFitBtn').dispatchEvent(new env.window.Event('click'));
-  assert.strictEqual(env.document.getElementById('bookPdf').getAttribute('src'), '/book/file/7#view=Fit');
+  assert.deepStrictEqual(env.fits, ['width', 'page']);
+  assert.strictEqual(env.document.getElementById('bookReader').dataset.fit, 'page');
   env = fitPDF();
   await flush();
-  const pdf = env.document.getElementById('bookPdf');
-  assert.strictEqual(pdf.getAttribute('src'), '/book/file/7#view=Fit', 'the default needs no reload');
-  assert.strictEqual(env.window.__beacons.length, 0, 'still no beacons for the native viewer');
+  assert.deepStrictEqual(env.fits, ['page']);
+  assert.strictEqual(env.window.__beacons.length, 0, 'book_reader.js sends nothing for a PDF — pdf_reader.js owns its progress');
 });

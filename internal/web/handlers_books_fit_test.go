@@ -49,9 +49,6 @@ func TestBookReaderOffersFitToScreen(t *testing.T) {
 			t.Fatalf("%s: Fit to screen must be offered and start on", name)
 		}
 	}
-	if body := read(pdfID); !strings.Contains(body, `src="/book/file/`) || !strings.Contains(body, `#view=Fit"`) {
-		t.Fatal("the PDF viewer opens fitted to the page")
-	}
 	epub := filepath.Join(media, "e.epub")
 	if err := os.WriteFile(epub, testEPUB(), 0o644); err != nil {
 		t.Fatal(err)

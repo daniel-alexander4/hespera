@@ -1,0 +1,345 @@
+'use strict';
+// pdf_reader.js — the PDF reader on nib's pdf.js. pdf.js itself is replaced by
+// a fake (window.hesperaPdfjsLoader, the reader's test seam) that records what
+// the reader drives it with: the page it opens at, fit, editor modes, find
+// queries, outline jumps, saves and teardown. Real rendering, the text layer
+// and the editors' drawing stay in the live check — jsdom has no canvas.
+const test = require('node:test');
+const assert = require('node:assert');
+const { loadController, flush } = require('./harness');
+
+function fakePdfjs({ numPages = 10, outline = [], failLoad = null, editorThrows = false } = {}) {
+  const log = { modes: [], destroyed: 0, saves: 0, finds: [], dests: [] };
+  class EventBus {
+    constructor() { this.h = {}; }
+    on(n, f) { (this.h[n] = this.h[n] || []).push(f); }
+    dispatch(n, d) { if (n === 'find') log.finds.push(d); (this.h[n] || []).forEach((f) => f(d)); }
+  }
+  class PDFLinkService {
+    constructor(o) { log.linkOpts = o; }
+    setViewer() {}
+    setDocument() {}
+    goToDestination(d) { log.dests.push(d); }
+  }
+  class PDFFindController {}
+  class GenericL10n {}
+  class PDFViewer {
+    constructor(o) { log.viewerOpts = o; this.bus = o.eventBus; this._page = 1; this.scrollMode = null; this.currentScaleValue = null; log.viewer = this; }
+    setDocument() { setTimeout(() => this.bus.dispatch('pagesinit', {}), 0); }
+    get currentPageNumber() { return this._page; }
+    // Like pdf.js: a change of page fires pagechanging, the same page nothing.
+    set currentPageNumber(n) { if (n === this._page) return; this._page = n; this.bus.dispatch('pagechanging', { pageNumber: n }); }
+    set annotationEditorMode(m) { if (editorThrows) throw new Error('editing is disabled'); log.modes.push(m.mode); }
+  }
+  const doc = {
+    numPages,
+    annotationStorage: {},
+    // pdf.js saves incrementally: the 5 bytes it loaded, then the update.
+    getDownloadInfo: async () => ({ length: 5 }),
+    saveDocument: async () => { log.saves++; return new Uint8Array([37, 80, 68, 70, 45, 117, 112, 100]); },
+    getOutline: async () => outline,
+    destroy() { log.destroyed++; },
+  };
+  log.doc = doc;
+  const lib = {
+    AnnotationMode: { ENABLE_FORMS: 2 },
+    AnnotationEditorType: { NONE: 0, FREETEXT: 3, HIGHLIGHT: 9, INK: 15 },
+    getDocument(o) {
+      log.getDocument = o;
+      return { promise: failLoad ? Promise.reject(new Error(failLoad)) : Promise.resolve(doc), destroy() { log.taskDestroyed = true; } };
+    },
+  };
+  const viewer = {
+    EventBus, PDFLinkService, PDFFindController, GenericL10n, PDFViewer,
+    ScrollMode: { VERTICAL: 0, PAGE: 3 }, LinkTarget: { BLANK: 2 }, FindState: { FOUND: 0, NOT_FOUND: 1 },
+  };
+  return { log, loader: () => Promise.resolve({ lib, viewer }) };
+}
+
+// A fetch that answers /book/save with the given status and body, in turn.
+function saveFetch(replies) {
+  const calls = [];
+  const fn = async (url, opts) => {
+    calls.push({ url: String(url), opts: opts || {} });
+    const r = replies.length > 1 ? replies.shift() : replies[0];
+    return { ok: r.status < 300, status: r.status, json: async () => r.body };
+  };
+  fn.calls = calls;
+  return fn;
+}
+
+function fixture({ startIndex = 0, fit = 'page' } = {}) {
+  return `
+  <main>
+    <div id="bookReader" data-book-id="7" data-kind="pdf" data-start-index="${startIndex}" data-start-fraction="0"
+         data-fit="${fit}" data-file-version="V1">
+      <div class="book-reader-bar">
+        <button id="bookPrevBtn"></button><span id="bookPos"></span><button id="bookNextBtn"></button>
+        <button id="bookFitBtn"></button>
+        <button id="pdfFindBtn" aria-expanded="false"></button>
+        <button id="pdfOutlineBtn" hidden></button>
+        <span class="pdf-tools not-tv">
+          <button data-pdf-tool="HIGHLIGHT" aria-pressed="false"></button>
+          <button data-pdf-tool="INK" aria-pressed="false"></button>
+          <button data-pdf-tool="FREETEXT" aria-pressed="false"></button>
+          <button id="pdfSaveBtn" aria-disabled="true"></button>
+        </span>
+      </div>
+      <form id="pdfFind" hidden>
+        <input type="search" id="pdfFindQ" /><button type="button" id="pdfFindPrev"></button>
+        <button type="submit" id="pdfFindNext"></button><span id="pdfFindCount"></span>
+      </form>
+      <p id="pdfStatus" hidden><span id="pdfStatusText"></span><button id="pdfSaveAnyway" hidden></button>
+        <a id="pdfFallback" href="/book/file/7" hidden></a></p>
+      <nav id="pdfOutline" data-couch-overlay hidden><button id="pdfOutlineClose" data-couch-dismiss hidden></button><ol id="pdfOutlineList"></ol></nav>
+      <div id="bookStage" tabindex="0"><div id="pdfPages"><div class="page" id="inPage"></div></div></div>
+    </div>
+  </main>`;
+}
+
+async function boot({ pdf = {}, fetch, startIndex, fit, turbo } = {}) {
+  const fake = fakePdfjs(pdf);
+  const stubs = { hesperaPdfjsLoader: fake.loader, fetch: fetch || saveFetch([{ status: 200, body: { ok: true, version: 'V2' } }]) };
+  if (turbo) stubs.Turbo = turbo;
+  const env = loadController('pdf_reader.js', { html: fixture({ startIndex, fit }), url: 'http://localhost/book/reader?id=7', stubs });
+  env.window.document.dispatchEvent(new env.window.Event('turbo:load'));
+  await flush(4);
+  return { env, log: fake.log, $: (id) => env.document.getElementById(id) };
+}
+
+const readBlob = (env, blob) => new Promise((res) => {
+  const r = new env.window.FileReader();
+  r.onload = () => res(JSON.parse(String(r.result)));
+  r.readAsText(blob);
+});
+const beacons = (env) => Promise.all(env.window.__beacons.map((b) => readBlob(env, b.data)));
+const key = (env, el, k) => el.dispatchEvent(new env.window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+const click = (env, el) => el.dispatchEvent(new env.window.Event('click', { bubbles: true }));
+
+test('opens the book file in pdf.js at the stored page, clamped to the book', async () => {
+  let { log, $ } = await boot({ startIndex: 4 });
+  assert.strictEqual(log.getDocument.url, '/book/file/7');
+  assert.strictEqual(log.viewer.currentPageNumber, 5, 'spine_index 4 is page 5');
+  assert.strictEqual($('bookPos').textContent, 'Page 5 of 10');
+  assert.match(log.viewerOpts.annotationEditorHighlightColors || '', /^yellow=#/,
+    'pdf.js needs a highlight palette, or making a highlight throws (getNonHCMColorName on a null map)');
+  assert.strictEqual(log.linkOpts.externalLinkTarget, 2, "a web link in the PDF opens in a new tab (couch keeps the TV's remote off it)");
+  ({ log, $ } = await boot({ startIndex: 99 }));
+  assert.strictEqual(log.viewer.currentPageNumber, 10, 'a stored page past the end opens the last page');
+  assert.strictEqual($('bookNextBtn').getAttribute('aria-disabled'), 'true');
+});
+
+test('a Turbo snapshot\'s old pages are cleared before the viewer builds its own', async () => {
+  const { $ } = await boot();
+  assert.strictEqual($('inPage'), null);
+});
+
+test('←/→ on the stage and Prev/Next turn pages and report the page; a key inside the page is pdf.js\'s', async () => {
+  const { env, log, $ } = await boot();
+  key(env, $('bookStage'), 'ArrowRight');
+  assert.strictEqual(log.viewer.currentPageNumber, 2);
+  const [first] = await beacons(env);
+  assert.deepStrictEqual(first, { book_id: 7, spine_index: 1, scroll_fraction: 0, completed: false });
+  key(env, $('bookStage'), 'ArrowLeft');
+  assert.strictEqual(log.viewer.currentPageNumber, 1);
+  click(env, $('bookNextBtn'));
+  click(env, $('bookNextBtn'));
+  assert.strictEqual(log.viewer.currentPageNumber, 3);
+  click(env, $('bookPrevBtn'));
+  assert.strictEqual(log.viewer.currentPageNumber, 2);
+  // A text box being typed into, a selected mark being nudged: not a page turn.
+  const editor = env.document.createElement('div');
+  $('pdfPages').appendChild(editor);
+  key(env, editor, 'ArrowRight');
+  key(env, editor, ' ');
+  assert.strictEqual(log.viewer.currentPageNumber, 2);
+  // ↑/↓ are couch's (they take the ring up to the toolbar).
+  assert.strictEqual(key(env, $('bookStage'), 'ArrowDown'), true, 'not consumed');
+});
+
+test('reaching the last page reports the book completed at once', async () => {
+  const { env, $ } = await boot({ startIndex: 8 });
+  key(env, $('bookStage'), 'PageDown');
+  const sent = await beacons(env);
+  assert.deepStrictEqual(sent[sent.length - 1], { book_id: 7, spine_index: 9, scroll_fraction: 0, completed: true });
+});
+
+test('fit: page fit shows one whole page at a time; the Fit button\'s width fills the width and scrolls', async () => {
+  const { env, log, $ } = await boot();
+  assert.deepStrictEqual([log.viewer.scrollMode, log.viewer.currentScaleValue], [3, 'page-fit']);
+  const root = $('bookReader');
+  root.dataset.fit = 'width';
+  root.dispatchEvent(new env.window.CustomEvent('hespera:book-fit', { detail: 'width' }));
+  assert.deepStrictEqual([log.viewer.scrollMode, log.viewer.currentScaleValue], [0, 'page-width']);
+});
+
+test('markup: a tool button switches the pdf.js editor, marking enables Save, Save writes the file', async () => {
+  const fetch = saveFetch([{ status: 200, body: { ok: true, version: 'V2' } }]);
+  const { env, log, $ } = await boot({ fetch });
+  const hl = env.document.querySelector('[data-pdf-tool="HIGHLIGHT"]');
+  click(env, hl);
+  assert.deepStrictEqual(log.modes, [9]);
+  assert.strictEqual(hl.getAttribute('aria-pressed'), 'true');
+  click(env, env.document.querySelector('[data-pdf-tool="INK"]'));
+  assert.deepStrictEqual(log.modes, [9, 15]);
+  assert.strictEqual(hl.getAttribute('aria-pressed'), 'false', 'one tool at a time');
+  click(env, env.document.querySelector('[data-pdf-tool="INK"]'));
+  assert.deepStrictEqual(log.modes, [9, 15, 0], 'pressing the active tool again puts it down');
+
+  assert.strictEqual($('pdfSaveBtn').getAttribute('aria-disabled'), 'true');
+  click(env, $('pdfSaveBtn'));
+  await flush();
+  assert.strictEqual(fetch.calls.filter((c) => c.url.includes('/book/save')).length, 0, 'nothing to save yet');
+
+  log.doc.annotationStorage.onSetModified();
+  assert.strictEqual($('pdfSaveBtn').getAttribute('aria-disabled'), 'false');
+  click(env, $('pdfSaveBtn'));
+  await flush();
+  const saves = fetch.calls.filter((c) => c.url.includes('/book/save'));
+  assert.strictEqual(saves.length, 1);
+  assert.strictEqual(saves[0].url, '/book/save?id=7&v=V1&base=5');
+  assert.strictEqual(saves[0].opts.method, 'POST');
+  assert.deepStrictEqual(Array.from(saves[0].opts.body), [117, 112, 100],
+    'only the update pdf.js appended travels — the whole PDF cost the tab ~15x its size');
+  assert.strictEqual($('pdfSaveBtn').getAttribute('aria-disabled'), 'true', 'saved: nothing left to save');
+
+  log.doc.annotationStorage.onSetModified();
+  click(env, $('pdfSaveBtn'));
+  await flush();
+  assert.strictEqual(fetch.calls.filter((c) => c.url.includes('/book/save'))[1].url, '/book/save?id=7&v=V2&base=5',
+    'the next save names the file this one wrote');
+});
+
+test('a PDF that forbids markup says so instead of arming a tool', async () => {
+  const { env, $ } = await boot({ pdf: { editorThrows: true } });
+  const hl = env.document.querySelector('[data-pdf-tool="HIGHLIGHT"]');
+  click(env, hl);
+  assert.strictEqual(hl.getAttribute('aria-pressed'), 'false');
+  assert.strictEqual($('pdfStatus').hidden, false);
+  assert.match($('pdfStatusText').textContent, /doesn't allow markup/);
+});
+
+test('412: the file changed since it opened — nothing is overwritten until Save anyway', async () => {
+  const fetch = saveFetch([
+    { status: 412, body: { ok: false, message: 'This file changed after you opened it.' } },
+    { status: 200, body: { ok: true, version: 'V3' } },
+  ]);
+  const { env, log, $ } = await boot({ fetch });
+  log.doc.annotationStorage.onSetModified();
+  click(env, $('pdfSaveBtn'));
+  await flush();
+  assert.strictEqual($('pdfStatus').hidden, false);
+  assert.strictEqual($('pdfSaveAnyway').hidden, false);
+  assert.strictEqual($('pdfSaveBtn').getAttribute('aria-disabled'), 'false', 'still unsaved');
+  click(env, $('pdfSaveAnyway'));
+  await flush();
+  const saves = fetch.calls.filter((c) => c.url.includes('/book/save'));
+  assert.strictEqual(saves[0].url, '/book/save?id=7&v=V1&base=5');
+  assert.strictEqual(saves[1].url, '/book/save?id=7&v=V1&overwrite=1');
+  assert.strictEqual(saves[1].opts.body.length, 8, "Save anyway sends the whole PDF: the file's start is no longer what was loaded");
+  assert.strictEqual($('pdfStatus').hidden, true);
+});
+
+test('leaving with unsaved markup saves first, then goes; a failed save keeps the page', async () => {
+  const visits = [];
+  const turbo = { visit: (u) => visits.push(u) };
+  let { env, log, $ } = await boot({ turbo });
+  log.doc.annotationStorage.onSetModified();
+  let ev = new env.window.CustomEvent('turbo:before-visit', { cancelable: true, detail: { url: 'http://localhost/' } });
+  env.document.dispatchEvent(ev);
+  assert.strictEqual(ev.defaultPrevented, true, 'the visit waits for the save');
+  await flush();
+  assert.deepStrictEqual(visits, ['http://localhost/']);
+  assert.strictEqual(env.window.fetch.calls.filter((c) => c.url.includes('/book/save')).length, 1);
+
+  visits.length = 0;
+  ({ env, log, $ } = await boot({ turbo, fetch: saveFetch([{ status: 500, body: { ok: false, message: 'disk full' } }]) }));
+  log.doc.annotationStorage.onSetModified();
+  ev = new env.window.CustomEvent('turbo:before-visit', { cancelable: true, detail: { url: 'http://localhost/' } });
+  env.document.dispatchEvent(ev);
+  await flush();
+  assert.deepStrictEqual(visits, [], 'a failed save does not leave');
+  assert.strictEqual($('pdfStatusText').textContent, 'disk full');
+
+  // Nothing unsaved: a visit goes straight through.
+  ({ env } = await boot({ turbo }));
+  ev = new env.window.CustomEvent('turbo:before-visit', { cancelable: true, detail: { url: 'http://localhost/' } });
+  env.document.dispatchEvent(ev);
+  assert.strictEqual(ev.defaultPrevented, false);
+});
+
+test('closing the window with unsaved markup asks first', async () => {
+  const { env, log } = await boot();
+  let ev = new env.window.Event('beforeunload', { cancelable: true });
+  env.window.dispatchEvent(ev);
+  assert.strictEqual(ev.defaultPrevented, false);
+  log.doc.annotationStorage.onSetModified();
+  ev = new env.window.Event('beforeunload', { cancelable: true });
+  env.window.dispatchEvent(ev);
+  assert.strictEqual(ev.defaultPrevented, true);
+});
+
+test('teardown saves what is unsaved, then destroys the document', async () => {
+  let { env, log } = await boot();
+  env.document.dispatchEvent(new env.window.Event('turbo:before-cache'));
+  await flush();
+  assert.strictEqual(log.destroyed, 1);
+
+  ({ env, log } = await boot());
+  log.doc.annotationStorage.onSetModified();
+  env.document.dispatchEvent(new env.window.Event('turbo:before-cache'));
+  await flush();
+  assert.strictEqual(log.saves, 1, 'a visit Turbo could not hold (history Back) still saves');
+  assert.strictEqual(env.window.fetch.calls.filter((c) => c.url.includes('/book/save')).length, 1);
+  assert.strictEqual(log.destroyed, 1);
+});
+
+test('contents: the outline opens as a panel, an entry jumps and closes it; no outline, no button', async () => {
+  const outline = [
+    { title: 'Chapter 1', dest: 'c1', items: [{ title: '1.1 Limits', dest: [3], items: [] }] },
+    { title: 'Publisher site', url: 'https://example.org', dest: null, items: [] },
+  ];
+  const { env, log, $ } = await boot({ pdf: { outline } });
+  assert.strictEqual($('pdfOutlineBtn').hidden, false);
+  click(env, $('pdfOutlineBtn'));
+  assert.strictEqual($('pdfOutline').hidden, false);
+  const items = env.document.querySelectorAll('#pdfOutlineList button.pdf-outline-item');
+  assert.deepStrictEqual(Array.from(items).map((b) => b.textContent), ['Chapter 1', '1.1 Limits']);
+  assert.strictEqual(env.document.activeElement, items[0], 'the ring lands in the panel');
+  click(env, items[1]);
+  assert.deepStrictEqual(log.dests, [[3]]);
+  assert.strictEqual($('pdfOutline').hidden, true);
+  assert.strictEqual(env.document.activeElement, $('bookStage'), 'back on the page');
+  // couch's Back dismisses the panel through its [data-couch-dismiss] control.
+  click(env, $('pdfOutlineBtn'));
+  click(env, $('pdfOutlineClose'));
+  assert.strictEqual($('pdfOutline').hidden, true);
+  assert.strictEqual(env.document.activeElement, $('pdfOutlineBtn'));
+
+  const none = await boot();
+  assert.strictEqual(none.$('pdfOutlineBtn').hidden, true);
+});
+
+test('search: a query finds, Enter finds the next, ‹ the previous, and the count shows', async () => {
+  const { env, log, $ } = await boot();
+  click(env, $('pdfFindBtn'));
+  assert.strictEqual($('pdfFind').hidden, false);
+  assert.strictEqual(env.document.activeElement, $('pdfFindQ'));
+  $('pdfFindQ').value = 'derivative';
+  $('pdfFind').dispatchEvent(new env.window.Event('submit', { cancelable: true }));
+  $('pdfFind').dispatchEvent(new env.window.Event('submit', { cancelable: true }));
+  click(env, $('pdfFindPrev'));
+  assert.deepStrictEqual(log.finds.map((f) => [f.query, f.type, f.findPrevious]),
+    [['derivative', '', false], ['derivative', 'again', false], ['derivative', 'again', true]]);
+  log.viewer.bus.dispatch('updatefindmatchescount', { matchesCount: { current: 2, total: 7 } });
+  assert.strictEqual($('pdfFindCount').textContent, '2 of 7');
+  log.viewer.bus.dispatch('updatefindcontrolstate', { state: 1, matchesCount: { current: 0, total: 0 } });
+  assert.strictEqual($('pdfFindCount').textContent, 'Not found');
+});
+
+test('a PDF that will not open says so and offers the file', async () => {
+  const { $ } = await boot({ pdf: { failLoad: 'Invalid PDF structure.' } });
+  assert.strictEqual($('pdfStatus').hidden, false);
+  assert.match($('pdfStatusText').textContent, /couldn't be shown here \(Invalid PDF structure\.\)/);
+  assert.strictEqual($('pdfFallback').hidden, false);
+});
