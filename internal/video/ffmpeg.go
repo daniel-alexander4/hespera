@@ -412,14 +412,23 @@ func SetEncoder(ctx context.Context, name string) string {
 // URI so the selected audio track reaches the per-segment transcode — hls.js
 // keeps the query when resolving the relative segment names, and the cache key
 // includes it, so each track gets its own segments.
-func VODPlaylist(durationSec float64, audioOrdinal int) string {
+//
+// Each segment URI also carries v=<hlsKey> — the same key the segment cache is
+// stored under, folding in the source path/mtime/size, maxHeight, audio track,
+// encoder and segEncodeVersion. Segments are served immutable for a year and
+// the app window keeps a persistent browser profile, so a URL that stayed the
+// same across a replaced file or an encoder change would keep serving the old
+// bytes from the browser cache. The segment handler ignores v; it only has to
+// change whenever the bytes behind the URL would.
+func VODPlaylist(durationSec float64, src string, modTime time.Time, size int64, maxHeight, audioOrdinal int) string {
 	if durationSec <= 0 {
 		return ""
 	}
-	q := ""
+	q := "?"
 	if audioOrdinal > 0 {
-		q = "?aud=" + strconv.Itoa(audioOrdinal)
+		q += "aud=" + strconv.Itoa(audioOrdinal) + "&"
 	}
+	q += "v=" + hlsKey(src, modTime, size, maxHeight, audioOrdinal)
 	const seg = float64(hlsSegmentSeconds)
 	n := int(math.Ceil(durationSec / seg))
 	var b strings.Builder

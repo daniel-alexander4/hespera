@@ -108,10 +108,10 @@ func TestAudioFilterArgsGate(t *testing.T) {
 }
 
 func TestVODPlaylist(t *testing.T) {
-	if VODPlaylist(0, 0) != "" || VODPlaylist(-5, 0) != "" {
+	if vodPL(0, 0) != "" || vodPL(-5, 0) != "" {
 		t.Fatal("non-positive duration should yield an empty playlist")
 	}
-	pl := VODPlaylist(20, 0) // 6+6+6+2 → 4 segments
+	pl := vodPL(20, 0) // 6+6+6+2 → 4 segments
 	for _, want := range []string{
 		"#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-ENDLIST", "#EXT-X-TARGETDURATION:6",
 		"seg00000.ts", "seg00003.ts",
@@ -132,14 +132,69 @@ func TestVODPlaylist(t *testing.T) {
 func TestVODPlaylistCarriesAudio(t *testing.T) {
 	// A selected audio track is carried as ?aud on each segment URI so the
 	// per-segment transcode and the cache key see it; the default track adds none.
-	if pl := VODPlaylist(12, 2); !strings.Contains(pl, "seg00000.ts?aud=2") {
+	if pl := vodPL(12, 2); !strings.Contains(pl, "seg00000.ts?aud=2") {
 		t.Fatalf("expected segment URIs to carry ?aud=2:\n%s", pl)
 	}
-	if pl := VODPlaylist(12, 0); strings.Contains(pl, "aud=") {
+	if pl := vodPL(12, 0); strings.Contains(pl, "aud=") {
 		t.Fatalf("default audio track should add no aud query:\n%s", pl)
 	}
 }
 
+var vodPLTime = time.Unix(1_700_000_000, 0)
+
+// vodPL is VODPlaylist for a fixed source identity.
+func vodPL(dur float64, aud int) string {
+	return VODPlaylist(dur, "/m/ep.mkv", vodPLTime, 1<<30, 1080, aud)
+}
+
+// firstSegURI returns the first segment URI line of a playlist.
+func firstSegURI(t *testing.T, pl string) string {
+	t.Helper()
+	for _, ln := range strings.Split(pl, "\n") {
+		if strings.HasPrefix(ln, "seg") {
+			return ln
+		}
+	}
+	t.Fatalf("no segment URI in:\n%s", pl)
+	return ""
+}
+
+// Segments are served immutable for a year, so a segment URL must change
+// whenever the bytes behind it would: a replaced source (mtime/size), a
+// different encoder, or a segEncodeVersion bump (folded into hlsKey).
+func TestVODPlaylistSegmentURLsVersioned(t *testing.T) {
+	base := firstSegURI(t, vodPL(12, 2))
+	if want := "seg00000.ts?aud=2&v=" + hlsKey("/m/ep.mkv", vodPLTime, 1<<30, 1080, 2); base != want {
+		t.Fatalf("segment URI = %q, want %q", base, want)
+	}
+	if got := firstSegURI(t, vodPL(12, 2)); got != base {
+		t.Fatalf("same source must give a stable URI: %q vs %q", got, base)
+	}
+	for name, pl := range map[string]string{
+		"mtime":     VODPlaylist(12, "/m/ep.mkv", vodPLTime.Add(time.Second), 1<<30, 1080, 2),
+		"size":      VODPlaylist(12, "/m/ep.mkv", vodPLTime, 1<<30+1, 1080, 2),
+		"path":      VODPlaylist(12, "/m/other.mkv", vodPLTime, 1<<30, 1080, 2),
+		"maxHeight": VODPlaylist(12, "/m/ep.mkv", vodPLTime, 1<<30, 720, 2),
+	} {
+		if got := firstSegURI(t, pl); got == base {
+			t.Errorf("%s change left the segment URI unchanged: %q", name, got)
+		}
+	}
+	prev := hlsEncoder
+	hlsEncoder = "vaapi"
+	got := firstSegURI(t, vodPL(12, 2))
+	hlsEncoder = prev
+	if got == base {
+		t.Errorf("encoder change left the segment URI unchanged: %q", got)
+	}
+	if !strings.Contains(firstSegURI(t, vodPL(12, 0)), "?v=") {
+		t.Errorf("default-track URI must still carry v=: %q", firstSegURI(t, vodPL(12, 0)))
+	}
+}
+
+// A segment transcode must wait for a general-gate slot held by other work
+// (jobs, another stream) past the foreground ffmpegTimeout fail-fast; only its
+// own context bounds the wait.
 func TestAcquireSegmentSlotsWaitsPastForegroundTimeout(t *testing.T) {
 	defer SetConcurrency(0, 0)
 	defer SetSegmentConcurrency(0)

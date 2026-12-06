@@ -6,8 +6,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"hespera/internal/video"
 )
@@ -545,6 +549,54 @@ func TestStreamURL(t *testing.T) {
 	}
 	if got := streamURL("transcode", 7, 0); got != "/stream/tv-hls/7/index.m3u8" {
 		t.Fatalf("transcode url = %q", got)
+	}
+}
+
+// Segments are cached immutable by the browser, so the playlist's segment URLs
+// must change when the source file is replaced (same path, new mtime/size).
+func TestTVHLSPlaylistSegmentURLsFollowSource(t *testing.T) {
+	h, db := newTestHandler(t)
+	path := filepath.Join(h.cfg.MediaRoot, "ep.mkv")
+	if err := os.WriteFile(path, []byte("old bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	lib, err := db.Exec("INSERT INTO libraries(name,type,root_path) VALUES('TV','tv',?)", h.cfg.MediaRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libID, _ := lib.LastInsertId()
+	res, err := db.Exec("INSERT INTO tv_series_files(library_id,abs_path,container,file_size_bytes,stream_info_json) VALUES(?,?,?,?,?)",
+		libID, path, "mkv", 9, `{"format":{"duration":"12"}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+
+	playlist := func() string {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		h.streamTVHLS(rr, httptest.NewRequest(http.MethodGet, "/stream/tv-hls/"+strconv.FormatInt(id, 10)+"/index.m3u8", nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("playlist status = %d: %s", rr.Code, rr.Body.String())
+		}
+		for _, ln := range strings.Split(rr.Body.String(), "\n") {
+			if strings.HasPrefix(ln, "seg00000.ts") {
+				return ln
+			}
+		}
+		t.Fatalf("no seg00000 URI in:\n%s", rr.Body.String())
+		return ""
+	}
+	before := playlist()
+	if !strings.Contains(before, "v=") {
+		t.Fatalf("segment URI carries no version: %q", before)
+	}
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if after := playlist(); after == before {
+		t.Fatalf("replaced source kept segment URI %q — the browser would serve stale cached segments", after)
 	}
 }
 

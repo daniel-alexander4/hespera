@@ -359,7 +359,7 @@ func (h *Handler) streamPhotoHLS(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodHead {
 			return
 		}
-		fmt.Fprint(w, video.VODPlaylist(dur, atoiDefault(r.URL.Query().Get("aud"), 0)))
+		fmt.Fprint(w, video.VODPlaylist(dur, clean, st.ModTime(), st.Size(), hlsMaxHeight, atoiDefault(r.URL.Query().Get("aud"), 0)))
 		return
 	}
 
