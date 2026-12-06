@@ -2511,6 +2511,23 @@ html.is-fullscreen .tv-player-video-wrap .tv-video.aspect-fix {
 .tv-match-search-item:last-child {
   border-bottom: none;
 }
+/* The picks are <button>s (Enter and the remote reach them); look like rows. */
+button.tv-match-search-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9em;
+  border: 0;
+  border-bottom: 1px solid var(--border-default);
+}
+button.tv-match-search-item:last-child { border-bottom: none; }
+button.tv-match-search-item:focus-visible {
+  background: var(--accent);
+  color: var(--text-on-accent, #fff);
+}
 
 /* Responsive */
 @media (max-width: 800px) {

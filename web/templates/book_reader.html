@@ -18,15 +18,16 @@
   {{if eq .Kind "pdf"}}
   {{/* PDF: nib's vendored pdf.js (web/static/vendor/pdfjs), driven by
        pdf_reader.js — pages, search, contents, resume, and markup that is
-       saved back into the file (POST /book/save). The markup tools are
-       .not-tv: a remote can turn pages and search, not draw. */}}
+       saved back into the file (POST /book/save). The markup tools and Search
+       are .not-tv: a remote can turn pages and open Contents, but it can't
+       draw or type, and the find bar has no way out for it. */}}
   <div class="book-reader-bar">
     <button type="button" class="btn" id="bookPrevBtn">{{template "icon-chevron-left"}} Prev</button>
     <span class="book-reader-pos" id="bookPos"></span>
     <button type="button" class="btn" id="bookNextBtn">Next {{template "icon-chevron-right"}}</button>
     <button type="button" class="btn not-tv" id="pdfThumbsBtn" aria-pressed="true" aria-controls="pdfThumbs">{{template "icon-panel-left"}} Pages</button>
     {{template "book-fit-btn"}}
-    <button type="button" class="btn" id="pdfFindBtn" aria-expanded="false">{{template "icon-search"}} Search</button>
+    <button type="button" class="btn not-tv" id="pdfFindBtn" aria-expanded="false">{{template "icon-search"}} Search</button>
     <button type="button" class="btn" id="pdfOutlineBtn" hidden>{{template "icon-list"}} Contents</button>
     <span class="pdf-tools not-tv">
       <button type="button" class="btn" data-pdf-tool="HIGHLIGHT" aria-pressed="false">{{template "icon-highlighter"}} Highlight</button>
@@ -35,7 +36,7 @@
       <button type="button" class="btn" id="pdfSaveBtn" aria-disabled="true">{{template "icon-save"}} Save</button>
     </span>
   </div>
-  <form class="pdf-find" id="pdfFind" role="search" hidden>
+  <form class="pdf-find not-tv" id="pdfFind" role="search" hidden>
     <input type="search" class="input" id="pdfFindQ" placeholder="Find in this book" aria-label="Find in this book" autocomplete="off" />
     <button type="button" class="btn" id="pdfFindPrev" aria-label="Previous match">{{template "icon-chevron-left"}}</button>
     <button type="submit" class="btn" id="pdfFindNext" aria-label="Next match">{{template "icon-chevron-right"}}</button>

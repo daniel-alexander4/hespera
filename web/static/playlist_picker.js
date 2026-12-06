@@ -81,8 +81,11 @@
         if (!mode || mode.queueIds) return; // closed or switched meanwhile
         renderPlaylists((data && data.playlists) || []);
         const first = $('plpick-list') && $('plpick-list').querySelector('button');
-        if (first) first.focus();
-        else if (name) name.focus();
+        if (first) { first.focus(); return; }
+        if (name) name.focus();
+        // On the TV the name box is .not-tv (display:none refuses focus):
+        // with no playlist to pick, keep the ring in the panel on Close.
+        if (document.activeElement !== name && $('plpick-close')) $('plpick-close').focus();
       })
       .catch(() => setStatus('Could not load playlists.'));
   };

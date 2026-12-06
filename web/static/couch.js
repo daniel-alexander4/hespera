@@ -78,10 +78,17 @@
   window.addEventListener('click', refuseOutside, true);
   window.addEventListener('submit', refuseOutside, true);
 
+  // An explicit tabindex="-1" opts a control out of the ring, as it opts it out
+  // of the Tab order. FOCUSABLE's a[href]/button arms match regardless of
+  // tabindex, so this is checked separately. Users: the grid pager's ‹ ›
+  // (invisible unless the mouse is the input — the ring used to land on the
+  // hidden Previous arrow) and the menus' hidden dismiss buttons.
+  const optedOut = (el) => el.getAttribute('tabindex') === '-1';
+
   // Focus candidates are scoped to the open overlay when one is present, so
   // arrows can't drift to the dimmed page behind it; otherwise the whole page.
   const candidates = () => Array.from((openOverlay() || document).querySelectorAll(FOCUSABLE))
-    .filter(visible).filter(reachable).filter((el) => !leavesHespera(el));
+    .filter(visible).filter(reachable).filter((el) => !optedOut(el)).filter((el) => !leavesHespera(el));
 
   const center = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
 
@@ -434,7 +441,38 @@
   // fires on the initial load and after every Turbo visit; the keydown listener
   // above is added once and queries the live DOM, so it keeps working across
   // visits without re-binding.
+  // ---- The ring comes back after a form that reloads the page ---------------
+  // A POST that redirects back to the same page (playlist Move up/down) is a
+  // full Turbo render: focus lands on <body> and the ring would start over.
+  // A submit button tagged data-couch-return="<key>" is remembered, and the
+  // next render of the same page puts the ring back on the button carrying
+  // that key (the moved row's same button: the key travels with the row).
+  const RETURN_KEY = 'hespera.couchReturn';
+  const here = () => location.pathname + location.search;
+  document.addEventListener('submit', (e) => {
+    const s = e.submitter;
+    const key = s && s.getAttribute && s.getAttribute('data-couch-return');
+    if (!key) return;
+    try { sessionStorage.setItem(RETURN_KEY, JSON.stringify({ page: here(), key })); } catch (err) { /* not remembered */ }
+  }, true);
+  const takeReturn = () => {
+    let r = null;
+    try {
+      r = JSON.parse(sessionStorage.getItem(RETURN_KEY) || 'null');
+      sessionStorage.removeItem(RETURN_KEY); // one render only, wherever it lands
+    } catch (err) { return null; }
+    if (!r || r.page !== here() || typeof r.key !== 'string') return null;
+    return Array.from(document.querySelectorAll('[data-couch-return]'))
+      .find((el) => el.getAttribute('data-couch-return') === r.key) || null;
+  };
+
   const focusFirst = () => {
+    const back = takeReturn();
+    if (back && !html.classList.contains('using-mouse')) {
+      ringFocus(back);
+      if (back.scrollIntoView) back.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      return;
+    }
     // Never fight an anchor another controller already set (the media players
     // focus their play/pause button at boot). Today couch.js's listener runs
     // first so this is a no-op, but the guard makes the outcome independent of

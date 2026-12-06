@@ -60,6 +60,7 @@
   <script src="{{staticv "/static/carousel.js"}}" defer></script>
   <script src="{{staticv "/static/search.js"}}" defer></script>
   <script src="{{staticv "/static/playlist_picker.js"}}" defer></script>
+  <script src="{{staticv "/static/confirm.js"}}" defer></script>
   <script src="{{staticv "/static/update_pill.js"}}" defer></script>
   <script src="{{staticv "/static/clock.js"}}" defer></script>
   <script src="{{staticv "/static/about_health.js"}}" defer></script>
@@ -125,11 +126,31 @@
         <button id="plpick-close" type="button" class="btn btn-sm" data-couch-dismiss aria-label="Close">Close</button>
       </div>
       <ol id="plpick-list" class="tracks"></ol>
-      <form id="plpick-new" class="plpick-new">
+      {{/* Typing a name needs a keyboard, so on the TV the panel only
+           picks an existing playlist (the [data-playlist-save] entry is
+           .not-tv too: its panel is nothing but this box). */}}
+      <form id="plpick-new" class="plpick-new not-tv">
         <input id="plpick-name" type="text" class="input" placeholder="New playlist…" maxlength="120" autocomplete="off" />
         <button type="submit" class="btn btn-sm btn-primary">Create</button>
       </form>
       <p id="plpick-status" class="form-help"></p>
+    </div>
+  </div>
+
+  {{/* "Are you sure?" for destructive forms (confirm.js) — opened by any
+       form[data-confirm] in place of the browser's own confirm dialog, whose OK has
+       the focus (one Enter on the remote confirmed). Couch overlay: the ring
+       starts on Cancel and Back clicks it; only OK re-submits the form. */}}
+  <div id="confirm-modal" class="playlist-modal hidden" data-couch-overlay>
+    <div class="playlist-panel" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-detail">
+      <div class="plpick-head">
+        <strong id="confirm-title"></strong>
+        <button id="confirm-cancel" type="button" class="btn btn-sm" data-couch-dismiss>Cancel</button>
+      </div>
+      <p id="confirm-detail" class="form-help" hidden></p>
+      <div class="form-actions">
+        <button id="confirm-ok" type="button" class="btn btn-danger">OK</button>
+      </div>
     </div>
   </div>
 

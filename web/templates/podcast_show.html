@@ -13,7 +13,7 @@
         <button type="submit" class="btn">Check for new episodes</button>
       </form>
       <form method="post" action="/podcasts/unsubscribe"
-            onsubmit="return confirm('Unsubscribe from {{.Podcast.Title}}? Your place in each episode is forgotten too.');">
+            data-confirm="Unsubscribe from {{.Podcast.Title}}?" data-confirm-detail="Your place in each episode is forgotten too." data-confirm-ok="Unsubscribe">
         <input type="hidden" name="id" value="{{.Podcast.ID}}" />
         <button type="submit" class="btn">Unsubscribe</button>
       </form>

@@ -25,7 +25,7 @@
 {{end}}
 
 <form method="post" action="/movie/unmatch" class="movie-unmatch"
-      onsubmit="return confirm('Unmatch this film and return it to the match-review list?');">
+      data-confirm="Unmatch this film and return it to the match-review list?" data-confirm-ok="Unmatch">
   <input type="hidden" name="tmdb_id" value="{{.TMDBID}}">
   <button type="submit" class="btn btn-sm">Wrong match? Unmatch</button>
 </form>
@@ -53,7 +53,7 @@
         </div>
       </form>
       <form method="post" action="/movie/art/clear" class="movie-art-revert"
-            onsubmit="return confirm('Remove the manual artwork and restore the TMDB image?');">
+            data-confirm="Remove the manual artwork and restore the TMDB image?" data-confirm-ok="Revert">
         <input type="hidden" name="tmdb_id" value="{{.TMDBID}}">
         <select name="art_type" class="input" aria-label="Artwork to revert">
           <option value="poster">Poster</option>

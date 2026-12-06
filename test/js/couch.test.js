@@ -679,3 +679,64 @@ test('with no ring yet, a first arrow still starts at the top', () => {
   pressKey(env, 'ArrowDown');
   assert.strictEqual(env.document.activeElement.id, 'top');
 });
+
+// ---- tabindex="-1" is out of the ring (the grid pager's hidden ‹ ›) ----------
+test('an Up/Down never lands on a tabindex="-1" control such as the hidden pager arrow', () => {
+  // The tab bar, then the pager's Previous arrow (fixed, mid-screen left edge,
+  // invisible to a remote), then the grid's first card. Without the opt-out the
+  // arrow is the nearest row below the tab and takes the ring.
+  const env = boot({
+    body: '<main><a id="tab" href="/music">Recent</a>' +
+      '<a id="prev" class="grid-pager-btn grid-pager-prev" tabindex="-1" href="/music?page=3">‹</a>' +
+      '<a id="card" href="/music/artist/1">Card</a></main>',
+    url: 'http://localhost/music',
+  });
+  withLayout(env, {
+    tab: { x: 0, y: 0, w: 100, h: 20 },
+    prev: { x: 0, y: 50, w: 30, h: 40 },
+    card: { x: 0, y: 120, w: 100, h: 100 },
+  });
+  $(env, 'tab').focus();
+  pressOnEl(env, $(env, 'tab'), 'ArrowDown');
+  assert.strictEqual(env.document.activeElement.id, 'card', 'skipped the hidden arrow');
+  pressOnEl(env, $(env, 'card'), 'ArrowUp');
+  assert.strictEqual(env.document.activeElement.id, 'tab', 'and skipped it going back up');
+});
+
+// ---- data-couch-return: the ring comes back after a same-page form ----------
+function playlistPage(order) {
+  return '<main><ol>' + order.map((id) => '<li>' +
+    `<form method="post" action="/music/playlist/move"><button id="up-${id}" type="submit" data-couch-return="up-${id}">▲</button></form>` +
+    `<form method="post" action="/music/playlist/move"><button id="down-${id}" type="submit" data-couch-return="down-${id}">▼</button></form>` +
+    '</li>').join('') + '</ol></main>';
+}
+
+test('after Move down reloads the page, the ring is back on the moved row\'s Move down', () => {
+  const env = boot({ body: playlistPage([1, 2, 3]), url: 'http://localhost/music/playlist?id=9', couch: false });
+  stubLayout(env);
+  env.document.addEventListener('submit', (e) => e.preventDefault()); // stands in for Turbo
+  const btn = $(env, 'down-2');
+  btn.focus();
+  btn.form.requestSubmit(btn);
+  // The redirect re-renders the same page with row 2 moved below row 3.
+  env.document.body.innerHTML = playlistPage([1, 3, 2]);
+  env.document.dispatchEvent(new env.window.Event('turbo:load'));
+  assert.strictEqual(env.document.activeElement.id, 'down-2', 'ring on the moved row, same button');
+  // One render only: a later load of the same page starts normally.
+  env.document.body.focus();
+  env.document.activeElement.blur();
+  env.document.dispatchEvent(new env.window.Event('turbo:load'));
+  assert.strictEqual(env.document.activeElement, env.document.body, 'the remembered key is spent');
+});
+
+test('a remembered button is not restored on a different page', () => {
+  const env = boot({ body: playlistPage([1, 2]), url: 'http://localhost/music/playlist?id=9', couch: false });
+  stubLayout(env);
+  env.document.addEventListener('submit', (e) => e.preventDefault());
+  const btn = $(env, 'up-2');
+  btn.form.requestSubmit(btn);
+  env.window.history.replaceState(null, '', '/music/playlist?id=10');
+  env.document.body.innerHTML = playlistPage([2, 1]);
+  env.document.dispatchEvent(new env.window.Event('turbo:load'));
+  assert.strictEqual(env.document.activeElement, env.document.body, 'another playlist starts normally');
+});

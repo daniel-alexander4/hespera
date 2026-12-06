@@ -91,11 +91,12 @@
             dropdown.innerHTML = results.slice(0, 8).map(r => {
               const year = r.release_date ? r.release_date.substring(0, 4) : '';
               const id = escapeHtml(String(r.id));
-              return '<div class="tv-match-search-item" data-id="' + id + '">' +
+              // A real button, so Enter and the remote's ring can pick a result.
+              return '<button type="button" class="tv-match-search-item" data-id="' + id + '">' +
                 '<strong>' + escapeHtml(r.title) + '</strong>' +
                 (year ? ' <span class="text-muted">(' + escapeHtml(year) + ')</span>' : '') +
                 ' <span class="text-muted">ID: ' + id + '</span>' +
-                '</div>';
+                '</button>';
             }).join('');
             dropdown.style.display = 'block';
           })
@@ -113,6 +114,9 @@
       input.value = item.querySelector('strong').textContent + ' (ID: ' + item.dataset.id + ')';
       approveBtn.disabled = false;
       dropdown.style.display = 'none';
+      // The picked button just hid: hand the ring to Approve, the next step,
+      // rather than letting focus fall to <body>.
+      approveBtn.focus();
     });
   });
 

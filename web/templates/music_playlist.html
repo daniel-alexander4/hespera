@@ -12,7 +12,7 @@
     <button type="submit" class="btn btn-sm">{{template "icon-pencil"}}Rename</button>
   </form>
   <form method="post" action="/music/playlist/delete" class="inline-form"
-        onsubmit="return confirm('Delete this playlist? The songs themselves are untouched.');">
+        data-confirm="Delete this playlist?" data-confirm-detail="The songs themselves are untouched." data-confirm-ok="Delete">
     <input type="hidden" name="id" value="{{.PlaylistID}}" />
     <button type="submit" class="btn btn-sm">{{template "icon-trash"}}Delete</button>
   </form>
@@ -33,13 +33,13 @@
       <input type="hidden" name="playlist_id" value="{{$.PlaylistID}}" />
       <input type="hidden" name="track_id" value="{{$t.ID}}" />
       <input type="hidden" name="dir" value="up" />
-      <button type="submit" class="btn btn-sm" title="Move up" aria-label="Move up">▲</button>
+      <button type="submit" class="btn btn-sm" title="Move up" aria-label="Move up" data-couch-return="up-{{$t.ID}}">▲</button>
     </form>
     <form method="post" action="/music/playlist/move" class="inline-form">
       <input type="hidden" name="playlist_id" value="{{$.PlaylistID}}" />
       <input type="hidden" name="track_id" value="{{$t.ID}}" />
       <input type="hidden" name="dir" value="down" />
-      <button type="submit" class="btn btn-sm" title="Move down" aria-label="Move down">▼</button>
+      <button type="submit" class="btn btn-sm" title="Move down" aria-label="Move down" data-couch-return="down-{{$t.ID}}">▼</button>
     </form>
     <form method="post" action="/music/playlist/remove-track" class="inline-form">
       <input type="hidden" name="playlist_id" value="{{$.PlaylistID}}" />
