@@ -67,7 +67,7 @@ func (h *Handler) moviesFree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := map[string]any{
-		"Breadcrumb": []crumb{bcHome, {Label: "Movies", Href: "/movies"}},
+		"Breadcrumb": []crumb{bcHome, bcFree},
 		"Title":      "Free movies",
 		"Error":      r.URL.Query().Get("error"),
 	}

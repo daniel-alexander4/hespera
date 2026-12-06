@@ -294,7 +294,7 @@ func (h *Handler) booksFree(w http.ResponseWriter, r *http.Request) {
 	ready := h.catalog.Ready()
 
 	data := map[string]any{
-		"Breadcrumb": []crumb{bcHome, {Label: "Books", Href: "/books"}},
+		"Breadcrumb": []crumb{bcHome, bcFree},
 		"Title":      "Free books",
 		"FreeTab":    true,
 		"Query":      q,

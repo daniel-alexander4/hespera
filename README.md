@@ -681,7 +681,8 @@ the Open Textbook Library), college courses (MIT OpenCourseWare), sheet music
 listen** has Project Gutenberg's books, LibriVox's audiobooks and free comics.
 **Watch** has the Blender Foundation's open movies. Each one opens the same page
 as its tab under Books, Audiobooks, Movies or TV, and anything you add lands in
-that library.
+that library. Every one of those pages sits under Free Resources in the
+breadcrumb, however you reached it.
 
 ### Free books from Project Gutenberg
 

@@ -98,7 +98,7 @@ func (h *Handler) booksTextbooks(w http.ResponseWriter, r *http.Request) {
 		back += "?subject=" + url.QueryEscape(subject)
 	}
 	data := map[string]any{
-		"Breadcrumb": []crumb{bcHome, {Label: "Books", Href: "/books"}},
+		"Breadcrumb": []crumb{bcHome, bcFree},
 		"Title":      "Textbooks",
 		"Q":          q,
 		"Error":      r.URL.Query().Get("error"),

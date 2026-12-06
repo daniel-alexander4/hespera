@@ -143,7 +143,7 @@ func (h *Handler) tvFree(w http.ResponseWriter, r *http.Request) {
 	src := freeShowsSource(r)
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	data := map[string]any{
-		"Breadcrumb": []crumb{bcHome, {Label: "TV", Href: "/tv"}},
+		"Breadcrumb": []crumb{bcHome, bcFree},
 		"Title":      "Free shows",
 		"Src":        src,
 		"Q":          q,
@@ -333,7 +333,7 @@ func (h *Handler) tvFreeCourse(w http.ResponseWriter, r *http.Request) {
 	lib := libs[0]
 	id := strings.TrimSpace(r.URL.Query().Get("id"))
 	data := map[string]any{
-		"Breadcrumb": []crumb{bcHome, {Label: "TV", Href: "/tv"}, {Label: "Free shows", Href: "/tv/free"}},
+		"Breadcrumb": []crumb{bcHome, bcFree, {Label: "College courses", Href: "/tv/free?src=ocw"}},
 		"Title":      "Course",
 		"Error":      r.URL.Query().Get("error"),
 		"Library":    lib,

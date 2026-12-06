@@ -51,9 +51,20 @@ func TestFreeResourcesLinksEveryFreeTab(t *testing.T) {
 			t.Errorf("/free has no tile for the free tab %s", m[1])
 		}
 	}
+	// Every tile leads to a page that answers, and that page sits under Free
+	// Resources in the breadcrumb, whatever its media type.
+	crumbs := regexp.MustCompile(`(?s)<nav class="breadcrumb".*?</nav>`)
+	link := regexp.MustCompile(`<a href="([^"]+)">([^<]+)</a>`)
 	for _, s := range freeSections {
 		for _, it := range s.Items {
-			get(it.Href) // every tile leads to a page that answers
+			nav := crumbs.FindString(get(it.Href))
+			var trail []string
+			for _, m := range link.FindAllStringSubmatch(nav, -1) {
+				trail = append(trail, m[2]+" "+m[1])
+			}
+			if strings.Join(trail, " › ") != "Home / › Free Resources /free" {
+				t.Errorf("%s breadcrumb = %q, want Home › Free Resources", it.Href, trail)
+			}
 		}
 	}
 	for _, want := range []string{

@@ -170,7 +170,7 @@ func (h *Handler) booksSheet(w http.ResponseWriter, r *http.Request) {
 	cat := h.sheetCatalog.Catalog()
 
 	data := map[string]any{
-		"Breadcrumb": []crumb{bcHome, {Label: "Books", Href: "/books"}},
+		"Breadcrumb": []crumb{bcHome, bcFree},
 		"Title":      "Sheet music",
 		"Query":      q,
 		"Error":      r.URL.Query().Get("error"),
@@ -409,7 +409,7 @@ func (h *Handler) booksSheetIMSLP(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	name, composer := sheetmusic.SplitWorkTitle(title)
 	data := map[string]any{
-		"Breadcrumb": []crumb{bcHome, {Label: "Books", Href: "/books"}, {Label: "Sheet music", Href: "/books/sheet"}},
+		"Breadcrumb": []crumb{bcHome, bcFree, {Label: "Sheet music", Href: "/books/sheet"}},
 		"Title":      name,
 		"WorkName":   name,
 		"Composer":   composer,

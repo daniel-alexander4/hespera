@@ -84,7 +84,7 @@ func (h *Handler) audiobooksFree(w http.ResponseWriter, r *http.Request) {
 		back += "?q=" + url.QueryEscape(q)
 	}
 	data := map[string]any{
-		"Breadcrumb": []crumb{bcHome, {Label: "Audiobooks", Href: "/audiobooks"}},
+		"Breadcrumb": []crumb{bcHome, bcFree},
 		"Title":      "Free audiobooks",
 		"Q":          q,
 		"Error":      r.URL.Query().Get("error"),
