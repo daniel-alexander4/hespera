@@ -564,17 +564,7 @@ func runSegBuild(b *segBuild, key, dir, src string, maxHeight, index int, totalD
 
 	buildCtx, cancel := context.WithTimeout(context.Background(), segBuildTimeout)
 	defer cancel()
-	// Take the segment sub-cap first, then the general gate (consistent order, so
-	// nesting can't deadlock). The sub-cap serialises prefetch bursts — without it
-	// hls.js's burst of segment requests each spawns a transcode and they saturate
-	// the CPU; the general gate is still the overall ffmpeg ceiling.
-	releaseSeg, err := acquireSegment(buildCtx)
-	if err != nil {
-		finish(err)
-		return
-	}
-	defer releaseSeg()
-	release, err := acquire(buildCtx)
+	release, err := acquireSegmentSlots(buildCtx)
 	if err != nil {
 		finish(err)
 		return
@@ -598,6 +588,28 @@ func runSegBuild(b *segBuild, key, dir, src string, maxHeight, index int, totalD
 		return
 	}
 	finish(nil)
+}
+
+// acquireSegmentSlots takes the segment sub-cap first, then the general gate
+// (consistent order, so nesting can't deadlock), and returns one release for
+// both. The sub-cap serialises prefetch bursts — without it hls.js's burst of
+// segment requests each spawns a transcode and they saturate the CPU; the
+// general gate is still the overall ffmpeg ceiling. Neither wait applies the
+// foreground ffmpegTimeout fail-fast: a queued segment legitimately waits for a
+// slot held by a job or another stream, bounded only by ctx (the build's
+// segBuildTimeout) — failing it after 2s would 500 the segment and push the
+// player toward its HLS failure cap exactly when the box is busy.
+func acquireSegmentSlots(ctx context.Context) (func(), error) {
+	releaseSeg, err := acquireSegment(ctx)
+	if err != nil {
+		return nil, err
+	}
+	release, err := acquireOn(ctx, ffmpegSem, false)
+	if err != nil {
+		releaseSeg()
+		return nil, err
+	}
+	return func() { release(); releaseSeg() }, nil
 }
 
 // segEncodeVersion is part of the segment cache key (hlsKey). Bump it whenever

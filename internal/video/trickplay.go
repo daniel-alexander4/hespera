@@ -113,9 +113,14 @@ func GenerateTrickplay(ctx context.Context, src, outDir string) error {
 
 // spriteFrames estimates the preview-frame count from the source duration —
 // duration/interval, rounded up (matches fps=1/N's output cadence closely
-// enough for clamping).
+// enough for clamping). The caller (GenerateTrickplay) already holds an ffmpeg
+// slot, so this probes un-gated like imageSize: going through Probe would take
+// a second slot, which at concurrency 1 can never be granted — the probe timed
+// out and the frame count fell back to the full-final-sheet guess.
 func spriteFrames(ctx context.Context, src string) (int, error) {
-	p, err := Probe(ctx, src)
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	p, err := runProbe(ctx, src)
 	if err != nil {
 		return 0, err
 	}

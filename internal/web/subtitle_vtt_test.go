@@ -53,6 +53,15 @@ func TestClampVTTOverlapsSkipsOutOfOrder(t *testing.T) {
 	}
 }
 
+func TestClampVTTOverlapsKeepsSimultaneousCues(t *testing.T) {
+	// Two cues starting together are two lines meant to show at once; clamping
+	// the first to the second's start would make it zero-length (never shown).
+	in := "WEBVTT\n\n00:01.000 --> 00:04.000\nTop line\n\n00:01.000 --> 00:03.000\nBottom line\n"
+	if out := string(clampVTTOverlaps([]byte(in))); out != in {
+		t.Fatalf("equal-start cues must keep their own ends.\n got: %q\nwant: %q", out, in)
+	}
+}
+
 func TestParseVTTMillis(t *testing.T) {
 	cases := []struct {
 		tok string

@@ -361,7 +361,7 @@ func (h *Handler) streamMovieHLS(w http.ResponseWriter, r *http.Request) {
 	var probe video.ProbeResult
 	_ = json.Unmarshal([]byte(src.streamJSON), &probe)
 	aud := atoiDefault(r.URL.Query().Get("aud"), 0)
-	segPath, err := video.EnsureSegment(r.Context(), h.tvHLSCacheRoot(), clean, st.ModTime(), st.Size(), 1080, index, dur, audioChannels(&probe, aud), aud)
+	segPath, err := video.EnsureSegment(r.Context(), h.tvHLSCacheRoot(), clean, st.ModTime(), st.Size(), hlsMaxHeight, index, dur, audioChannels(&probe, aud), aud)
 	if err != nil {
 		if r.Context().Err() != nil {
 			return

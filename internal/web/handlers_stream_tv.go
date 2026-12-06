@@ -418,6 +418,11 @@ func (h *Handler) streamTVBurnIn(w http.ResponseWriter, r *http.Request) {
 
 var hlsAssetName = regexp.MustCompile(`^(index\.m3u8|seg\d+\.ts)$`)
 
+// hlsMaxHeight is the segment-transcode downscale ceiling. One constant for the
+// playlist and the segment so the v=<cache key> on each segment URL
+// (VODPlaylist) names the segments EnsureSegment actually builds.
+const hlsMaxHeight = 1080
+
 // streamTVHLS serves a segment-on-demand HLS asset for a file. The manifest is a
 // synthetic VOD playlist (all segments listed up front from the source duration,
 // #EXT-X-ENDLIST) so the player knows the full episode length immediately and
@@ -488,7 +493,7 @@ func (h *Handler) streamTVHLS(w http.ResponseWriter, r *http.Request) {
 	var probe video.ProbeResult
 	_ = json.Unmarshal([]byte(src.streamJSON), &probe)
 	aud := atoiDefault(r.URL.Query().Get("aud"), 0)
-	segPath, err := video.EnsureSegment(r.Context(), h.tvHLSCacheRoot(), clean, st.ModTime(), st.Size(), 1080, index, dur, audioChannels(&probe, aud), aud)
+	segPath, err := video.EnsureSegment(r.Context(), h.tvHLSCacheRoot(), clean, st.ModTime(), st.Size(), hlsMaxHeight, index, dur, audioChannels(&probe, aud), aud)
 	if err != nil {
 		if r.Context().Err() != nil {
 			return // client gave up while the segment built

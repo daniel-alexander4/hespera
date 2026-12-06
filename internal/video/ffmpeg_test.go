@@ -135,8 +135,83 @@ func TestVODPlaylistCarriesAudio(t *testing.T) {
 	if pl := VODPlaylist(12, 2); !strings.Contains(pl, "seg00000.ts?aud=2") {
 		t.Fatalf("expected segment URIs to carry ?aud=2:\n%s", pl)
 	}
-	if pl := VODPlaylist(12, 0); strings.Contains(pl, "?aud=") {
-		t.Fatalf("default audio track should add no query:\n%s", pl)
+	if pl := VODPlaylist(12, 0); strings.Contains(pl, "aud=") {
+		t.Fatalf("default audio track should add no aud query:\n%s", pl)
+	}
+}
+
+func TestAcquireSegmentSlotsWaitsPastForegroundTimeout(t *testing.T) {
+	defer SetConcurrency(0, 0)
+	defer SetSegmentConcurrency(0)
+	SetConcurrency(1, 100*time.Millisecond)
+	SetSegmentConcurrency(1)
+
+	held, err := acquire(context.Background()) // the only general slot
+	if err != nil {
+		t.Fatalf("fill gate: %v", err)
+	}
+	go func() { time.Sleep(400 * time.Millisecond); held() }()
+
+	start := time.Now()
+	rel, err := acquireSegmentSlots(context.Background())
+	if err != nil {
+		t.Fatalf("segment acquire failed after %v (must outwait the %v fail-fast): %v", time.Since(start), ffmpegTimeout, err)
+	}
+	if waited := time.Since(start); waited < 300*time.Millisecond {
+		t.Fatalf("acquired after %v, before the general slot was released", waited)
+	}
+	rel()
+	// One release frees both slots.
+	if len(ffmpegSem) != 0 || len(segmentSem) != 0 {
+		t.Fatalf("release left slots held: general %d, segment %d", len(ffmpegSem), len(segmentSem))
+	}
+}
+
+func TestAcquireSegmentSlotsHonoursContext(t *testing.T) {
+	defer SetConcurrency(0, 0)
+	defer SetSegmentConcurrency(0)
+	SetConcurrency(1, 0)
+	SetSegmentConcurrency(1)
+
+	held, err := acquire(context.Background())
+	if err != nil {
+		t.Fatalf("fill gate: %v", err)
+	}
+	defer held()
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { time.Sleep(50 * time.Millisecond); cancel() }()
+	if _, err := acquireSegmentSlots(ctx); err == nil {
+		t.Fatal("a cancelled context must abort the wait")
+	}
+	// The segment slot taken before the general wait must be given back.
+	if len(segmentSem) != 0 {
+		t.Fatalf("aborted acquire leaked the segment slot (%d held)", len(segmentSem))
+	}
+}
+
+// spriteFrames runs while GenerateTrickplay holds an ffmpeg slot; at
+// concurrency 1 a gated probe could never get a second one.
+func TestSpriteFramesWithSlotHeldAtConcurrencyOne(t *testing.T) {
+	bin := t.TempDir()
+	script := "#!/bin/sh\necho '{\"format\":{\"duration\":\"95.0\"},\"streams\":[]}'\n"
+	if err := os.WriteFile(filepath.Join(bin, "ffprobe"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	defer SetConcurrency(0, 0)
+	SetConcurrency(1, 100*time.Millisecond)
+
+	held, err := acquire(context.Background()) // what GenerateTrickplay holds
+	if err != nil {
+		t.Fatalf("fill gate: %v", err)
+	}
+	defer held()
+	n, err := spriteFrames(context.Background(), "/m/ep.mkv")
+	if err != nil {
+		t.Fatalf("spriteFrames with the slot held: %v", err)
+	}
+	if n != 10 { // 95/10 + 1
+		t.Fatalf("frames = %d, want 10", n)
 	}
 }
 
