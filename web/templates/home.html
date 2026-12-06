@@ -139,6 +139,12 @@
     <h3>{{template "icon-radio"}}Podcasts</h3>
     <p>Follow shows and listen to episodes</p>
   </a>
+  {{/* Every free collection, grouped by what it's for (/free). Like
+       Podcasts it reaches outward, so it sits after the libraries you own. */}}
+  <a href="/free" class="card">
+    <h3>{{template "icon-gift"}}Free Resources</h3>
+    <p>Free books, courses, music and films to add</p>
+  </a>
   {{/* Not a library, so it is deliberately last. ALWAYS shown, like Podcasts
        above: gating it on being configured hid the feature from the only people
        who needed to find it — you cannot know to set an address for a thing you

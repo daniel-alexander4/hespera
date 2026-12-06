@@ -1,0 +1,87 @@
+package web
+
+import (
+	"html"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"hespera/internal/config"
+)
+
+// The hub reaches every free collection, and the home page reaches the hub.
+// Every free catalog registers a ".../setup" route (it creates the library an
+// add lands in), so the router's own list of those is the list of free tabs:
+// a new one added without a tile on /free fails here. Real (embedded)
+// templates, so the tiles and the home card are what ships.
+func TestFreeResourcesLinksEveryFreeTab(t *testing.T) {
+	h, err := New(Deps{Cfg: config.Config{DataDir: t.TempDir(), MediaRoot: t.TempDir()}, DB: openTestDB(t), Version: "9.9.9"})
+	if err != nil {
+		t.Fatalf("New (embedded templates): %v", err)
+	}
+	defer h.Shutdown()
+	get := func(path string) string {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		h.Router().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d, want 200", path, rr.Code)
+		}
+		return rr.Body.String()
+	}
+	page := html.UnescapeString(get("/free"))
+	hrefs := map[string]bool{}
+	for _, m := range regexp.MustCompile(`<a href="([^"]+)" class="card"`).FindAllStringSubmatch(page, -1) {
+		hrefs[strings.SplitN(m[1], "?", 2)[0]] = true
+	}
+
+	src, err := os.ReadFile("router.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tabs := regexp.MustCompile(`HandleFunc\("(/[a-z]+/[a-z]+)/setup"`).FindAllStringSubmatch(string(src), -1)
+	if len(tabs) < 7 {
+		t.Fatalf("found %d free tabs in router.go, want at least the 7 that exist", len(tabs))
+	}
+	for _, m := range tabs {
+		if !hrefs[m[1]] {
+			t.Errorf("/free has no tile for the free tab %s", m[1])
+		}
+	}
+	for _, s := range freeSections {
+		for _, it := range s.Items {
+			get(it.Href) // every tile leads to a page that answers
+		}
+	}
+	for _, want := range []string{
+		`<h3 class="section-title">Education</h3>`,
+		`<a href="/tv/free?src=ocw" class="card">`,
+		`<a href="/tv/free?src=prelinger" class="card">`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("/free lacks %s", want)
+		}
+	}
+	if !strings.Contains(get("/"), `<a href="/free" class="card">`) {
+		t.Fatal("the home page has no Free Resources card")
+	}
+}
+
+func TestFreeResourcesOnlyServesItsOwnPath(t *testing.T) {
+	h, _ := newTestHandler(t)
+	for path, want := range map[string]int{"/free/x": http.StatusNotFound} {
+		rr := httptest.NewRecorder()
+		h.Router().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
+		if rr.Code != want {
+			t.Errorf("GET %s = %d, want %d", path, rr.Code, want)
+		}
+	}
+	rr := httptest.NewRecorder()
+	h.Router().ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/free", nil))
+	if rr.Code == http.StatusOK {
+		t.Errorf("POST /free = 200, want a refusal")
+	}
+}

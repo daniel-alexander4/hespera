@@ -672,6 +672,17 @@ says so and saves only when you press **Save anyway**. Only the new marks are
 sent to the server, so saving a 476 MB textbook takes about a second. The
 markup tools are hidden on a TV.
 
+### Free Resources
+
+The **Free Resources** card on the home screen gathers every free collection
+Hespera can add from, in three groups. **Education** has textbooks (OpenStax and
+the Open Textbook Library), college courses (MIT OpenCourseWare), sheet music
+(Mutopia, IMSLP and CPDL) and archive films (the Prelinger Archives). **Read and
+listen** has Project Gutenberg's books, LibriVox's audiobooks and free comics.
+**Watch** has the Blender Foundation's open movies. Each one opens the same page
+as its tab under Books, Audiobooks, Movies or TV, and anything you add lands in
+that library.
+
 ### Free books from Project Gutenberg
 
 Books has two tabs: **My books** and **Free books**. Free books is Project

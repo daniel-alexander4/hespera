@@ -213,6 +213,7 @@ func New(d Deps) (*Handler, error) {
 		"tv_free.html",
 		"tv_free_course.html",
 		"audiobook_player.html",
+		"free_resources.html",
 		"podcasts_home.html",
 		"podcast_show.html",
 		"podcast_player.html",
