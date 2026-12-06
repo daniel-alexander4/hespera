@@ -1,0 +1,12 @@
+{{/* The Free Resources tab bar, on every free collection's page: all of
+     them, in the hub's order (freeSections, handlers_free.go), so the page's
+     neighbours are the other free collections rather than its media type's
+     tabs. Server-driven links like the media tab bars; couch.js lands the
+     remote's ring on the active one. Pass the collection's Key as the dot. */}}
+{{define "free-tabs"}}
+{{$cur := .}}
+<nav class="subtabs subtabs--wrap" aria-label="Free Resources">
+  {{range freeCollections}}<a class="subtab{{if eq .Key $cur}} active{{end}}" href="{{.Href}}"{{if eq .Key $cur}} aria-current="page"{{end}}>{{.Name}}</a>
+  {{end}}
+</nav>
+{{end}}

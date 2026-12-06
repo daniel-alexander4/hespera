@@ -835,6 +835,8 @@ html.using-mouse .grid-pager-btn,
 }
 .subtab:hover { background: var(--accent-bg); color: var(--page-fg); }
 .subtab.active { background: var(--accent-bg); color: var(--page-fg); font-weight: 600; }
+/* The Free Resources bar has eight tabs: let it wrap rather than run off a TV. */
+.subtabs--wrap { flex-wrap: wrap; row-gap: 0.35rem; }
 .subtab-panel { display: none; }
 .subtab-panel.active { display: block; }
 

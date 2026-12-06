@@ -137,8 +137,8 @@ func TestFreeMoviesListsEveryFilmWithItsCredit(t *testing.T) {
 			t.Errorf("the footer doesn't link %s's page and licence", f.Title)
 		}
 	}
-	if !strings.Contains(body, `aria-current="page">Free movies`) {
-		t.Error("the Free movies tab isn't marked")
+	if !strings.Contains(body, `aria-current="page">Open movies`) {
+		t.Error("the Open movies tab (the Free Resources bar) isn't marked")
 	}
 }
 

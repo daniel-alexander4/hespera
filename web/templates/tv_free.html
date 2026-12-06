@@ -1,5 +1,5 @@
 {{define "content"}}
-{{template "tv-tabs" "free"}}
+{{template "free-tabs" .Src}}
 
 {{if .NeedsSetup}}
 {{/* No TV library yet: one press creates it (and its folder). The button
@@ -29,10 +29,6 @@
 
 {{else}}
 <template data-free-icon="check">{{template "icon-check"}}</template>
-<nav class="subtabs" aria-label="Free shows">
-  <a class="subtab{{if eq .Src "ocw"}} active{{end}}" href="/tv/free?src=ocw"{{if eq .Src "ocw"}} aria-current="page"{{end}}>MIT OpenCourseWare</a>
-  <a class="subtab{{if eq .Src "prelinger"}} active{{end}}" href="/tv/free?src=prelinger"{{if eq .Src "prelinger"}} aria-current="page"{{end}}>Prelinger Archives</a>
-</nav>
 
 <form method="get" action="/tv/free" class="free-search" role="search">
   <input type="hidden" name="src" value="{{.Src}}" />

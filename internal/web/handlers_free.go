@@ -7,6 +7,7 @@ import "net/http"
 // collection's page stays under its media card, because that is the library
 // an added item lands in.
 type freeCollection struct {
+	Key    string // the free-tabs partial's dot on this collection's page
 	Name   string
 	Source string
 	Href   string
@@ -22,19 +23,30 @@ type freeSection struct {
 // fails when a free tab exists that this list does not reach.
 var freeSections = []freeSection{
 	{Title: "Education", Items: []freeCollection{
-		{Name: "Textbooks", Source: "OpenStax and the Open Textbook Library", Href: "/books/textbooks"},
-		{Name: "College courses", Source: "MIT OpenCourseWare", Href: "/tv/free?src=ocw"},
-		{Name: "Sheet music", Source: "Mutopia, IMSLP and CPDL", Href: "/books/sheet"},
-		{Name: "Archive films", Source: "The Prelinger Archives", Href: "/tv/free?src=prelinger"},
+		{Key: "textbooks", Name: "Textbooks", Source: "OpenStax and the Open Textbook Library", Href: "/books/textbooks"},
+		{Key: "ocw", Name: "College courses", Source: "MIT OpenCourseWare", Href: "/tv/free?src=ocw"},
+		{Key: "sheet", Name: "Sheet music", Source: "Mutopia, IMSLP and CPDL", Href: "/books/sheet"},
+		{Key: "prelinger", Name: "Archive films", Source: "The Prelinger Archives", Href: "/tv/free?src=prelinger"},
 	}},
 	{Title: "Read and listen", Items: []freeCollection{
-		{Name: "Free books", Source: "Project Gutenberg", Href: "/books/free"},
-		{Name: "Free audiobooks", Source: "LibriVox", Href: "/audiobooks/free"},
-		{Name: "Comics", Source: "Pepper&Carrot, the Internet Archive and more", Href: "/books/comics"},
+		{Key: "books", Name: "Free books", Source: "Project Gutenberg", Href: "/books/free"},
+		{Key: "audiobooks", Name: "Free audiobooks", Source: "LibriVox", Href: "/audiobooks/free"},
+		{Key: "comics", Name: "Comics", Source: "Pepper&Carrot, the Internet Archive and more", Href: "/books/comics"},
 	}},
 	{Title: "Watch", Items: []freeCollection{
-		{Name: "Open movies", Source: "The Blender Foundation", Href: "/movies/free"},
+		{Key: "movies", Name: "Open movies", Source: "The Blender Foundation", Href: "/movies/free"},
 	}},
+}
+
+// freeCollections is every collection in hub order, for the free-tabs bar
+// each collection's page carries (partials_free.html): a free page's
+// neighbours are the other free collections, not its media type's tabs.
+func freeCollections() []freeCollection {
+	var all []freeCollection
+	for _, s := range freeSections {
+		all = append(all, s.Items...)
+	}
+	return all
 }
 
 // freeResources serves /free, the Free Resources hub behind the home card.

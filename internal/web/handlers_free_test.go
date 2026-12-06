@@ -55,9 +55,31 @@ func TestFreeResourcesLinksEveryFreeTab(t *testing.T) {
 	// Resources in the breadcrumb, whatever its media type.
 	crumbs := regexp.MustCompile(`(?s)<nav class="breadcrumb".*?</nav>`)
 	link := regexp.MustCompile(`<a href="([^"]+)">([^<]+)</a>`)
+	// ...and its tab bar is the Free Resources bar: every collection, in hub
+	// order, with exactly this one active.
+	bar := regexp.MustCompile(`(?s)<nav class="subtabs subtabs--wrap" aria-label="Free Resources">.*?</nav>`)
+	tab := regexp.MustCompile(`<a class="subtab( active)?" href="([^"]+)"`)
+	var order []string
+	for _, c := range freeCollections() {
+		order = append(order, html.EscapeString(c.Href))
+	}
 	for _, s := range freeSections {
 		for _, it := range s.Items {
-			nav := crumbs.FindString(get(it.Href))
+			body := get(it.Href)
+			var hrefs, active []string
+			for _, m := range tab.FindAllStringSubmatch(bar.FindString(body), -1) {
+				hrefs = append(hrefs, m[2])
+				if m[1] != "" {
+					active = append(active, m[2])
+				}
+			}
+			if strings.Join(hrefs, " ") != strings.Join(order, " ") {
+				t.Errorf("%s tab bar = %v, want every free collection %v", it.Href, hrefs, order)
+			}
+			if len(active) != 1 || active[0] != html.EscapeString(it.Href) {
+				t.Errorf("%s active tab = %v, want only its own", it.Href, active)
+			}
+			nav := crumbs.FindString(body)
 			var trail []string
 			for _, m := range link.FindAllStringSubmatch(nav, -1) {
 				trail = append(trail, m[2]+" "+m[1])

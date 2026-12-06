@@ -243,10 +243,11 @@ func New(d Deps) (*Handler, error) {
 	}
 
 	layoutBase, err := template.New("layout.html").Funcs(template.FuncMap{
-		"staticv":    staticURL,
-		"initial":    initialRune,
-		"humanBytes": humanBytes,
-		"appVersion": func() string { return assetVersion },
+		"staticv":         staticURL,
+		"initial":         initialRune,
+		"humanBytes":      humanBytes,
+		"appVersion":      func() string { return assetVersion },
+		"freeCollections": freeCollections,
 	}).ParseFS(webRoot, "templates/layout.html")
 	if err != nil {
 		return nil, fmt.Errorf("layout template: %w", err)
