@@ -115,9 +115,13 @@ type Handler struct {
 	// course adds running in the background, which Shutdown waits for.
 	ocwSrc       ocwFetcher
 	prelingerSrc prelingerFetcher
-	courseMu     sync.Mutex
-	courseAdds   map[string]*courseAdd
-	freeWG       sync.WaitGroup
+	// yaleSrc and courseFileSrc download the fixed course lists' lectures
+	// (nil → the real clients).
+	yaleSrc       archiveDownloader
+	courseFileSrc courseFileFetcher
+	courseMu      sync.Mutex
+	courseAdds    map[string]*courseAdd
+	freeWG        sync.WaitGroup
 	// bookSaveMu serialises PDF markup saves (handlers_books_save.go), so
 	// the file-changed check and the write it guards are one step.
 	bookSaveMu sync.Mutex

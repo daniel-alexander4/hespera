@@ -1,5 +1,13 @@
 {{define "content"}}
-{{template "free-tabs" .Src}}
+{{template "free-tabs" .FreeTab}}
+{{if .CourseSources}}
+{{/* College courses' sources: MIT is searched on the Internet Archive, the
+     others are fixed lists in the binary. */}}
+<nav class="subtabs" aria-label="Course source">
+  {{range .CourseSources}}<a class="subtab{{if eq .Key $.Src}} active{{end}}" href="/tv/free?src={{.Key}}"{{if eq .Key $.Src}} aria-current="page"{{end}}>{{.Name}}</a>
+  {{end}}
+</nav>
+{{end}}
 
 {{if .NeedsSetup}}
 {{/* No TV library yet: one press creates it (and its folder). The button
@@ -7,7 +15,7 @@
      remote reaches it without passing through a text box. */}}
 <section class="form-card free-setup">
   <h2 class="section-title">Free shows</h2>
-  <p>MIT OpenCourseWare gives away the videos of hundreds of MIT courses, and the Prelinger Archives hold nearly two thousand public-domain films: advertising, educational, industrial and home movies. A course or a film can be added to your library in one press.</p>
+  <p>MIT, Yale, Harvard's CS50 and Stanford give away the videos of whole courses, and the Prelinger Archives hold nearly two thousand public-domain films: advertising, educational, industrial and home movies. A course or a film can be added to your library in one press.</p>
   <form method="post" action="/tv/free/setup">
     <input type="hidden" name="back" value="/tv/free?src={{.Src}}" />
     <p>They will be saved in <strong>{{.DefaultFolder}}</strong>.</p>
@@ -30,12 +38,14 @@
 {{else}}
 <template data-free-icon="check">{{template "icon-check"}}</template>
 
+{{if not .Catalog}}
 <form method="get" action="/tv/free" class="free-search" role="search">
   <input type="hidden" name="src" value="{{.Src}}" />
   <input type="search" name="q" class="input free-q" value="{{.Q}}"
          placeholder="{{if eq .Src "ocw"}}Search courses by title{{else}}Search films by title{{end}}" aria-label="Search" autocomplete="off" />
   <button type="submit" class="btn btn-primary">{{template "icon-search"}} Search</button>
 </form>
+{{end}}
 
 <div class="free-target">
   <span>Adding to your <strong>{{.Library.Name}}</strong> library</span>
@@ -43,7 +53,28 @@
 
 {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
 
-{{if eq .Src "ocw"}}
+{{if .Catalog}}
+<h2 class="section-title">{{.Catalog.Name}} <span class="free-count">{{len .CatalogCourses}} courses · {{.Catalog.Licence}}</span></h2>
+{{/* The whole list, from the binary: no search and no request to render it.
+     A course opens its own page, which lists its lectures and their size
+     before anything is downloaded. */}}
+<div class="band-albums-grid">
+  {{range .CatalogCourses}}
+  <a class="band-album-card free-card" href="{{.Href}}">
+    <div class="band-album-art">
+      {{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />
+      <div class="album-art-ph" hidden>{{template "icon-tv"}}</div>{{else}}<div class="album-art-ph">{{template "icon-tv"}}</div>{{end}}
+    </div>
+    <div class="band-album-meta">
+      <div class="artist-card-name" title="{{.Title}}">{{.Title}}</div>
+      <div class="artist-card-stats">{{if .Adding}}Adding…{{else if .InLibrary}}In your library{{else}}{{len .Lectures}} lectures · {{humanBytes .Size}}{{end}}</div>
+    </div>
+  </a>
+  {{end}}
+</div>
+<p class="not-tv"><a class="btn btn-sm" href="{{.Catalog.Site}}" target="_blank" rel="noopener noreferrer">{{.Catalog.Name}} &#8599;</a></p>
+
+{{else if eq .Src "ocw"}}
 <h2 class="section-title">MIT OpenCourseWare {{if .Searching}}<span class="free-count">for &ldquo;{{.Q}}&rdquo;</span>{{else}}<span class="free-count">most watched · Creative Commons BY-NC-SA</span>{{end}}</h2>
 {{if .SearchError}}
 <p class="form-help">{{.SearchError}}</p>
@@ -55,7 +86,7 @@
      before anything is downloaded. */}}
 <div class="band-albums-grid">
   {{range .Courses}}
-  <a class="band-album-card free-card" href="/tv/free/course?id={{.ID}}">
+  <a class="band-album-card free-card" href="/tv/free/course?src=ocw&amp;id={{.ID}}">
     <div class="band-album-art">
       <img src="{{.Cover}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />
       <div class="album-art-ph" hidden>{{template "icon-tv"}}</div>
@@ -116,6 +147,8 @@
 {{/* archive.org's own search, for what the tab doesn't show. Not on the TV:
      the remote cannot come back from another site (couch.js,
      leavesHespera). */}}
+{{if not .Catalog}}
 <p class="not-tv"><a class="btn btn-sm" href="{{.ArchiveSearchURL}}" target="_blank" rel="noopener noreferrer">More on the Internet Archive &#8599;</a></p>
+{{end}}
 {{end}}
 {{end}}

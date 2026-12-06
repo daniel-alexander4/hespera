@@ -1,13 +1,17 @@
 package web
 
-// TV → Free shows: MIT OpenCourseWare's course videos and the Prelinger
-// Archives' public-domain films, both found through the Internet Archive's
-// search of their own uploads. Each lands in the TV library as a local show
-// (tvscan.KeepLocal): a course is a show of its lectures, and every
-// Prelinger film joins one "Prelinger Archives" show ordered by year. Rules:
-// internal/ocw/CLAUDE.md, internal/prelinger/CLAUDE.md.
+// TV → Free shows: college courses (MIT OpenCourseWare, found through the
+// Internet Archive's search of MIT's own uploads, and the fixed lists of
+// Open Yale Courses, Harvard CS50 and Stanford Engineering Everywhere) and the
+// Prelinger Archives' public-domain films (searched on the archive). Each
+// lands in the TV library as a local show (tvscan.KeepLocal): a course is a
+// show of its lectures (handlers_tv_courses.go), and every Prelinger film
+// joins one "Prelinger Archives" show ordered by year. Rules:
+// internal/ocw/CLAUDE.md, internal/opencourses/CLAUDE.md,
+// internal/prelinger/CLAUDE.md.
 //
-// Nothing here contacts archive.org before the user opens the tab.
+// Nothing here contacts anyone before the user opens the tab, and the fixed
+// lists' pages contact no one at all.
 
 import (
 	"context"
@@ -27,10 +31,10 @@ import (
 
 	"hespera/internal/iarchive"
 	"hespera/internal/ocw"
+	"hespera/internal/opencourses"
 	"hespera/internal/pathguard"
 	"hespera/internal/prelinger"
 	"hespera/internal/tvscan"
-	"hespera/internal/video"
 )
 
 const (
@@ -105,10 +109,28 @@ func (h *Handler) setCourseState(id string, update func(*courseAdd)) {
 	update(a)
 }
 
-// courseCard and filmCard are one result on the page.
+// courseCard, catalogCard and filmCard are one result on the page.
 type courseCard struct {
 	ocw.Course
 	InLibrary, Adding bool
+}
+
+type catalogCard struct {
+	opencourses.Course
+	Href              string
+	InLibrary, Adding bool
+}
+
+// courseSourceTab is one entry in the College courses source row.
+type courseSourceTab struct{ Key, Name string }
+
+// courseSourceTabs is the row: MIT first, then the fixed lists.
+func courseSourceTabs() []courseSourceTab {
+	out := []courseSourceTab{{"ocw", "MIT OpenCourseWare"}}
+	for _, s := range opencourses.Sources {
+		out = append(out, courseSourceTab{s.Key, s.Name})
+	}
+	return out
 }
 
 type filmCard struct {
@@ -117,12 +139,13 @@ type filmCard struct {
 	FileID                 int64
 }
 
-// freeShowsSource reads ?src=, MIT OpenCourseWare unless it names Prelinger.
+// freeShowsSource reads ?src=: Prelinger, or one of the course sources (MIT
+// OpenCourseWare when it names neither).
 func freeShowsSource(r *http.Request) string {
 	if r.FormValue("src") == "prelinger" {
 		return "prelinger"
 	}
-	return "ocw"
+	return courseSource(r)
 }
 
 func (h *Handler) tvFree(w http.ResponseWriter, r *http.Request) {
@@ -148,6 +171,13 @@ func (h *Handler) tvFree(w http.ResponseWriter, r *http.Request) {
 		"Src":        src,
 		"Q":          q,
 		"Error":      r.URL.Query().Get("error"),
+		// The Free Resources tab: every course source is College courses.
+		"FreeTab": "ocw",
+	}
+	if src == "prelinger" {
+		data["FreeTab"] = "prelinger"
+	} else {
+		data["CourseSources"] = courseSourceTabs()
 	}
 	if len(libs) == 0 {
 		data["NeedsSetup"] = true
@@ -158,6 +188,14 @@ func (h *Handler) tvFree(w http.ResponseWriter, r *http.Request) {
 	}
 	lib := libs[0]
 	data["Library"] = lib
+	if s, ok := opencourses.SourceByKey(src); ok {
+		// A fixed list: every course, from the binary.
+		data["Catalog"] = s
+		data["CatalogCourses"] = h.catalogCards(lib, s)
+		data["Back"] = "/tv/free?src=" + src
+		h.render(w, "tv_free.html", data)
+		return
+	}
 	searching := len([]rune(q)) >= freeMinQuery
 	data["Searching"] = searching
 	if !searching {
@@ -202,8 +240,22 @@ func encodeNonEmpty(v url.Values) string {
 func (h *Handler) courseCards(lib bookLibrary, courses []ocw.Course) []courseCard {
 	out := make([]courseCard, 0, len(courses))
 	for _, c := range courses {
-		card := courseCard{Course: c, Adding: h.courseState(c.ID).Running}
+		card := courseCard{Course: c, Adding: h.courseState(courseStateKey("ocw", c.ID)).Running}
 		if dir, err := courseDir(lib, c); err == nil {
+			if _, err := os.Stat(dir); err == nil {
+				card.InLibrary = true
+			}
+		}
+		out = append(out, card)
+	}
+	return out
+}
+
+func (h *Handler) catalogCards(lib bookLibrary, s opencourses.Source) []catalogCard {
+	out := make([]catalogCard, 0, len(s.Courses))
+	for _, c := range s.Courses {
+		card := catalogCard{Course: c, Href: courseHref(s.Key, c.Key), Adding: h.courseState(courseStateKey(s.Key, c.Key)).Running}
+		if dir, err := catalogCourseDir(lib, s, c); err == nil {
 			if _, err := os.Stat(dir); err == nil {
 				card.InLibrary = true
 			}
@@ -303,296 +355,6 @@ func (h *Handler) tvFreeSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, tvFreeBack(r.FormValue("back"), msg), http.StatusSeeOther)
-}
-
-// lectureRow is one lecture on a course's page.
-type lectureRow struct {
-	N           int
-	Title, Size string
-	Captions    bool
-	Present     bool
-}
-
-// tvFreeCourse is a course's page: its lectures, what they add up to, and
-// the button that adds them.
-func (h *Handler) tvFreeCourse(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-	ctx := r.Context()
-	libs, err := h.librariesOfType(ctx, "tv")
-	if err != nil {
-		httpError(w, 500, "internal server error", "load tv libraries failed", "handler", "tvFreeCourse", "err", err)
-		return
-	}
-	if len(libs) == 0 {
-		http.Redirect(w, r, "/tv/free", http.StatusSeeOther)
-		return
-	}
-	lib := libs[0]
-	id := strings.TrimSpace(r.URL.Query().Get("id"))
-	data := map[string]any{
-		"Breadcrumb": []crumb{bcHome, bcFree, {Label: "College courses", Href: "/tv/free?src=ocw"}},
-		"Title":      "Course",
-		"Error":      r.URL.Query().Get("error"),
-		"Library":    lib,
-		"Back":       "/tv/free/course?id=" + url.QueryEscape(id),
-	}
-	lctx, cancel := context.WithTimeout(ctx, freeShowsSearchTimeout)
-	c, ok, err := h.ocwClient().Lookup(lctx, id)
-	cancel()
-	if err != nil {
-		slog.Warn("free shows: course lookup failed", "id", id, "err", err)
-		data["LoadError"] = "The Internet Archive didn't answer. Try again in a moment."
-		h.render(w, "tv_free_course.html", data)
-		return
-	}
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	data["Course"] = c
-	data["Title"] = c.Title
-	dir, err := courseDir(lib, c)
-	if err != nil {
-		httpError(w, 500, "internal server error", "course folder escaped the library", "handler", "tvFreeCourse", "id", id, "err", err)
-		return
-	}
-	state := h.courseState(c.ID)
-	data["State"] = state
-	if state.Running {
-		data["Progress"] = courseProgressText(state)
-	}
-	if sid := h.localShowNamed(ctx, c.Title); sid != "" {
-		data["SeriesHref"] = "/tv/series/" + url.PathEscape(sid)
-	}
-	files, err := h.ocwClient().Files(ctx, c.ID)
-	if err != nil {
-		slog.Warn("free shows: course files failed", "id", id, "err", err)
-		data["LoadError"] = "The Internet Archive didn't answer. Try again in a moment."
-		h.render(w, "tv_free_course.html", data)
-		return
-	}
-	lectures, err := ocw.Lectures(files)
-	if err != nil {
-		data["LoadError"] = "This course can't be added: " + err.Error() + "."
-		h.render(w, "tv_free_course.html", data)
-		return
-	}
-	rows := make([]lectureRow, len(lectures))
-	var total int64
-	present, captioned := 0, 0
-	for i, l := range lectures {
-		rows[i] = lectureRow{N: i + 1, Title: l.Title, Size: humanBytes(l.File.Size), Captions: l.Captions.Name != ""}
-		if _, err := os.Stat(filepath.Join(dir, l.FileName(i, len(lectures)))); err == nil {
-			rows[i].Present = true
-			present++
-		}
-		if rows[i].Captions {
-			captioned++
-		}
-		total += l.File.Size
-	}
-	data["Lectures"] = rows
-	data["TotalSize"] = humanBytes(total)
-	data["Present"] = present
-	data["Captioned"] = captioned
-	data["Complete"] = present == len(lectures)
-	h.render(w, "tv_free_course.html", data)
-}
-
-func courseProgressText(a courseAdd) string {
-	return fmt.Sprintf("Adding lecture %d of %d…", min(a.Done+1, a.Total), a.Total)
-}
-
-// tvFreeCourseStatus answers the course page's poll while an add runs.
-func (h *Handler) tvFreeCourseStatus(w http.ResponseWriter, r *http.Request) {
-	a := h.courseState(r.URL.Query().Get("id"))
-	res := map[string]any{"pending": a.Running}
-	if a.Running {
-		res["progress"] = courseProgressText(a)
-	}
-	writeJSON(w, http.StatusOK, res)
-}
-
-func (h *Handler) tvFreeCourseAdd(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-	id := strings.TrimSpace(r.FormValue("id"))
-	res, code := h.startCourseAdd(r.Context(), id)
-	if requestWantsJSON(r) {
-		writeJSON(w, code, res)
-		return
-	}
-	http.Redirect(w, r, tvFreeBack("/tv/free/course?id="+url.QueryEscape(id), res.Message), http.StatusSeeOther)
-}
-
-// startCourseAdd checks the course and starts adding its lectures in the
-// background: a course is gigabytes, so the request answers at once and the
-// course page shows the add's progress.
-func (h *Handler) startCourseAdd(ctx context.Context, id string) (addResult, int) {
-	fail := func(code int, msg string) (addResult, int) { return addResult{Message: msg}, code }
-	// Only a course MIT uploaded is downloaded: the id comes from the browser.
-	lctx, cancel := context.WithTimeout(ctx, freeShowsSearchTimeout)
-	c, ok, err := h.ocwClient().Lookup(lctx, id)
-	cancel()
-	if err != nil {
-		slog.Warn("course add: lookup failed", "id", id, "err", err)
-		return fail(http.StatusBadGateway, "The Internet Archive didn't answer. Try again in a moment.")
-	}
-	if !ok {
-		return fail(http.StatusNotFound, "That isn't an MIT OpenCourseWare course.")
-	}
-	libs, err := h.librariesOfType(ctx, "tv")
-	if err != nil {
-		slog.Error("course add: load libraries failed", "err", err)
-		return fail(http.StatusInternalServerError, "Couldn't read your libraries.")
-	}
-	if len(libs) == 0 {
-		return fail(http.StatusConflict, "Set up a TV library first.")
-	}
-	lib := libs[0]
-	files, err := h.ocwClient().Files(ctx, c.ID)
-	if err != nil {
-		slog.Warn("course add: files failed", "id", c.ID, "err", err)
-		return fail(http.StatusBadGateway, "The Internet Archive didn't answer. Try again in a moment.")
-	}
-	lectures, err := ocw.Lectures(files)
-	if err != nil {
-		return fail(http.StatusUnprocessableEntity, "This course can't be added: "+err.Error()+".")
-	}
-	dir, err := courseDir(lib, c)
-	if err != nil {
-		slog.Error("course add: folder escaped the library", "id", c.ID, "err", err)
-		return fail(http.StatusInternalServerError, "Couldn't work out where to save this course.")
-	}
-	if !h.claimFreeAdd(dir) {
-		return fail(http.StatusConflict, "This course is already being added.")
-	}
-	h.setCourseState(c.ID, func(a *courseAdd) { *a = courseAdd{Running: true, Total: len(lectures)} })
-	h.freeWG.Add(1)
-	go func() {
-		defer h.freeWG.Done()
-		defer h.releaseFreeAdd(dir)
-		// Bound to the server, not the request.
-		actx, cancel := context.WithTimeout(h.bgCtx, courseAddTimeout)
-		defer cancel()
-		h.runCourseAdd(actx, lib, c, lectures, dir)
-	}()
-	return addResult{OK: true, State: "adding", Href: "/tv/free/course?id=" + url.QueryEscape(c.ID)}, http.StatusOK
-}
-
-// runCourseAdd downloads each lecture not already in dir, scans it and keeps
-// it as an episode of the course's local show, so a lecture can be watched
-// while the rest download. A lecture that fails is skipped and counted;
-// pressing Add again fetches only what is missing (a lecture is in dir only
-// once it is whole and checked).
-func (h *Handler) runCourseAdd(ctx context.Context, lib bookLibrary, c ocw.Course, lectures []ocw.Lecture, dir string) {
-	var lastErr error
-	failed := 0
-	defer func() {
-		h.setCourseState(c.ID, func(a *courseAdd) {
-			a.Running, a.Failed, a.Err = false, failed, ""
-			if lastErr != nil {
-				a.Err = fmt.Sprintf("%d of %d lectures couldn't be added: %v", failed, len(lectures), lastErr)
-			}
-		})
-		slog.Info("course add", "id", c.ID, "lectures", len(lectures), "failed", failed, "err", lastErr)
-	}()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		failed, lastErr = len(lectures), err
-		return
-	}
-	if _, err := pathguard.ResolveExistingUnderRoot(h.cfg.MediaRoot, dir); err != nil {
-		failed, lastErr = len(lectures), errors.New("the library folder leads outside your media folder")
-		return
-	}
-	sweepStaleDownloads(dir)
-	scanner := tvscan.New(h.cfg, h.db)
-	src := h.ocwClient()
-	for i, l := range lectures {
-		if ctx.Err() != nil {
-			failed, lastErr = failed+len(lectures)-i, ctx.Err()
-			return
-		}
-		dst := filepath.Join(dir, l.FileName(i, len(lectures)))
-		if err := h.addLecture(ctx, scanner, src, lib, c, l, dst); err != nil {
-			slog.Warn("course add: lecture failed", "id", c.ID, "file", l.File.Name, "err", err)
-			failed, lastErr = failed+1, err
-		}
-		h.setCourseState(c.ID, func(a *courseAdd) { a.Done = i + 1 })
-	}
-	// The library scan chain makes thumbnails and trickplay and reprobes a
-	// failed probe; the lectures themselves are already listed.
-	if _, err := h.EnqueueLibraryScan(ctx, lib.ID, "user"); err != nil {
-		slog.Warn("course add: library scan failed to enqueue", "library_id", lib.ID, "err", err)
-	}
-}
-
-// addLecture puts one lecture in place (unless it already is) and keeps it
-// under the course's show.
-func (h *Handler) addLecture(ctx context.Context, scanner *tvscan.Scanner, src archiveDownloader, lib bookLibrary, c ocw.Course, l ocw.Lecture, dst string) error {
-	if !pathguard.WithinRoot(dst, lib.Root) {
-		return errors.New("the lecture's file name leaves the library")
-	}
-	if _, err := os.Stat(dst); errors.Is(err, os.ErrNotExist) {
-		if err := downloadLecture(ctx, src, c.ID, l, dst); err != nil {
-			return err
-		}
-	} else if err != nil {
-		return err
-	}
-	fileID, err := scanner.ScanFile(ctx, lib.ID, dst)
-	if err != nil {
-		return fmt.Errorf("saved but not scanned: %w", err)
-	}
-	if _, err := tvscan.KeepLocal(ctx, h.db, c.Title, []int64{fileID}); err != nil && !errors.Is(err, tvscan.ErrNothingToKeep) {
-		return fmt.Errorf("saved but not added to the show: %w", err)
-	}
-	return nil
-}
-
-// downloadLecture downloads a lecture into a hidden folder beside dst,
-// checks it against the archive's checksum, adds MIT's .srt captions when
-// the video carries none of its own, and renames it into place. The hidden
-// folder is removed whatever happens.
-func downloadLecture(ctx context.Context, src archiveDownloader, courseID string, l ocw.Lecture, dst string) error {
-	tmp, err := os.MkdirTemp(filepath.Dir(dst), ".hespera-dl-*")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(tmp)
-	part := filepath.Join(tmp, "lecture.mp4")
-	if err := downloadChecked(ctx, src, courseID, l.File, part, ocw.MaxLectureBytes); err != nil {
-		return err
-	}
-	final := part
-	if l.Captions.Name != "" {
-		// A lecture without its captions is still the lecture: a failed
-		// caption only costs the captions.
-		srt := filepath.Join(tmp, "captions.srt")
-		captioned := filepath.Join(tmp, "captioned.mp4")
-		err := downloadChecked(ctx, src, courseID, l.Captions, srt, ocw.MaxCaptionBytes)
-		if err == nil {
-			err = video.MuxCaptions(ctx, part, srt, "eng", captioned)
-		}
-		switch {
-		case err == nil:
-			final = captioned
-		case errors.Is(err, video.ErrHasSubtitles):
-		case ctx.Err() != nil:
-			return ctx.Err()
-		default:
-			slog.Warn("course add: captions skipped", "id", courseID, "file", l.Captions.Name, "err", err)
-		}
-	}
-	if _, err := os.Stat(dst); err == nil {
-		return nil
-	}
-	return os.Rename(final, dst)
 }
 
 // downloadChecked writes one of item id's files to path and refuses it

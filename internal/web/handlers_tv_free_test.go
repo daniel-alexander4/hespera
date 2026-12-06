@@ -280,7 +280,7 @@ func TestFreeShowsSetupCreatesTheLibraryAndContactsNothing(t *testing.T) {
 func TestFreeShowsSearchesEachSourceAndPages(t *testing.T) {
 	h, o, p, _ := newFreeShowsHandler(t, true)
 	code, body := getPage(t, h, "/tv/free")
-	if code != 200 || !strings.Contains(body, `href="/tv/free/course?id=MIT18.06S05_MP4"`) {
+	if code != 200 || !strings.Contains(body, `href="/tv/free/course?src=ocw&amp;id=MIT18.06S05_MP4"`) {
 		t.Fatalf("courses page %d: %s", code, body)
 	}
 	if len(o.searches) != 1 || len(p.searches) != 0 {
@@ -316,7 +316,7 @@ func TestCourseAddLandsEveryLectureInOrderAsOneShow(t *testing.T) {
 	if code != 200 || !res.OK || res.State != "adding" {
 		t.Fatalf("add %d %+v", code, res)
 	}
-	if a := waitCourse(t, h, course1806); a.Err != "" || a.Done != 3 || a.Failed != 0 {
+	if a := waitCourse(t, h, courseStateKey("ocw", course1806)); a.Err != "" || a.Done != 3 || a.Failed != 0 {
 		t.Fatalf("add ended %+v", a)
 	}
 	dir := filepath.Join(root, "MIT OpenCourseWare", "MIT 18.06 Linear Algebra, Spring 2005 [MIT18.06S05_MP4]")
@@ -362,7 +362,7 @@ func TestCourseAddLandsEveryLectureInOrderAsOneShow(t *testing.T) {
 	if code, res := postFreeShows(t, h, "/tv/free/course/add", url.Values{"id": {course1806}}); code != 200 || !res.OK {
 		t.Fatalf("re-add %d %+v", code, res)
 	}
-	waitCourse(t, h, course1806)
+	waitCourse(t, h, courseStateKey("ocw", course1806))
 	if o.downloadCount() != n {
 		t.Fatalf("re-add downloaded %d files", o.downloadCount()-n)
 	}
@@ -381,7 +381,7 @@ func TestCourseAddRefusesABadLectureAndTheRestStillLand(t *testing.T) {
 	if code, res := postFreeShows(t, h, "/tv/free/course/add", url.Values{"id": {course1806}}); code != 200 || !res.OK {
 		t.Fatalf("add %d %+v", code, res)
 	}
-	a := waitCourse(t, h, course1806)
+	a := waitCourse(t, h, courseStateKey("ocw", course1806))
 	if a.Failed != 1 || !strings.Contains(a.Err, "1 of 3 lectures") || !strings.Contains(a.Err, "doesn't match") {
 		t.Fatalf("add ended %+v", a)
 	}
@@ -396,7 +396,7 @@ func TestCourseAddRefusesABadLectureAndTheRestStillLand(t *testing.T) {
 	o.bodies[course1806+"/02.mp4"] = good
 	n := o.downloadCount()
 	postFreeShows(t, h, "/tv/free/course/add", url.Values{"id": {course1806}})
-	if a := waitCourse(t, h, course1806); a.Err != "" {
+	if a := waitCourse(t, h, courseStateKey("ocw", course1806)); a.Err != "" {
 		t.Fatalf("second add %+v", a)
 	}
 	var fetched []string
@@ -428,11 +428,11 @@ func TestCourseAddRunsOnceAndReportsProgress(t *testing.T) {
 	if !strings.Contains(body, `"pending":true`) || !strings.Contains(body, "Adding lecture 1 of 3") {
 		t.Fatalf("status %s", body)
 	}
-	if _, body := getPage(t, h, "/tv/free/course?id="+course1806); !strings.Contains(body, `data-free-pending="/tv/free/course/status?id=MIT18.06S05_MP4"`) {
+	if _, body := getPage(t, h, "/tv/free/course?id="+course1806); !strings.Contains(body, `data-free-pending="/tv/free/course/status?src=ocw&amp;id=MIT18.06S05_MP4"`) {
 		t.Fatal("the course page doesn't poll a running add")
 	}
 	close(o.gate)
-	waitCourse(t, h, course1806)
+	waitCourse(t, h, courseStateKey("ocw", course1806))
 	if _, body := getPage(t, h, "/tv/free/course/status?id="+course1806); !strings.Contains(body, `"pending":false`) {
 		t.Fatalf("status after %s", body)
 	}

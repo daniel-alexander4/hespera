@@ -35,7 +35,9 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   fingerprinting**, scrub-preview thumbnails, per-episode screen-capture
   thumbnails, Up Next auto-advance, and watched/resume tracking. **Free
   movies** adds the Blender Foundation's open movies in one press each, **Free
-  shows** adds MIT OpenCourseWare courses and Prelinger Archives films, and
+  shows** adds whole courses from MIT OpenCourseWare, Open Yale Courses,
+  Harvard's CS50 and Stanford Engineering Everywhere, and Prelinger Archives
+  films, and
   video TMDB doesn't know (a lecture series, your own films) can be kept as a
   **local show**.
 - **Photos** — a capture-date timeline built from EXIF (with a folders view
@@ -676,7 +678,8 @@ markup tools are hidden on a TV.
 
 The **Free Resources** card on the home screen gathers every free collection
 Hespera can add from, in three groups. **Education** has textbooks (OpenStax and
-the Open Textbook Library), college courses (MIT OpenCourseWare), sheet music
+the Open Textbook Library), college courses (MIT OpenCourseWare, Open Yale Courses, Harvard's CS50 and
+Stanford Engineering Everywhere), sheet music
 (Mutopia, IMSLP and CPDL) and archive films (the Prelinger Archives). **Read and
 listen** has Project Gutenberg's books, LibriVox's audiobooks and free comics.
 **Watch** has the Blender Foundation's open movies. Each one opens the same page
@@ -847,12 +850,13 @@ details, and otherwise works like any other: it resumes, appears in Continue
 Watching, and Up Next plays the next episode. Files added to the folder later
 appear on the review page again; keeping them adds them to the same show.
 
-### Free shows: MIT OpenCourseWare and the Prelinger Archives
+### Free shows: college courses and the Prelinger Archives
 
-TV has two tabs, **My shows** and **Free shows**. Free shows has two sources,
-both read from the Internet Archive and searched by title page by page.
+TV has two tabs, **My shows** and **Free shows**. Free shows has college
+courses, from four schools, and the Prelinger Archives' films.
 
-**MIT OpenCourseWare** lists the course videos MIT itself uploaded there (under
+**MIT OpenCourseWare** is read from the Internet Archive and searched by title
+page by page. It lists the course videos MIT itself uploaded there (under
 Creative Commons BY-NC-SA), most watched first. A course opens a page listing
 its lectures and how big they are before anything is downloaded. **Add course**
 downloads the lectures one at a time into
@@ -864,6 +868,21 @@ a separate `.srt`, they are added to the video as a subtitle track. If a
 lecture fails, the rest still land and **Add the rest** fetches only what is
 missing. A course is a few gigabytes, so the course page shows how far the add
 has got.
+
+**Open Yale Courses**, **Harvard CS50** and **Stanford Engineering Everywhere**
+are fixed lists built into Hespera, so their pages show every course without
+contacting anyone. All three publish under Creative Commons BY-NC-SA. Yale's
+lectures come from the Internet Archive, each checked against the size and
+SHA-1 the list recorded; four courses are there as video (Death, Financial
+Markets, Introduction to Political Philosophy and The American Revolution).
+CS50's twelve courses download at 720p from CS50's own server, with CS50's
+English captions added to every lecture as a subtitle track; a CS50 course is
+5 to 35 GB. Stanford's nine engineering courses (Programming Methodology through
+Convex Optimization II, including Machine Learning) download from
+see.stanford.edu. Each course goes in
+`<library>/<School>/<Course>/` and adds the same way as an MIT course: lecture
+by lecture, watchable as each one lands. The course page shows the total size
+first.
 
 **Prelinger Archives** lists the public-domain films in Rick Prelinger's
 collection: advertising, educational, industrial and amateur films. **Add**

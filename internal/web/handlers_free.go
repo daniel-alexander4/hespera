@@ -24,7 +24,7 @@ type freeSection struct {
 var freeSections = []freeSection{
 	{Title: "Education", Items: []freeCollection{
 		{Key: "textbooks", Name: "Textbooks", Source: "OpenStax and the Open Textbook Library", Href: "/books/textbooks"},
-		{Key: "ocw", Name: "College courses", Source: "MIT OpenCourseWare", Href: "/tv/free?src=ocw"},
+		{Key: "ocw", Name: "College courses", Source: "MIT, Yale, Harvard CS50 and Stanford", Href: "/tv/free?src=ocw"},
 		{Key: "sheet", Name: "Sheet music", Source: "Mutopia, IMSLP and CPDL", Href: "/books/sheet"},
 		{Key: "prelinger", Name: "Archive films", Source: "The Prelinger Archives", Href: "/tv/free?src=prelinger"},
 	}},

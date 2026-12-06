@@ -5,7 +5,7 @@
 <div class="page-header">
   <h1>{{.Course.Title}}</h1>
 </div>
-<p class="form-help">MIT OpenCourseWare · Creative Commons BY-NC-SA <span class="not-tv">· <a href="{{.Course.DetailsURL}}" target="_blank" rel="noopener noreferrer">on the Internet Archive &#8599;</a></span></p>
+<p class="form-help">{{.Course.Source}} · {{.Course.Licence}} <span class="not-tv">· <a href="{{.Course.Link}}" target="_blank" rel="noopener noreferrer">{{.Course.LinkLabel}} &#8599;</a></span></p>
 {{end}}
 
 {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
@@ -20,9 +20,10 @@
     {{if .State.Running}}
     {{/* book_catalog.js polls the status and writes its progress here, then
          reloads the page when the add ends. */}}
-    <span class="btn" aria-disabled="true" data-free-pending="/tv/free/course/status?id={{.Course.ID}}"><span class="free-spinner" aria-hidden="true"></span> <span data-free-progress>{{.Progress}}</span></span>
+    <span class="btn" aria-disabled="true" data-free-pending="/tv/free/course/status?src={{.Course.Src}}&amp;id={{.Course.ID}}"><span class="free-spinner" aria-hidden="true"></span> <span data-free-progress>{{.Progress}}</span></span>
     {{else if not .Complete}}
     <form method="post" action="/tv/free/course/add">
+      <input type="hidden" name="src" value="{{.Course.Src}}" />
       <input type="hidden" name="id" value="{{.Course.ID}}" />
       <button type="submit" class="btn btn-primary">{{template "icon-plus"}} {{if .Present}}Add the rest{{else}}Add course{{end}}</button>
     </form>

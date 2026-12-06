@@ -237,7 +237,9 @@ them.
   preserve it like any match; `tvMatchRematch` resets it. TV → Free shows makes
   the same rows without the review page: each downloaded lecture or film is
   `tvscan.ScanFile`d and kept under the course title or "Prelinger Archives"
-  (`internal/web/handlers_tv_free.go`).
+  (`internal/web/handlers_tv_free.go`, `handlers_tv_courses.go`; the course
+  sources are MIT OpenCourseWare and the fixed lists in
+  `internal/opencourses`).
 - These are one-time POSTs keyed on `lower(guessed_title)`, **not persisted as
   rules** — a brand-new post-move row does not inherit them.
 
