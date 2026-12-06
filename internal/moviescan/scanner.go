@@ -40,10 +40,10 @@ func (s *Scanner) ScanMovies(ctx context.Context, jobID, libraryID int64) error 
 		return fmt.Errorf("library %d not found or not movies: %w", libraryID, err)
 	}
 
-	cleanRoot := filepath.Clean(root)
-	mediaRoot := filepath.Clean(s.Cfg.MediaRoot)
-	if !strings.HasPrefix(cleanRoot+string(os.PathSeparator), mediaRoot+string(os.PathSeparator)) && cleanRoot != mediaRoot {
-		return fmt.Errorf("root_path must be under %s (got %s)", mediaRoot, cleanRoot)
+	// Rows store symlink-resolved paths, so walk and prune by the resolved root.
+	cleanRoot, mediaRoot, err := pathguard.ResolveLibraryRoot(s.Cfg.MediaRoot, root)
+	if err != nil {
+		return err
 	}
 
 	// Count the video files the ingest walk will actually process.
@@ -54,6 +54,7 @@ func (s *Scanner) ScanMovies(ctx context.Context, jobID, libraryID int64) error 
 
 	processed := 0
 	scanErrors := 0
+	var skipped []string // unreadable dirs: their rows are unknown, never pruned
 	if err := filepath.WalkDir(cleanRoot, func(p string, d fs.DirEntry, walkErr error) error {
 		select {
 		case <-ctx.Done():
@@ -61,7 +62,7 @@ func (s *Scanner) ScanMovies(ctx context.Context, jobID, libraryID int64) error 
 		default:
 		}
 		if walkErr != nil {
-			return walkErr
+			return pathguard.WalkErrSkip(cleanRoot, p, d, walkErr, &skipped)
 		}
 		if d.IsDir() {
 			// Skip sample subdirectories, but only when nested — a top-level folder
@@ -74,7 +75,7 @@ func (s *Scanner) ScanMovies(ctx context.Context, jobID, libraryID int64) error 
 			}
 			return nil
 		}
-		if !video.IsVideoExt(filepath.Ext(p)) {
+		if !video.IsVideoExt(filepath.Ext(p)) || tvscan.IsHiddenFile(d.Name()) {
 			return nil
 		}
 		if tvscan.IsJunkFile(strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))) {
@@ -123,10 +124,10 @@ func (s *Scanner) ScanMovies(ctx context.Context, jobID, libraryID int64) error 
 		return err
 	}
 
-	if err := s.relinkMovedFiles(ctx, libraryID, cleanRoot); err != nil {
+	if err := s.relinkMovedFiles(ctx, libraryID, cleanRoot, skipped...); err != nil {
 		return err
 	}
-	return s.pruneMissingFiles(ctx, libraryID, cleanRoot)
+	return s.pruneMissingFiles(ctx, libraryID, cleanRoot, skipped...)
 }
 
 // ingestFile records one video file p under the library rooted at cleanRoot.
@@ -296,7 +297,7 @@ func identFields(ident *MovieIdentity) (string, int) {
 // (file_size_bytes, mtime_unix), which a plain mv preserves — no hashing of
 // multi-GB video. Strictly 1:1 (one orphan + one survivor sharing a signature),
 // so duplicate-content files are never mis-linked.
-func (s *Scanner) relinkMovedFiles(ctx context.Context, libraryID int64, root string) error {
+func (s *Scanner) relinkMovedFiles(ctx context.Context, libraryID int64, root string, skipped ...string) error {
 	rows, err := s.DB.QueryContext(ctx,
 		`SELECT id, abs_path, file_size_bytes, mtime_unix FROM movie_files WHERE library_id=?`, libraryID)
 	if err != nil {
@@ -327,6 +328,9 @@ func (s *Scanner) relinkMovedFiles(ctx context.Context, libraryID int64, root st
 		clean := filepath.Clean(absPath)
 		if clean != cleanRoot && !strings.HasPrefix(clean, rootPrefix) {
 			continue
+		}
+		if pathguard.WithinAny(clean, skipped) {
+			continue // under a dir the walk could not read: unknown, not missing
 		}
 		k := sig{size, mtime}
 		if _, err := os.Stat(clean); err == nil {
@@ -395,7 +399,7 @@ ON CONFLICT(file_id) DO UPDATE SET
 	return tx.Commit()
 }
 
-func (s *Scanner) pruneMissingFiles(ctx context.Context, libraryID int64, root string) error {
+func (s *Scanner) pruneMissingFiles(ctx context.Context, libraryID int64, root string, skipped ...string) error {
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, abs_path FROM movie_files WHERE library_id=?`, libraryID)
 	if err != nil {
 		return err
@@ -419,6 +423,9 @@ func (s *Scanner) pruneMissingFiles(ctx context.Context, libraryID int64, root s
 		clean := filepath.Clean(absPath)
 		if clean != cleanRoot && !strings.HasPrefix(clean, rootPrefix) {
 			continue
+		}
+		if pathguard.WithinAny(clean, skipped) {
+			continue // under a dir the walk could not read: unknown, not missing
 		}
 		if _, err := os.Stat(clean); err == nil {
 			continue

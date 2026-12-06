@@ -247,7 +247,12 @@ func (m *TrackMeta) normalizeArt() {
 }
 
 func readTrackMetaMP3Fallback(path string) (TrackMeta, error) {
-	raw, err := os.ReadFile(path)
+	f, err := os.Open(path)
+	if err != nil {
+		return TrackMeta{}, err
+	}
+	raw, err := readID3v2Tag(f)
+	f.Close()
 	if err != nil {
 		return TrackMeta{}, err
 	}
@@ -347,6 +352,30 @@ func firstNonEmpty(values ...string) string {
 // header; at the frame level it is deliberately tolerant — it stops at the first
 // unparseable frame rather than failing. That tolerance is the whole point of
 // this hand-rolled path: it recovers what dhowden/tag rejects.
+// readID3v2Tag reads just the leading ID3v2 tag — its 10-byte header plus the
+// synchsafe tag size it declares (28 bits, so at most 256 MiB) — never the
+// audio after it. The fallback parsers only look at the tag; reading the whole
+// file buffered every byte of a long recording to find a few text frames.
+func readID3v2Tag(r io.Reader) ([]byte, error) {
+	hdr := make([]byte, 10)
+	if _, err := io.ReadFull(r, hdr); err != nil {
+		return nil, errors.New("no id3v2 header")
+	}
+	if string(hdr[:3]) != "ID3" {
+		return nil, errors.New("no id3v2 header")
+	}
+	tagSize := synchsafeToInt(hdr[6:10])
+	if tagSize <= 0 {
+		return nil, errors.New("invalid id3v2 size")
+	}
+	raw := make([]byte, 10+tagSize)
+	copy(raw, hdr)
+	if _, err := io.ReadFull(r, raw[10:]); err != nil {
+		return nil, errors.New("invalid id3v2 size")
+	}
+	return raw, nil
+}
+
 func forEachID3v2Frame(raw []byte, fn func(id string, payload []byte) bool) error {
 	if len(raw) < 10 || string(raw[:3]) != "ID3" {
 		return errors.New("no id3v2 header")

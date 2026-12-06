@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"hespera/internal/fsutil"
 )
 
 // Media-integrity detection + lossless auto-repair.
@@ -211,6 +214,14 @@ func RepairFile(ctx context.Context, path string, allowRepair bool) (RepairOutco
 		return RepairOutcome{Status: "flagged", Detail: fmt.Sprintf("container corruption (%d errors); auto-repair disabled", n)}, nil
 	}
 
+	// Snapshot the original before the remux: the rename below must never
+	// replace a file that was rewritten (tag edit, a user copying a new version
+	// over it) while the remux ran — that would silently discard the new bytes.
+	before, err := os.Stat(path)
+	if err != nil {
+		return RepairOutcome{}, err
+	}
+
 	tmp := filepath.Join(filepath.Dir(path), repairTempPrefix+filepath.Base(path))
 	defer os.Remove(tmp) // no-op after a successful rename; cleans up every failure path
 
@@ -228,14 +239,28 @@ func RepairFile(ctx context.Context, path string, allowRepair bool) (RepairOutco
 	if cn, cErr := checkIntegrityFn(ctx, tmp, false); cErr != nil || cn != 0 {
 		return RepairOutcome{Status: "flagged", Detail: fmt.Sprintf("container corruption; remux still has %d errors — not applied", cn)}, nil
 	}
+	if after, sErr := os.Stat(path); sErr != nil || !sameFileState(before, after) {
+		slog.Warn("integrity repair: original changed during repair — not applied", "path", path)
+		return RepairOutcome{Status: "flagged", Detail: "container corruption; file changed during repair — not applied"}, nil
+	}
+	if err := fsutil.SyncFile(tmp); err != nil {
+		return RepairOutcome{Status: "flagged", Detail: "container corruption; could not flush remux: " + brief(err)}, nil
+	}
 	if err := os.Rename(tmp, path); err != nil {
 		return RepairOutcome{Status: "flagged", Detail: "container corruption; atomic replace failed: " + brief(err)}, nil
 	}
+	fsutil.SyncDir(filepath.Dir(path))
 	final, pErr := probeFn(ctx, path)
 	if pErr != nil {
 		final = fixed // identical content; fall back to the temp's probe
 	}
 	return RepairOutcome{Status: "repaired", Detail: fmt.Sprintf("container remuxed (%d errors dropped)", n), Replaced: true, Probe: final}, nil
+}
+
+// sameFileState reports that path still names the same file (device+inode via
+// os.SameFile) with the same size and mtime it had when the repair began.
+func sameFileState(before, after os.FileInfo) bool {
+	return os.SameFile(before, after) && before.Size() == after.Size() && before.ModTime().Equal(after.ModTime())
 }
 
 // remuxVerified gates the atomic overwrite: the remuxed file must carry the same

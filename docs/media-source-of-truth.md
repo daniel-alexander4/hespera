@@ -56,9 +56,14 @@ column additions via `ensureColumn` in `Migrate()`).
 
 Every scanner follows the same disk→DB reconciliation shape:
 
-1. **Guard** — resolve the library `root_path`, assert it is under `MediaRoot`.
+1. **Guard** — resolve the library `root_path` and `MediaRoot` **through symlinks**
+   (`pathguard.ResolveLibraryRoot`), assert one is under the other. Rows store
+   resolved paths, so walk, relink and prune all use the resolved root.
 2. **Walk** — `filepath.WalkDir` over the tree, filtered by extension
-   (`music.IsAudioExt` / `video.IsVideoExt`).
+   (`music.IsAudioExt` / `video.IsVideoExt`); dot-prefixed files are skipped
+   (AppleDouble, a crash-orphaned `.hespera-repair-*` temp). An unreadable
+   subfolder is logged and skipped (`pathguard.WalkErrSkip`) instead of
+   aborting the scan; only an error on the root itself aborts.
 3. **Upsert per file** — `INSERT ... ON CONFLICT(library_id, abs_path) DO UPDATE`.
    New path → new row. Existing path → file facts refreshed.
    - **Change detection**: an unchanged file (same `file_size_bytes` *and*
@@ -72,7 +77,8 @@ Every scanner follows the same disk→DB reconciliation shape:
 4. **Move-relink** *(before prune — see §5)* — transfer irreplaceable per-file
    state from an orphaned old row to its moved-to new row.
 5. **Prune** — for each row whose `abs_path` is under root and fails `os.Stat`,
-   `DELETE`. FK `ON DELETE CASCADE` removes dependent rows.
+   `DELETE`. Rows under a subfolder the walk could not read are never pruned
+   or relinked — unknown, not missing. FK `ON DELETE CASCADE` removes dependent rows.
    - **Prune-safety guard** (all four scanners): when the walk ingested **0
      files** but the library still holds **>0 rows**, relink+prune are skipped
      with a warning and the scan finishes normally. A root that is present but
@@ -373,7 +379,10 @@ repairs corrupt **video (TV + movies) and music** files in place:
   temp, verified (same stream count + duration within ±2s + a clean re-check),
   then **atomically renamed over the original**. A good original is never lost:
   the overwrite only happens for a verified-strictly-better remux; any failure
-  discards the temp. Gated by the `integrity_autorepair` app-setting
+  discards the temp. If the original's size, mtime or inode changed during
+  the remux (a downloader replaced it), the temp is discarded and the file is
+  `flagged` rather than overwritten; the temp and its directory are fsynced
+  before the rename. Gated by the `integrity_autorepair` app-setting
   (default on) — off = detect/flag only, zero media writes.
 - **After a repair, the file's derived facts are updated on the row** in the
   same step (`refreshAfterReplace`), so the scanner's change-detection fast-path

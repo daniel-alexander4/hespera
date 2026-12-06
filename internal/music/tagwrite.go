@@ -13,6 +13,8 @@ import (
 	"github.com/gcottom/audiometa/v3"
 	"github.com/gcottom/flacmeta"
 	"github.com/gcottom/mp4meta"
+
+	"hespera/internal/fsutil"
 )
 
 // TagWriteFields contains the fields to write into audio file tags.
@@ -169,6 +171,11 @@ func writeMultiFormatTags(absPath string, fields TagWriteFields) error {
 		os.Remove(tmpName)
 		return fmt.Errorf("save tags: %w", err)
 	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return fmt.Errorf("sync temp: %w", err)
+	}
 	if err := tmp.Close(); err != nil {
 		os.Remove(tmpName)
 		return fmt.Errorf("close temp: %w", err)
@@ -183,6 +190,7 @@ func writeMultiFormatTags(absPath string, fields TagWriteFields) error {
 		os.Remove(tmpName)
 		return fmt.Errorf("rename: %w", err)
 	}
+	fsutil.SyncDir(dir)
 
 	return nil
 }

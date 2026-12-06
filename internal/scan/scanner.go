@@ -45,10 +45,10 @@ func (s *Scanner) ScanMusic(ctx context.Context, jobID, libraryID int64) error {
 		return fmt.Errorf("library %d not found or not music: %w", libraryID, err)
 	}
 
-	cleanRoot := filepath.Clean(root)
-	mediaRoot := filepath.Clean(s.Cfg.MediaRoot)
-	if !strings.HasPrefix(cleanRoot+string(os.PathSeparator), mediaRoot+string(os.PathSeparator)) && cleanRoot != mediaRoot {
-		return fmt.Errorf("root_path must be under %s (got %s)", mediaRoot, cleanRoot)
+	// Rows store symlink-resolved paths, so walk and prune by the resolved root.
+	cleanRoot, _, err := pathguard.ResolveLibraryRoot(s.Cfg.MediaRoot, root)
+	if err != nil {
+		return err
 	}
 
 	thumbDir := filepath.Join(s.Cfg.DataDir, "thumbs", "music")
@@ -60,6 +60,7 @@ func (s *Scanner) ScanMusic(ctx context.Context, jobID, libraryID int64) error {
 	// gives an accurate progress total without a second walk, and the
 	// enumeration itself honors cancellation.
 	var audioPaths []string
+	var skipped []string // unreadable dirs: their rows are unknown, never pruned
 	if err := filepath.WalkDir(cleanRoot, func(p string, d fs.DirEntry, walkErr error) error {
 		select {
 		case <-ctx.Done():
@@ -67,9 +68,14 @@ func (s *Scanner) ScanMusic(ctx context.Context, jobID, libraryID int64) error {
 		default:
 		}
 		if walkErr != nil {
-			return walkErr
+			return pathguard.WalkErrSkip(cleanRoot, p, d, walkErr, &skipped)
 		}
 		if d.IsDir() || !music.IsAudioExt(filepath.Ext(p)) {
+			return nil
+		}
+		// Dotfiles: AppleDouble ._x.mp3 and a crash-orphaned integrity-repair
+		// temp (.hespera-repair-<name>, which keeps the media extension).
+		if strings.HasPrefix(d.Name(), ".") {
 			return nil
 		}
 		audioPaths = append(audioPaths, p)
@@ -131,10 +137,10 @@ func (s *Scanner) ScanMusic(ctx context.Context, jobID, libraryID int64) error {
 		return err
 	}
 
-	if err := s.relinkMovedTracks(ctx, libraryID, cleanRoot); err != nil {
+	if err := s.relinkMovedTracks(ctx, libraryID, cleanRoot, skipped...); err != nil {
 		return err
 	}
-	if err := s.pruneMissingTracks(ctx, libraryID, cleanRoot); err != nil {
+	if err := s.pruneMissingTracks(ctx, libraryID, cleanRoot, skipped...); err != nil {
 		return err
 	}
 	return s.cleanupEmptyAlbums(ctx, libraryID)
@@ -709,7 +715,7 @@ func saveEmbeddedArt(ctx context.Context, tx *sql.Tx, thumbDir string, libraryID
 // grouping equals the old one's and only the track id needs re-pointing. A
 // transfer happens only when exactly one orphan and exactly one surviving row
 // share a signature, so duplicate-content files are never mis-linked.
-func (s *Scanner) relinkMovedTracks(ctx context.Context, libraryID int64, root string) error {
+func (s *Scanner) relinkMovedTracks(ctx context.Context, libraryID int64, root string, skipped ...string) error {
 	rows, err := s.DB.QueryContext(ctx,
 		`SELECT id, abs_path, file_size_bytes, checksum_sha256 FROM music_tracks WHERE library_id=?`, libraryID)
 	if err != nil {
@@ -746,6 +752,9 @@ func (s *Scanner) relinkMovedTracks(ctx context.Context, libraryID int64, root s
 		clean := filepath.Clean(absPath)
 		if clean != cleanRoot && !strings.HasPrefix(clean, rootPrefix) {
 			continue
+		}
+		if pathguard.WithinAny(clean, skipped) {
+			continue // under a dir the walk could not read: unknown, not missing
 		}
 		k := sig{size, checksum}
 		if _, err := os.Stat(clean); err == nil {
@@ -807,7 +816,7 @@ func (s *Scanner) transferTrackState(ctx context.Context, fromID, toID int64) er
 	return tx.Commit()
 }
 
-func (s *Scanner) pruneMissingTracks(ctx context.Context, libraryID int64, root string) error {
+func (s *Scanner) pruneMissingTracks(ctx context.Context, libraryID int64, root string, skipped ...string) error {
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, abs_path FROM music_tracks WHERE library_id=?`, libraryID)
 	if err != nil {
 		return err
@@ -832,6 +841,9 @@ func (s *Scanner) pruneMissingTracks(ctx context.Context, libraryID int64, root 
 		clean := filepath.Clean(absPath)
 		if clean != cleanRoot && !strings.HasPrefix(clean, rootPrefix) {
 			continue
+		}
+		if pathguard.WithinAny(clean, skipped) {
+			continue // under a dir the walk could not read: unknown, not missing
 		}
 		if _, err := os.Stat(clean); err == nil {
 			continue

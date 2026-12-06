@@ -51,7 +51,13 @@ func (s *Scanner) ScanTVDirs(ctx context.Context, jobID, libraryID int64, dirs [
 	}
 	var valid []string
 	for _, d := range dirs {
-		cd := filepath.Clean(d)
+		// Resolve first: the roots are resolved, so an unresolved dir under a
+		// symlinked library would read as out of scope.
+		cd, evalErr := filepath.EvalSymlinks(filepath.Clean(d))
+		if evalErr != nil {
+			slog.Warn("tvscan series dir missing", "dir", d, "err", evalErr)
+			continue
+		}
 		if !underRoot(cd, cleanRoot) || !underRoot(cd, mediaRoot) {
 			slog.Warn("tvscan series dir out of scope", "dir", cd, "library_root", cleanRoot)
 			continue
@@ -116,12 +122,9 @@ func (s *Scanner) tvLibraryRoot(ctx context.Context, libraryID int64) (cleanRoot
 	).Scan(&root); err != nil {
 		return "", "", fmt.Errorf("library %d not found or not tv: %w", libraryID, err)
 	}
-	cleanRoot = filepath.Clean(root)
-	mediaRoot = filepath.Clean(s.Cfg.MediaRoot)
-	if !underRoot(cleanRoot, mediaRoot) {
-		return "", "", fmt.Errorf("root_path must be under %s (got %s)", mediaRoot, cleanRoot)
-	}
-	return cleanRoot, mediaRoot, nil
+	// Both resolved: rows store symlink-resolved paths, so the walk and the
+	// relink/prune prefix filters must use the resolved root.
+	return pathguard.ResolveLibraryRoot(s.Cfg.MediaRoot, root)
 }
 
 // scanTVRoots walks each root (pre-validated), ingests every video file, then
@@ -145,7 +148,7 @@ func CountEligibleVideoFiles(root string) int {
 			}
 			return nil
 		}
-		if !video.IsVideoExt(filepath.Ext(p)) {
+		if !video.IsVideoExt(filepath.Ext(p)) || IsHiddenFile(d.Name()) {
 			return nil
 		}
 		if IsJunkFile(strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))) {
@@ -171,6 +174,7 @@ func (s *Scanner) scanTVRoots(ctx context.Context, jobID, libraryID int64, roots
 
 	processed := 0
 	scanErrors := 0
+	var skipped []string // unreadable dirs: their rows are unknown, never pruned
 	for _, r := range roots {
 		walkRoot := r
 		if err := filepath.WalkDir(walkRoot, func(p string, d fs.DirEntry, walkErr error) error {
@@ -180,7 +184,7 @@ func (s *Scanner) scanTVRoots(ctx context.Context, jobID, libraryID int64, roots
 			default:
 			}
 			if walkErr != nil {
-				return walkErr
+				return pathguard.WalkErrSkip(walkRoot, p, d, walkErr, &skipped)
 			}
 			if d.IsDir() {
 				// Skip sample subdirectories, but only when nested inside the walked
@@ -194,7 +198,7 @@ func (s *Scanner) scanTVRoots(ctx context.Context, jobID, libraryID int64, roots
 				}
 				return nil
 			}
-			if !video.IsVideoExt(filepath.Ext(p)) {
+			if !video.IsVideoExt(filepath.Ext(p)) || IsHiddenFile(d.Name()) {
 				return nil
 			}
 			// Skip sample clips by their release-tag token (never a real episode).
@@ -245,15 +249,21 @@ func (s *Scanner) scanTVRoots(ctx context.Context, jobID, libraryID int64, roots
 	}
 
 	for _, r := range roots {
-		if err := s.relinkMovedFiles(ctx, libraryID, r); err != nil {
+		if err := s.relinkMovedFiles(ctx, libraryID, r, skipped...); err != nil {
 			return err
 		}
-		if err := s.pruneMissingFiles(ctx, libraryID, r); err != nil {
+		if err := s.pruneMissingFiles(ctx, libraryID, r, skipped...); err != nil {
 			return err
 		}
 	}
 	return nil
 }
+
+// IsHiddenFile reports a dot-prefixed file name the video walks never ingest:
+// AppleDouble ._x.mkv and a crash-orphaned integrity-repair temp
+// (.hespera-repair-<name>, which keeps the media extension). Shared by the TV
+// and movie scanners.
+func IsHiddenFile(name string) bool { return strings.HasPrefix(name, ".") }
 
 // ingestTVFile probes (or fast-paths an unchanged file) and upserts a single
 // video file. extraCategory != "" marks the file a playable extra: no episode
@@ -520,7 +530,7 @@ func episodeNumbersCSV(eps []int) string {
 // on the next match run anyway. A transfer happens only when exactly one orphan
 // and exactly one surviving row share a signature, so duplicate-content files
 // are never mis-linked.
-func (s *Scanner) relinkMovedFiles(ctx context.Context, libraryID int64, root string) error {
+func (s *Scanner) relinkMovedFiles(ctx context.Context, libraryID int64, root string, skipped ...string) error {
 	rows, err := s.DB.QueryContext(ctx,
 		`SELECT id, abs_path, file_size_bytes, mtime_unix FROM tv_series_files WHERE library_id=?`, libraryID)
 	if err != nil {
@@ -551,6 +561,9 @@ func (s *Scanner) relinkMovedFiles(ctx context.Context, libraryID int64, root st
 		clean := filepath.Clean(absPath)
 		if clean != cleanRoot && !strings.HasPrefix(clean, rootPrefix) {
 			continue
+		}
+		if pathguard.WithinAny(clean, skipped) {
+			continue // under a dir the walk could not read: unknown, not missing
 		}
 		k := sig{size, mtime}
 		if _, err := os.Stat(clean); err == nil {
@@ -627,7 +640,7 @@ ON CONFLICT(file_id) DO UPDATE SET
 	return tx.Commit()
 }
 
-func (s *Scanner) pruneMissingFiles(ctx context.Context, libraryID int64, root string) error {
+func (s *Scanner) pruneMissingFiles(ctx context.Context, libraryID int64, root string, skipped ...string) error {
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, abs_path FROM tv_series_files WHERE library_id=?`, libraryID)
 	if err != nil {
 		return err
@@ -651,6 +664,9 @@ func (s *Scanner) pruneMissingFiles(ctx context.Context, libraryID int64, root s
 		clean := filepath.Clean(absPath)
 		if clean != cleanRoot && !strings.HasPrefix(clean, rootPrefix) {
 			continue
+		}
+		if pathguard.WithinAny(clean, skipped) {
+			continue // under a dir the walk could not read: unknown, not missing
 		}
 		if _, err := os.Stat(clean); err == nil {
 			continue

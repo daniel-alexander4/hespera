@@ -11,6 +11,7 @@ package bookscan
 import (
 	"archive/zip"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -169,20 +170,40 @@ func openZipEntry(zr *zip.Reader, name string) (io.ReadCloser, error) {
 }
 
 // ZipEntry opens one entry of a zip-based book (EPUB/CBZ) by exact name for
-// the reader/asset handlers. The closer releases both the entry and the
-// archive.
+// the reader/asset handlers and cover extraction. The closer releases both the
+// entry and the archive.
+//
+// An entry whose declared uncompressed size exceeds maxComicEntryBytes is
+// refused before a byte is inflated — a deflate bomb would otherwise fill the
+// disk (cover temp file) or stream gigabytes to a client. The declared size is
+// a sufficient bound: archive/zip's checksumReader fails with ErrFormat the
+// moment an entry inflates past it.
 func ZipEntry(filePath, name string) (io.ReadCloser, error) {
 	zr, err := zip.OpenReader(filePath)
 	if err != nil {
 		return nil, fmt.Errorf("open archive: %w", err)
 	}
-	rc, err := openZipEntry(&zr.Reader, name)
-	if err != nil {
-		zr.Close()
-		return nil, err
+	for _, f := range zr.File {
+		if f.Name != name {
+			continue
+		}
+		if f.UncompressedSize64 > maxComicEntryBytes {
+			zr.Close()
+			return nil, fmt.Errorf("zip entry %q: %w", name, errEntryTooLarge)
+		}
+		rc, err := f.Open()
+		if err != nil {
+			zr.Close()
+			return nil, err
+		}
+		return &zipEntryCloser{rc: rc, zr: zr}, nil
 	}
-	return &zipEntryCloser{rc: rc, zr: zr}, nil
+	zr.Close()
+	return nil, fmt.Errorf("zip entry %q not found", name)
 }
+
+// errEntryTooLarge: an archive entry declares more than maxComicEntryBytes.
+var errEntryTooLarge = errors.New("entry exceeds the size limit")
 
 type zipEntryCloser struct {
 	rc io.ReadCloser

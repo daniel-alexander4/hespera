@@ -82,10 +82,10 @@ func (s *Scanner) ScanPhotos(ctx context.Context, jobID, libraryID int64) error 
 		return fmt.Errorf("library %d not found or not home_media: %w", libraryID, err)
 	}
 
-	cleanRoot := filepath.Clean(root)
-	mediaRoot := filepath.Clean(s.Cfg.MediaRoot)
-	if !strings.HasPrefix(cleanRoot+string(os.PathSeparator), mediaRoot+string(os.PathSeparator)) && cleanRoot != mediaRoot {
-		return fmt.Errorf("root_path must be under %s (got %s)", mediaRoot, cleanRoot)
+	// Rows store symlink-resolved paths, so walk and prune by the resolved root.
+	cleanRoot, mediaRoot, err := pathguard.ResolveLibraryRoot(s.Cfg.MediaRoot, root)
+	if err != nil {
+		return err
 	}
 
 	totalFiles := countEligibleFiles(cleanRoot)
@@ -95,6 +95,7 @@ func (s *Scanner) ScanPhotos(ctx context.Context, jobID, libraryID int64) error 
 
 	processed := 0
 	scanErrors := 0
+	var skipped []string // unreadable dirs: their rows are unknown, never pruned
 	if err := filepath.WalkDir(cleanRoot, func(p string, d fs.DirEntry, walkErr error) error {
 		select {
 		case <-ctx.Done():
@@ -102,7 +103,7 @@ func (s *Scanner) ScanPhotos(ctx context.Context, jobID, libraryID int64) error 
 		default:
 		}
 		if walkErr != nil {
-			return walkErr
+			return pathguard.WalkErrSkip(cleanRoot, p, d, walkErr, &skipped)
 		}
 		if d.IsDir() {
 			if p != cleanRoot && skipDirName(d.Name()) {
@@ -202,10 +203,10 @@ func (s *Scanner) ScanPhotos(ctx context.Context, jobID, libraryID int64) error 
 		}
 	}
 
-	if err := s.relinkMovedFiles(ctx, libraryID, cleanRoot); err != nil {
+	if err := s.relinkMovedFiles(ctx, libraryID, cleanRoot, skipped...); err != nil {
 		return err
 	}
-	return s.pruneMissingFiles(ctx, libraryID, cleanRoot)
+	return s.pruneMissingFiles(ctx, libraryID, cleanRoot, skipped...)
 }
 
 // deriveFileFacts computes the capture timestamp (with its source), EXIF
@@ -299,7 +300,7 @@ func countEligibleFiles(root string) int {
 // onto its new row before prune deletes the orphan. Thumbnails are id-keyed
 // and regenerate for the new row (see transferFileState) — they don't move.
 // Same-file signature = (file_size_bytes, mtime_unix), strictly 1:1.
-func (s *Scanner) relinkMovedFiles(ctx context.Context, libraryID int64, root string) error {
+func (s *Scanner) relinkMovedFiles(ctx context.Context, libraryID int64, root string, skipped ...string) error {
 	rows, err := s.DB.QueryContext(ctx,
 		`SELECT id, abs_path, file_size_bytes, mtime_unix FROM photos WHERE library_id=?`, libraryID)
 	if err != nil {
@@ -330,6 +331,9 @@ func (s *Scanner) relinkMovedFiles(ctx context.Context, libraryID int64, root st
 		clean := filepath.Clean(absPath)
 		if clean != cleanRoot && !strings.HasPrefix(clean, rootPrefix) {
 			continue
+		}
+		if pathguard.WithinAny(clean, skipped) {
+			continue // under a dir the walk could not read: unknown, not missing
 		}
 		k := sig{size, mtime}
 		if _, err := os.Stat(clean); err == nil {
@@ -380,7 +384,7 @@ ON CONFLICT(file_id) DO UPDATE SET
 
 // pruneMissingFiles deletes rows whose file is gone, plus their generated
 // thumbnail/rendition files (id-keyed under DataDir/thumbs/photos).
-func (s *Scanner) pruneMissingFiles(ctx context.Context, libraryID int64, root string) error {
+func (s *Scanner) pruneMissingFiles(ctx context.Context, libraryID int64, root string, skipped ...string) error {
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, abs_path FROM photos WHERE library_id=?`, libraryID)
 	if err != nil {
 		return err
@@ -404,6 +408,9 @@ func (s *Scanner) pruneMissingFiles(ctx context.Context, libraryID int64, root s
 		clean := filepath.Clean(absPath)
 		if clean != cleanRoot && !strings.HasPrefix(clean, rootPrefix) {
 			continue
+		}
+		if pathguard.WithinAny(clean, skipped) {
+			continue // under a dir the walk could not read: unknown, not missing
 		}
 		if _, err := os.Stat(clean); err == nil {
 			continue
