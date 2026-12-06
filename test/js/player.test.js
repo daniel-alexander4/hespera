@@ -486,3 +486,33 @@ test('the graph builds 10 transparent bands and a preset lifts the right one', a
   assert.strictEqual(AC.biquads[0].gain.value, 6, 'Bass Boost lifts the 32 Hz band');
   assert.strictEqual(AC.biquads[9].gain.value, 0, 'top band untouched');
 });
+
+// The EQ panel is a couch overlay, and Back presses its hidden dismiss button.
+// That button must close the panel and hand the ring back to the EQ button:
+// a ring left inside a closed <details> falls to <body>.
+test('Back (the EQ dismiss button) closes the EQ and the ring returns to its button', async () => {
+  const env = boot({});
+  await flush();
+  const menu = env.document.getElementById('player-eq-menu');
+  const btn = env.document.getElementById('player-eq-btn');
+  menu.open = true;
+  const band = env.document.querySelector('[data-eq-band="3"]');
+  band.focus();
+  env.document.querySelector('[data-eq-preset="rock"]').click();
+  assert.strictEqual(menu.open, true, 'a preset pick keeps the EQ open');
+  env.document.getElementById('player-eq-dismiss').click();
+  assert.strictEqual(menu.open, false, 'dismiss closes the EQ');
+  assert.strictEqual(env.document.activeElement, btn, 'the ring is on the EQ button');
+});
+
+test('the playlist dropdown hands the ring back to its button when a pick closes it', async () => {
+  const env = boot({});
+  await flush();
+  const menu = env.document.getElementById('player-playlist-menu');
+  menu.open = true;
+  const dismiss = env.document.getElementById('player-menu-dismiss');
+  dismiss.focus();
+  dismiss.click();
+  assert.strictEqual(menu.open, false);
+  assert.strictEqual(env.document.activeElement, menu.querySelector('summary'));
+});

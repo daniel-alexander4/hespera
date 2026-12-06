@@ -1,11 +1,12 @@
 // Tests for web/static/couch.js — the remote/keyboard navigation layer (always
 // on; couch mode is display-only). jsdom drives the real IIFE through
 // dispatched keydown events. These cover the Back button's staged walk-up
-// (overlay/menu guards, subtab-panel → menu bar,
-// then Home — the Back button is a Home shortcut, not a history-retrace; the
-// breadcrumb is the way UP — typing guard, broadened keycodes) and always-on.
-// EVERY back key reaches the Home stage, Escape included, so the remote behaves
-// the same whatever keycode the dongle emits.
+// (overlay/menu guards, subtab-panel → menu bar, then navigation — on the TV,
+// where the breadcrumb is hidden, up to the page's parent; elsewhere Home, the
+// breadcrumb being the way up — never a history-retrace; typing guard,
+// broadened keycodes) and always-on. EVERY back key reaches the navigation
+// stage, Escape included, so the remote behaves the same whatever keycode the
+// dongle emits.
 // What jsdom can't model — the visible()/overlay-dismiss path and spatial
 // arrow focus both need real layout (getBoundingClientRect) — stays in the
 // Playwright/manual smoke.
@@ -41,30 +42,58 @@ function pressKey(env, key, target) {
 const breadcrumb = (hrefs) =>
   `<nav class="breadcrumb"><ol>${hrefs.map((h) => `<li><a href="${h}">x</a></li>`).join('')}</ol></nav>`;
 
-test('Back goes Home from a normal page (the Back button is a Home shortcut)', () => {
-  const env = boot({ body: breadcrumb(['/', '/music', '/music/artist/1']) });
+test('off the TV Back goes Home from a normal page (the breadcrumb on screen is the way up)', () => {
+  const env = boot({ body: breadcrumb(['/', '/music', '/music/artist/1']), couch: false });
   pressKey(env, 'BrowserBack');
   assert.deepStrictEqual(env.visited, ['/'], 'Back navigates Home via Turbo');
   assert.strictEqual(env.backCalls.length, 0, 'no history.back — Back is Home, not a retrace');
 });
 
-test('every back keycode goes Home — Escape included (dongles differ)', () => {
+test('on the TV Back climbs to the breadcrumb parent (the trail is hidden there)', () => {
+  const env = boot({ body: breadcrumb(['/', '/music', '/music/artist/1']) });
+  pressKey(env, 'BrowserBack');
+  assert.deepStrictEqual(env.visited, ['/music/artist/1'], 'the last crumb is the immediate parent');
+  assert.strictEqual(env.backCalls.length, 0, 'no history.back — a climb, not a retrace');
+});
+
+test('every back keycode takes the same step — Escape included (dongles differ)', () => {
   for (const key of ['Backspace', 'Escape', 'BrowserBack', 'GoBack']) {
-    const env = boot({ body: breadcrumb(['/', '/music']) });
-    pressKey(env, key);
-    assert.deepStrictEqual(env.visited, ['/'], `key ${key}`);
-    assert.strictEqual(env.backCalls.length, 0, `key ${key}`);
+    const tv = boot({ body: breadcrumb(['/', '/music']) });
+    pressKey(tv, key);
+    assert.deepStrictEqual(tv.visited, ['/music'], `tv, key ${key}`);
+    assert.strictEqual(tv.backCalls.length, 0, `tv, key ${key}`);
+    const desk = boot({ body: breadcrumb(['/', '/music']), couch: false });
+    pressKey(desk, key);
+    assert.deepStrictEqual(desk.visited, ['/'], `desktop, key ${key}`);
   }
 });
 
-test('a player page goes Home', () => {
-  const env = boot({
-    body: '<div class="tv-player-page"></div>',
+test('on the TV a player climbs to its [data-couch-parent] link; with none it goes Home', () => {
+  const player = boot({
+    body: '<div class="tv-player-page"><h1><a href="/tv/series/7">Show</a></h1>' +
+      '<h2><a href="/tv/season/?series=7&season=2" data-couch-parent>S02</a></h2></div>',
     url: 'http://localhost/tv/player',
   });
+  pressKey(player, 'BrowserBack');
+  assert.deepStrictEqual(player.visited, ['/tv/season/?series=7&season=2']);
+  // A breadcrumb wins over a parent link: the trail is the page's own answer.
+  const both = boot({ body: breadcrumb(['/', '/books']) + '<a href="/x" data-couch-parent>x</a>' });
+  pressKey(both, 'BrowserBack');
+  assert.deepStrictEqual(both.visited, ['/books']);
+  const bare = boot({ body: '<div class="tv-player-page"></div>', url: 'http://localhost/tv/player' });
+  pressKey(bare, 'BrowserBack');
+  assert.deepStrictEqual(bare.visited, ['/'], 'no parent anywhere → Home');
+  assert.strictEqual(bare.backCalls.length, 0);
+});
+
+test('climbing to the top ends at Home, where Back stops (no ping-pong)', () => {
+  const env = boot({ body: breadcrumb(['/']), url: 'http://localhost/music' });
   pressKey(env, 'BrowserBack');
   assert.deepStrictEqual(env.visited, ['/']);
-  assert.strictEqual(env.backCalls.length, 0);
+  const home = boot({ body: breadcrumb(['/']), url: 'http://localhost/' });
+  pressKey(home, 'BrowserBack');
+  assert.strictEqual(home.visited.length, 0, 'Back on Home does nothing, even with a trail in the DOM');
+  assert.strictEqual(home.backCalls.length, 0);
 });
 
 test('Back on the root page is a no-op (already Home — no duplicate entry, no navigation)', () => {
@@ -93,9 +122,10 @@ test('Escape inside a text field parks it — the ring stays, nothing navigates'
   assert.ok(input.hasAttribute('data-couch-parked'), 'the field is parked');
   assert.strictEqual(env.visited.length, 0); // first press only stops typing — no navigation
   assert.strictEqual(env.backCalls.length, 0);
-  // The next press (parked, nothing to dismiss) reaches the Home stage.
+  // The next press (parked, nothing to dismiss) reaches the navigation stage:
+  // on the TV, the parent.
   pressKey(env, 'Escape', input);
-  assert.deepStrictEqual(env.visited, ['/']);
+  assert.deepStrictEqual(env.visited, ['/music']);
 });
 
 test('navigation is always on — Back works without the tv scale class', () => {
@@ -118,9 +148,10 @@ test('Back from inside a subtab panel focuses the menu bar, second press goes ba
   assert.strictEqual(env.visited.length, 0, 'first press must not navigate');
   assert.strictEqual(env.backCalls.length, 0, 'first press must not navigate');
   assert.strictEqual(env.document.activeElement.className, 'subtab active');
-  // The ladder's next rung: a second Back press (any keycode) goes Home.
+  // The ladder's next rung: a second Back press (any keycode) climbs to the
+  // parent — here Home, /music's only crumb.
   pressKey(env, 'Escape', env.document.activeElement);
-  assert.deepStrictEqual(env.visited, ['/'], 'second Back press goes Home');
+  assert.deepStrictEqual(env.visited, ['/'], 'second Back press climbs');
 });
 
 test('Back yields to native fullscreen (Escape exits fullscreen, no navigation)', () => {
@@ -256,9 +287,9 @@ test('Back on an engaged control releases it without navigating; the next Back n
   pressOn(env, range, 'Escape');
   assert.strictEqual(range.hasAttribute('data-couch-engaged'), false, 'Back releases');
   assert.strictEqual(env.backCalls.length, 0, 'the releasing press does not navigate');
-  // Once released, the next Back press navigates Home as usual.
+  // Once released, the next Back press navigates as usual (on the TV, up).
   pressOn(env, range, 'Escape');
-  assert.deepStrictEqual(env.visited, ['/'], 'once released, Back goes Home as usual');
+  assert.deepStrictEqual(env.visited, ['/music'], 'once released, Back climbs as usual');
   assert.strictEqual(env.backCalls.length, 0);
 });
 
@@ -614,4 +645,37 @@ test('on the TV pressing an outside link or form does nothing — and nothing do
   desk.document.addEventListener('click', () => { reached = true; }, true);
   $(desk, 'out').dispatchEvent(deskClick);
   assert.strictEqual(reached, true, 'below the tv scale the click goes through');
+});
+
+// A control that hides or re-renders itself while it holds the ring (a chip's
+// ×, Up Next's Cancel, the jobs table's refresh) drops focus to <body>. The next
+// arrow resumes at the control nearest where the ring was, not the page's first.
+test('a dropped ring resumes at the control nearest where it was', () => {
+  const env = boot({
+    body: '<main><a id="top" href="/a">top</a><a id="mid" href="/b">mid</a>' +
+      '<button id="gone">x</button><a id="low" href="/c">low</a></main>',
+    url: 'http://localhost/settings',
+  });
+  withLayout(env, {
+    top: { x: 0, y: 0, w: 100, h: 20 },
+    mid: { x: 0, y: 300, w: 100, h: 20 },
+    gone: { x: 0, y: 600, w: 100, h: 20 },
+    low: { x: 0, y: 650, w: 100, h: 20 },
+  });
+  const gone = $(env, 'gone');
+  gone.focus();
+  gone.remove(); // what a re-render does to the focused node
+  assert.strictEqual(env.document.activeElement, env.document.body, 'focus fell to <body>');
+  pressKey(env, 'ArrowDown');
+  assert.strictEqual(env.document.activeElement.id, 'low', 'the ring comes back beside where it was, not at the top');
+});
+
+test('with no ring yet, a first arrow still starts at the top', () => {
+  const env = boot({
+    body: '<main><a id="top" href="/a">top</a><a id="low" href="/c">low</a></main>',
+    url: 'http://localhost/settings',
+  });
+  withLayout(env, { top: { x: 0, y: 0, w: 100, h: 20 }, low: { x: 0, y: 650, w: 100, h: 20 } });
+  pressKey(env, 'ArrowDown');
+  assert.strictEqual(env.document.activeElement.id, 'top');
 });

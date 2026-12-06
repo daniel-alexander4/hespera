@@ -538,12 +538,19 @@
     }
   };
 
-  // The playlist dropdown (native <details>) closes on any pick, on Back (whose
-  // hidden [data-couch-dismiss] control lives in the panel), and on an outside
-  // click. It never needs opening from JS — the summary does that natively.
-  const closePlaylistMenu = () => {
-    if (view && view.playlistMenu) view.playlistMenu.open = false;
+  // Close a transport dropdown (native <details>). A ring inside its panel goes
+  // back to the dropdown's own button: closing hides the panel under it, and a
+  // ring left there drops to <body>. The playlist dropdown closes on any pick,
+  // on Back (whose hidden [data-couch-dismiss] control lives in the panel), and
+  // on an outside click; the EQ on Back and an outside click. Neither needs
+  // opening from JS — the summary does that natively.
+  const closeMenu = (menu) => {
+    if (!menu || !menu.open) return;
+    const ringInside = menu.contains(document.activeElement) && document.activeElement !== menu.querySelector('summary');
+    menu.open = false;
+    if (ringInside) menu.querySelector('summary').focus();
   };
+  const closePlaylistMenu = () => { if (view) closeMenu(view.playlistMenu); };
 
   const renderPlaylist = () => {
     if (!view) return;
@@ -701,6 +708,7 @@
       toggleBtn: $('player-toggle-btn'),
       eqBtn: $('player-eq-btn'),
       eqMenu: $('player-eq-menu'),
+      eqDismiss: $('player-eq-dismiss'),
       // document-, not page-scoped: the transport (and its EQ panel) is a sibling
       // of .player-page, not a descendant — same reason every control above is
       // looked up via getElementById on the document.
@@ -761,6 +769,10 @@
       view.playlistMenu.addEventListener('click', (e) => {
         if (e.target.closest && e.target.closest('.player-menu-panel')) closePlaylistMenu();
       });
+    // The EQ's sliders and presets keep it open; only Back's hidden dismiss
+    // control closes it from inside.
+    if (view.eqDismiss)
+      view.eqDismiss.addEventListener('click', () => closeMenu(view.eqMenu));
     if (view.playlistOpenBtn)
       view.playlistOpenBtn.addEventListener('click', () => setPlaylistOpen(true));
     if (view.playlistCloseBtn)
@@ -923,7 +935,7 @@
   document.addEventListener('click', (e) => {
     if (!view) return;
     if (view.playlistMenu && view.playlistMenu.open && !view.playlistMenu.contains(e.target)) closePlaylistMenu();
-    if (view.eqMenu && view.eqMenu.open && !view.eqMenu.contains(e.target)) view.eqMenu.open = false;
+    if (view.eqMenu && view.eqMenu.open && !view.eqMenu.contains(e.target)) closeMenu(view.eqMenu);
   });
 
   // Reveal the auto-collapsing transport on any activity (bound once, document-

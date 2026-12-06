@@ -1,8 +1,8 @@
 {{define "content"}}
 <div class="tv-player-page">
   <div class="tv-player-header">
-    <h1><a href="{{if .SeriesID}}/tv/series/{{.SeriesID}}{{else}}/tv{{end}}" class="btn btn-head">{{.ShowName}}</a></h1>
-    <h2>{{if .IsExtra}}{{.EpName}}{{else}}<a href="/tv/season/?series={{.SeriesID}}&season={{.SeasonNum}}">{{.SeasonCode}}</a>{{if .EpisodeCode}} — {{.EpisodeCode}}{{end}} — {{.EpName}}{{end}}</h2>
+    <h1><a href="{{if .SeriesID}}/tv/series/{{.SeriesID}}{{else}}/tv{{end}}" class="btn btn-head"{{if .IsExtra}} data-couch-parent{{end}}>{{.ShowName}}</a></h1>
+    <h2>{{if .IsExtra}}{{.EpName}}{{else}}<a href="/tv/season/?series={{.SeriesID}}&season={{.SeasonNum}}" data-couch-parent>{{.SeasonCode}}</a>{{if .EpisodeCode}} — {{.EpisodeCode}}{{end}} — {{.EpName}}{{end}}</h2>
   </div>
 
   <div class="tv-player-video-wrap" id="tvPlayerWrap" style="{{.CaptionVars}}">

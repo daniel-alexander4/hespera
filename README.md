@@ -77,6 +77,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   interrupted by a shutdown resume automatically on the next launch.
 - **Couch-friendly** — the whole UI drives with arrow keys or a TV remote,
   scales itself to the physical display size, and honors hardware media keys.
+  On a TV the breadcrumb trail is hidden and the remote's Back button goes up
+  one level instead.
 - **Local-first** — one binary, SQLite, your files stay yours: no accounts,
   no telemetry, and external services are used only to *fetch* metadata.
 

@@ -3,15 +3,18 @@
 // Backspace/Escape walks back up the UI) works identically on the desktop and
 // from a TV remote that emits standard key events (e.g. a Flirc dongle or BT
 // remote). There is ONE mode: only the display scale varies (html[data-scale],
-// set by the layout bootstrap from the display's physical size). Two things are
-// keyed to the tv scale class: auto-focusing a starting element after each
-// render (focusFirst) — on a desk it would steal focus for no benefit — and
-// keeping the remote off links to other sites (leavesHespera, below).
+// set by the layout bootstrap from the display's physical size). Three things
+// are keyed to the tv scale class: auto-focusing a starting element after each
+// render (focusFirst) — on a desk it would steal focus for no benefit — keeping
+// the remote off links to other sites (leavesHespera, below), and Back climbing
+// to the parent page where the breadcrumb is hidden (parentHref).
 //
-// Back walks up the UI in stages, then goes Home:
+// Back walks up the UI in stages, then navigates:
 // dismiss an open overlay/menu → pull focus out of a subtab panel onto its
-// menu bar → navigate to the home page (/). The Back button is a Home shortcut,
-// not a history-retrace — going "up" one level is the breadcrumb's job.
+// menu bar → navigate. Where it navigates depends on the scale: on the TV the
+// breadcrumb is hidden, so Back takes its job and climbs one level to the
+// page's parent (parentHref); elsewhere the breadcrumb is on screen to go up,
+// and Back is a Home shortcut. Never a history retrace.
 //
 // Home (the remote's own Home button) skips the ladder entirely: one press goes
 // to / from anywhere and leaves the ring on the Music card.
@@ -132,7 +135,7 @@
     const all = candidates();
     if (!all.length) return;
     const active = document.activeElement;
-    if (!active || !all.includes(active)) { ringFocus(all[0]); return; }
+    if (!active || !all.includes(active)) { focusMoved(nearestToLastRing(all)); return; }
     const a = active.getBoundingClientRect();
     const ac = center(a);
     const horizontal = dir === 'left' || dir === 'right';
@@ -215,6 +218,43 @@
   // The ring belongs there rather than on the utility cluster (clock, version
   // pill, search) that precedes the cards in the DOM.
   const homeCard = () => document.querySelector('.card-grid a.card');
+
+  // The page's parent, for the TV's Back: the breadcrumb's last link (the trail
+  // ends at the immediate parent, and it stays in the DOM when CSS hides it), or
+  // on a breadcrumb-less player the [data-couch-parent] link its header already
+  // shows (episode → season, film → its page, song → Music). Null on a root page.
+  const parentHref = () => {
+    const crumbs = document.querySelectorAll('.breadcrumb a[href]');
+    const link = crumbs.length ? crumbs[crumbs.length - 1] : document.querySelector('a[data-couch-parent][href]');
+    return link ? link.getAttribute('href') : null;
+  };
+  const visit = (href) => {
+    if (window.Turbo && typeof window.Turbo.visit === 'function') window.Turbo.visit(href);
+    else window.location.href = href;
+  };
+
+  // Where the ring last was, in page coordinates. A control that hides, disables
+  // or re-renders itself while it holds the ring (a chip's ×, Up Next's Cancel,
+  // the jobs table's refresh, a closing picker) drops focus to <body>, and the
+  // next arrow would restart at the top of the page. It resumes at the control
+  // nearest this point instead.
+  let lastRing = null;
+  document.addEventListener('focusin', (e) => {
+    const el = e.target;
+    if (!el || !el.getBoundingClientRect || el === document.body) return;
+    const c = center(el.getBoundingClientRect());
+    lastRing = { x: c.x + window.scrollX, y: c.y + window.scrollY };
+  });
+  const nearestToLastRing = (all) => {
+    if (!lastRing) return all[0];
+    let best = all[0], bestD = Infinity;
+    for (const el of all) {
+      const c = center(el.getBoundingClientRect());
+      const d = Math.hypot(c.x + window.scrollX - lastRing.x, c.y + window.scrollY - lastRing.y);
+      if (d < bestD) { bestD = d; best = el; }
+    }
+    return best;
+  };
 
   // Input-modality tracking: mouse presence reveals mouse-only affordances
   // (html.using-mouse in CSS); any handled key hands control back to the
@@ -343,8 +383,7 @@
         if (card) card.focus();
         return;
       }
-      if (window.Turbo && typeof window.Turbo.visit === 'function') window.Turbo.visit('/');
-      else window.location.href = '/';
+      visit('/');
       return;
     }
     // Back on an engaged control releases it; the NEXT press moves/navigates.
@@ -374,16 +413,16 @@
         const menu = document.querySelector('.subtab.active') || document.querySelector('.subtab');
         if (menu) { menu.focus(); return; }
       }
-      // Terminal stage: Back is a Home shortcut — go to the landing page in one
-      // press (the breadcrumb is the way UP one level). EVERY back key reaches
-      // this, Escape included, so the remote behaves the same regardless of
-      // which keycode the dongle emits. Turbo.visit keeps the persistent audio
-      // player alive, matching every other nav; a full load is the fallback if
-      // Turbo isn't present. Already on Home → no-op, so repeated presses don't
-      // stack duplicate Home history entries.
+      // Terminal stage. EVERY back key reaches this, Escape included, so the
+      // remote behaves the same whatever keycode the dongle emits. On the TV it
+      // climbs to the parent (the hidden breadcrumb's job) and only a page with
+      // no parent goes Home; elsewhere it is a Home shortcut, the breadcrumb
+      // being on screen to go up. Turbo.visit keeps the persistent audio player
+      // alive. Already on Home → no-op, so repeated presses don't stack Home
+      // entries — and nothing here ever calls history.back(), which is what
+      // made the v0.25.5 parent climb ping-pong.
       if (window.location.pathname === '/') return;
-      if (window.Turbo && typeof window.Turbo.visit === 'function') window.Turbo.visit('/');
-      else window.location.href = '/';
+      visit((isTVScale() && parentHref()) || '/');
     }
     // Enter / OK is left to native behavior (activates links and buttons).
   });

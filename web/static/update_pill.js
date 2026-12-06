@@ -85,9 +85,12 @@
       apply(st);
       // Download the matching asset; the https guard keeps a malformed URL from
       // navigating anywhere surprising. Fall back to the release page when no
-      // asset matched this OS/arch.
+      // asset matched this OS/arch. Not on the TV: a download there has nowhere
+      // to go and the release page would take the only window off Hespera with
+      // no way back by remote — the pill's colour is the answer there.
       const dest = st.downloadUrl || st.url || '';
-      if (d.updateAvailable && dest.startsWith('https://')) go(dest);
+      const tv = document.documentElement.dataset.scale === 'tv';
+      if (d.updateAvailable && !tv && dest.startsWith('https://')) go(dest);
     }).catch(() => {
       const el2 = pill();
       if (el2) el2.title = 'Could not reach the update server';

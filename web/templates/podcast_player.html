@@ -9,7 +9,7 @@
      place the way it does for a standalone audiobook. */}}
 <div class="tv-player-page">
   <div class="tv-player-header">
-    <h1><a href="/podcasts/show?id={{.PodcastID}}" class="btn btn-head">{{.Episode}}</a></h1>
+    <h1><a href="/podcasts/show?id={{.PodcastID}}" class="btn btn-head" data-couch-parent>{{.Episode}}</a></h1>
     {{if .Show}}<h2>{{.Show}}</h2>{{end}}
   </div>
 

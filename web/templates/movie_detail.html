@@ -35,7 +35,7 @@
   <div class="movie-art-edit-body">
     <img class="movie-art-poster-preview" src="/art/movie/poster/{{.TMDBID}}" alt="current poster" loading="lazy" />
     <div class="movie-art-edit-forms">
-      <form method="post" action="/movie/art" enctype="multipart/form-data" class="form-stack">
+      <form method="post" action="/movie/art" enctype="multipart/form-data" class="form-stack not-tv">
         <input type="hidden" name="tmdb_id" value="{{.TMDBID}}">
         <div class="form-group">
           <label for="movie-art-type">Replace</label>

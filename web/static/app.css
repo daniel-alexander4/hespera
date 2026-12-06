@@ -314,12 +314,13 @@ html[data-scale="tv"] a[target="_blank"] { cursor: default; }
 html[data-scale="tv"] a[target="_blank"]:not(.band-album-card) { color: inherit; text-decoration: none; }
 
 /* Parent-navigation breadcrumb — a consistent "up to parent" trail at the top of
-   every non-root page (partials_breadcrumb.html). In the content flow, so it is
-   visible and remote-focusable in couch mode — and it is the only upward nav on
-   a page (there is no topbar). */
+   every non-root page (partials_breadcrumb.html), the mouse's way up a level.
+   Not on the TV: there the remote's Back climbs to the same parent (couch.js
+   reads the hidden trail), so the trail would only be a row to arrow past. */
 .breadcrumb {
   margin-bottom: 1.1rem;
 }
+html[data-scale="tv"] .breadcrumb { display: none; }
 .breadcrumb ol {
   list-style: none;
   display: flex;

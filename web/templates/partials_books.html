@@ -15,11 +15,10 @@
 {{end}}
 
 {{/* "Add a PDF": a score downloaded in the browser (from IMSLP or CPDL, whose
-     files Hespera cannot fetch itself) filed under Sheet Music. In a closed
-     <details> so the remote's ring passes over it; a file picker is a
-     pointer task anyway. data-turbo="false": a plain multipart post. */}}
+     files Hespera cannot fetch itself) filed under Sheet Music. .not-tv: a
+     file picker opens the system's file dialog, which a remote cannot drive. data-turbo="false": a plain multipart post. */}}
 {{define "sheet-upload"}}
-<details class="sheet-upload">
+<details class="sheet-upload not-tv">
   <summary>Add a PDF you downloaded</summary>
   <form method="post" action="/books/sheet/upload" enctype="multipart/form-data" data-turbo="false" class="sheet-upload-form">
     <input type="hidden" name="back" value="{{.Back}}" />
@@ -32,7 +31,7 @@
 
 {{/* "Add a comic": Sheet music's upload, for Comics. */}}
 {{define "comics-upload"}}
-<details class="sheet-upload">
+<details class="sheet-upload not-tv">
   <summary>Add a comic you downloaded</summary>
   <form method="post" action="/books/comics/upload" enctype="multipart/form-data" data-turbo="false" class="sheet-upload-form">
     <input type="hidden" name="back" value="{{.Back}}" />
@@ -45,7 +44,7 @@
 
 {{/* "Add a textbook": Sheet music's upload, for Textbooks. */}}
 {{define "textbooks-upload"}}
-<details class="sheet-upload">
+<details class="sheet-upload not-tv">
   <summary>Add a textbook you downloaded</summary>
   <form method="post" action="/books/textbooks/upload" enctype="multipart/form-data" data-turbo="false" class="sheet-upload-form">
     <input type="hidden" name="back" value="{{.Back}}" />

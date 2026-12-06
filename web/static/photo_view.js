@@ -5,9 +5,10 @@
 // container element, so it fires in the bubble phase BEFORE couch.js's
 // document-level listener (the grid_pager.js seam) and stops propagation —
 // otherwise couch would spend the arrows on spatial focus moves. Back
-// (Escape) stays couch's: history.back() to the grid — which is why arrow
-// navigation replaces the history entry instead of pushing one per photo
-// (an advance visit would make Back retrace every photo viewed).
+// (Escape) stays couch's: on the TV it climbs to the breadcrumb's parent (the
+// grid, with its filter), elsewhere it goes Home. Arrow navigation still
+// replaces the history entry instead of pushing one per photo, so the
+// browser's own back button doesn't retrace every photo viewed.
 (() => {
   const boot = () => {
     const view = document.getElementById('photoView');

@@ -10,9 +10,9 @@ const { loadController, makeFetch, flush } = require('./harness');
 
 const PILL = '<button type="button" id="update-pill" class="update-pill is-unknown" title="Installed version v0.25.5">v0.25.5</button>';
 
-function boot(routes) {
+function boot(routes, { scale } = {}) {
   const env = loadController('update_pill.js', {
-    html: `<!DOCTYPE html><html><body>${PILL}</body></html>`,
+    html: `<!DOCTYPE html><html${scale ? ` data-scale="${scale}"` : ''}><body>${PILL}</body></html>`,
     stubs: { fetch: makeFetch(routes) },
   });
   env.pill = env.document.getElementById('update-pill');
@@ -106,4 +106,20 @@ test('a non-https download URL is refused', async () => {
   await flush();
   assert.ok(env.pill.classList.contains('is-outdated'), 'state still updates');
   assert.strictEqual(navigated, null, 'no navigation to a non-https URL');
+});
+
+// On the TV the only window is Hespera's and the remote can't come back from a
+// GitHub page or a download prompt: the click re-checks and recolours, nothing more.
+test('on the TV a click re-checks and turns red but never navigates', async () => {
+  for (const downloadUrl of ['https://example.test/hespera_9.9.9_arm64.deb', '']) {
+    const env = boot({
+      '/update/check': { enabled: true, current: '0.25.5', latest: '9.9.9', updateAvailable: true, downloadUrl, url: 'https://example.test/releases/v9.9.9' },
+    }, { scale: 'tv' });
+    let navigated = null;
+    env.window.__updatePillGo = (u) => { navigated = String(u); };
+    env.pill.click();
+    await flush();
+    assert.ok(env.pill.classList.contains('is-outdated'), 'the colour still says an update exists');
+    assert.strictEqual(navigated, null, `no navigation (downloadUrl=${JSON.stringify(downloadUrl)})`);
+  }
 });
