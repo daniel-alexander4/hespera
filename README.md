@@ -860,7 +860,8 @@ doesn't have, and folders whose files have no episode numbers at all, such as
 `My Course/Lecture 1.mp4`. **Keep as a local show** puts either in TV as a show
 of its own. A folder becomes a show named after the folder, its files episodes
 in name order (Lecture 2 before Lecture 10). A title keeps the season and
-episode numbers its files carry. A local show has a plain poster and no cast or
+episode numbers its files carry. A local show has a plain poster (a course or film
+added from Free shows uses the Internet Archive's picture) and no cast or
 details, and otherwise works like any other: it resumes, appears in Continue
 Watching, and Up Next plays the next episode. Files added to the folder later
 appear on the review page again; keeping them adds them to the same show.
@@ -881,7 +882,9 @@ lands, so the first lecture can be watched while the rest download. Lectures
 are numbered in course order. Where MIT publishes a lecture's captions only as
 a separate `.srt`, they are added to the video as a subtitle track. If a
 lecture fails, the rest still land and **Add the rest** fetches only what is
-missing. A course is a few gigabytes, so the course page shows how far the add
+missing. Some older courses MIT uploaded only as RealMedia or QuickTime; those
+are added from the archive's own MP4 copies, which are low resolution, and the
+course page says so. A course is a few gigabytes, so the course page shows how far the add
 has got.
 
 **Open Yale Courses**, **Harvard CS50** and **Stanford Engineering Everywhere**
