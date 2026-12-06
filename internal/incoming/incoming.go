@@ -15,6 +15,7 @@ package incoming
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -22,6 +23,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"hespera/internal/safego"
 )
 
 // Result is one file the watcher handed to Import.
@@ -95,7 +98,7 @@ func (w *Watcher) Arm(ctx context.Context, kind string) bool {
 		w.sizes = map[string]int64{}
 		w.done = map[string]bool{}
 		w.runs.Add(1)
-		go w.run(ctx)
+		safego.Go("incoming watch", func() { w.run(ctx) })
 	}
 	return true
 }
@@ -220,7 +223,13 @@ func (w *Watcher) step(ctx context.Context) bool {
 
 	for _, j := range jobs {
 		res := Result{Kind: j.kind, Name: j.name, At: w.Now()}
-		id, err := w.Import(ctx, j.kind, filepath.Join(w.Dir, j.name))
+		// The import parses a downloaded file (CBZ/CBR/EPUB/PDF) — untrusted
+		// input. A panic there fails this one file and the watch goes on.
+		var id int64
+		var err error
+		if !safego.Run("incoming import", func() { id, err = w.Import(ctx, j.kind, filepath.Join(w.Dir, j.name)) }) {
+			id, err = 0, errors.New("import panicked")
+		}
 		if err != nil {
 			res.Err = err.Error()
 			slog.Warn("incoming: import failed", "kind", j.kind, "file", j.name, "err", err)

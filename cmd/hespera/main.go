@@ -19,6 +19,7 @@ import (
 	"hespera/internal/browser"
 	"hespera/internal/config"
 	"hespera/internal/db"
+	"hespera/internal/safego"
 	"hespera/internal/singleton"
 	"hespera/internal/video"
 	"hespera/internal/watch"
@@ -262,7 +263,7 @@ func main() {
 			// is focus-follows-mouse (see browser.FocusWindow). In a goroutine:
 			// it polls for the window, and the server must not wait on it.
 			if ownsWindow {
-				go browser.FocusWindow()
+				safego.Go("focus window", browser.FocusWindow)
 			}
 			// Closing the app window quits Hespera: the window IS the app in app
 			// mode, so leaving the server running headless after the user closed

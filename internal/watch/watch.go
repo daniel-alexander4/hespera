@@ -20,6 +20,8 @@ import (
 	"sync"
 	"time"
 
+	"hespera/internal/safego"
+
 	"github.com/fsnotify/fsnotify"
 )
 
@@ -56,8 +58,8 @@ func New(db *sql.DB, enqueue Enqueue, debounce, refresh time.Duration) (*Service
 	}
 	s.syncRoots(false)
 	s.wg.Add(2)
-	go s.eventLoop()
-	go s.refreshLoop()
+	safego.Go("watch events", s.eventLoop)
+	safego.Go("watch refresh", s.refreshLoop)
 	return s, nil
 }
 
@@ -82,7 +84,7 @@ func (s *Service) refreshLoop() {
 	for {
 		select {
 		case <-tick.C:
-			s.syncRoots(true)
+			safego.Run("watch sync roots", func() { s.syncRoots(true) })
 		case <-s.done:
 			return
 		}
@@ -212,7 +214,7 @@ func (s *Service) eventLoop() {
 			if !ok {
 				return
 			}
-			s.handleEvent(ev)
+			safego.Run("watch event", func() { s.handleEvent(ev) })
 		case err, ok := <-s.fw.Errors:
 			if !ok {
 				return

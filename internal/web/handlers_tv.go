@@ -1131,8 +1131,11 @@ WHERE i.series_id = ? AND i.status = 'matched'`
 
 // introMarkerKey is the once-per-(series,season) marker that gates lazy auto intro
 // detection — a row in tv_series_metadata_cache, like the cast/backdrop markers.
-// Written when the job finishes a season, so detection never re-runs it; an
-// interrupted job leaves no marker and is retried on the next play.
+// Written when the job finishes a season with at least two fingerprints — the
+// cross-match actually ran — so detection never re-runs it. A season where
+// fewer came back (every ffmpeg slot taken by the playback that triggered the
+// job, a missing file) gets no marker and is retried on the next play, as is
+// an interrupted job.
 func introMarkerKey(seriesID string, season int) string {
 	return fmt.Sprintf("show:%s:introskip:s%d", seriesID, season)
 }
@@ -1140,10 +1143,10 @@ func introMarkerKey(seriesID string, season int) string {
 // enqueueIntroDetect background-enqueues the cross-episode intro-detection job for
 // a whole series, or one season when seasonFilter > 0 (the lazy on-play path). It
 // returns the job id, the number of episodes to fingerprint (0 = nothing to detect,
-// no job enqueued), and the library id. dedupeKey, when set, is the in-memory
-// metaFetch key cleared when the job ends. Fingerprint rides the shared ffmpeg
+// no job enqueued), and the library id. release, when set, is called when the
+// job's executor ends (it frees the lazy path's metaFetch claim). Fingerprint rides the shared ffmpeg
 // concurrency gate, so detection yields to live transcode/probe work.
-func (h *Handler) enqueueIntroDetect(ctx context.Context, seriesID string, seasonFilter int, createdBy, dedupeKey string) (int64, int, int64, error) {
+func (h *Handler) enqueueIntroDetect(ctx context.Context, seriesID string, seasonFilter int, createdBy string, release func()) (int64, int, int64, error) {
 	bySeason, libraryID, total, err := h.gatherIntroSeasons(ctx, seriesID, seasonFilter)
 	if err != nil {
 		return 0, 0, 0, err
@@ -1152,10 +1155,14 @@ func (h *Handler) enqueueIntroDetect(ctx context.Context, seriesID string, seaso
 		return 0, 0, libraryID, nil
 	}
 	jobID, err := h.jobs.Enqueue("tv_intro_detect", libraryID, createdBy, func(ctx context.Context, jID, libID int64) error {
-		if dedupeKey != "" {
-			defer h.metaFetch.Delete(dedupeKey)
+		if release != nil {
+			defer release()
 		}
 		_, _ = h.db.ExecContext(ctx, "UPDATE scan_jobs SET progress_total=? WHERE id=?", total, jID)
+		fingerprint := h.introFingerprint
+		if fingerprint == nil {
+			fingerprint = video.Fingerprint
+		}
 		done := 0
 		for season, eps := range bySeason {
 			if len(eps) < 2 {
@@ -1171,7 +1178,7 @@ func (h *Handler) enqueueIntroDetect(ctx context.Context, seriesID string, seaso
 					done++
 					continue
 				}
-				pts, rate, ferr := video.Fingerprint(ctx, clean, 0, introDetectWindowSec)
+				pts, rate, ferr := fingerprint(ctx, clean, 0, introDetectWindowSec)
 				done++
 				_, _ = h.db.ExecContext(ctx, "UPDATE scan_jobs SET progress_current=? WHERE id=?", done, jID)
 				if ferr != nil {
@@ -1179,6 +1186,13 @@ func (h *Handler) enqueueIntroDetect(ctx context.Context, seriesID string, seaso
 					continue
 				}
 				fps = append(fps, introskip.Episode{FileID: ep.fileID, Points: pts, Rate: rate})
+			}
+			if len(fps) < 2 {
+				// Nothing to cross-match, so no answer for this season: leave
+				// it unmarked for the next play to retry.
+				slog.Info("intro detect: too few fingerprints, season left for retry",
+					"series_id", seriesID, "season", season, "fingerprints", len(fps), "episodes", len(eps))
+				continue
 			}
 			for fid, s := range introskip.DetectIntros(fps) {
 				if _, derr := h.db.ExecContext(ctx, `
@@ -1221,12 +1235,17 @@ func (h *Handler) maybeAutoDetectIntros(ctx context.Context, fileID int64) {
 		return
 	}
 	dedupe := "introdetect:" + introMarkerKey(seriesID, season)
-	if _, busy := h.metaFetch.LoadOrStore(dedupe, true); busy {
+	claim := h.claimMetaFetch(dedupe)
+	if claim == nil {
 		return
 	}
-	if _, total, _, err := h.enqueueIntroDetect(ctx, seriesID, season, "system", dedupe); err != nil || total == 0 {
-		h.metaFetch.Delete(dedupe) // nothing enqueued — release the dedupe key
+	release := func() { h.releaseMetaFetch(dedupe, claim) }
+	jobID, total, _, err := h.enqueueIntroDetect(ctx, seriesID, season, "system", release)
+	if err != nil || total == 0 {
+		release() // nothing enqueued — release the dedupe key
+		return
 	}
+	claim.bind(jobID)
 }
 
 // tvSeriesDetectIntros is the manual "Detect intros" button: fingerprints the
@@ -1250,7 +1269,7 @@ func (h *Handler) tvSeriesDetectIntros(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "intro detection needs an ffmpeg built with chromaprint", http.StatusServiceUnavailable)
 		return
 	}
-	jobID, total, libraryID, err := h.enqueueIntroDetect(r.Context(), seriesID, 0, "user", "")
+	jobID, total, libraryID, err := h.enqueueIntroDetect(r.Context(), seriesID, 0, "user", nil)
 	if err != nil {
 		if errors.Is(err, jobs.ErrQueueFull) {
 			httpError(w, http.StatusServiceUnavailable, "service unavailable", "job queue full", "handler", "tvSeriesDetectIntros", "err", err)

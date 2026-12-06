@@ -17,16 +17,18 @@ import (
 // (TMDB) this needs no API key — ListenBrainz/MusicBrainz/Wikipedia are keyless;
 // the fanart.tv/TheAudioDB backfill is optional inside the matcher.
 func (h *Handler) enqueueMusicFetch(ctx context.Context, dedupeKey, jobType string, run func(ctx context.Context, m *match.Matcher) error) {
-	if _, busy := h.metaFetch.LoadOrStore(dedupeKey, true); busy {
+	claim := h.claimMetaFetch(dedupeKey)
+	if claim == nil {
 		return
 	}
 	matcher := match.New(h.db, h.cfg.DataDir, h.effectiveFanartKey(ctx), h.effectiveAudioDBKey(ctx), h.effectiveLastfmKey(ctx))
-	_, err := h.jobs.Enqueue(jobType, 0, "system", func(jctx context.Context, jobID, libID int64) error {
-		defer h.metaFetch.Delete(dedupeKey)
+	jobID, err := h.jobs.Enqueue(jobType, 0, "system", func(jctx context.Context, jobID, libID int64) error {
+		defer h.releaseMetaFetch(dedupeKey, claim)
 		return run(jctx, matcher)
 	})
+	claim.bind(jobID)
 	if err != nil {
-		h.metaFetch.Delete(dedupeKey)
+		h.releaseMetaFetch(dedupeKey, claim)
 		slog.Warn("enqueue music fetch", "job", jobType, "key", dedupeKey, "err", err)
 	}
 }

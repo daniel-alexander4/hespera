@@ -24,6 +24,7 @@ import (
 	"hespera/internal/gutenberg"
 	"hespera/internal/incoming"
 	"hespera/internal/jobs"
+	"hespera/internal/safego"
 	"hespera/internal/sheetmusic"
 	"hespera/internal/textbooks"
 	"hespera/internal/tmdb"
@@ -143,6 +144,10 @@ type Handler struct {
 	displayAvailable func() (bool, string)
 	displayOutputs   func(ctx context.Context) ([]display.Output, error)
 	displaySetMode   func(ctx context.Context, output string, m display.Mode) error
+	// introFingerprint extracts one episode's audio fingerprint for intro
+	// detection; nil means video.Fingerprint. A field so a test can fail or
+	// fake it without ffmpeg.
+	introFingerprint func(ctx context.Context, path string, startSec, durSec float64) ([]uint32, float64, error)
 	// displayBootDone closes when New's boot-time applySavedDisplayMode has
 	// returned. Tests wait on it before installing display stubs, so the boot
 	// goroutine can never read a stub or a seeded mode meant for the test.
@@ -324,7 +329,7 @@ func New(d Deps) (*Handler, error) {
 	// shell starts X after this service. A no-op unless the owner opted in and
 	// confirmed a mode.
 	h.displayBootDone = make(chan struct{})
-	go func() { defer close(h.displayBootDone); h.applySavedDisplayMode() }()
+	safego.Go("display boot mode", func() { defer close(h.displayBootDone); h.applySavedDisplayMode() })
 
 	return h, nil
 }
@@ -409,7 +414,7 @@ func (h *Handler) shutdown(w http.ResponseWriter, r *http.Request) {
 	}
 	// Trigger after this handler returns and the response drains (srv.Shutdown
 	// waits for the active request), so the client reliably gets the reply.
-	go h.quit()
+	safego.Go("shutdown", h.quit)
 }
 
 func (h *Handler) render(w http.ResponseWriter, page string, data any) {

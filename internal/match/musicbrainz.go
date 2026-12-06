@@ -3,6 +3,7 @@ package match
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -33,6 +34,12 @@ type MBClient struct {
 	commonsBaseURL  string // e.g. "https://commons.wikimedia.org"
 }
 
+// ErrMBUnavailable marks a MusicBrainz failure that says nothing about the
+// thing being looked up: rate limited (429/503), any other 5xx, or a transport
+// error. Callers that stamp an attempt (the album match TTL) must not count
+// one of these as "tried, no match" — a retry on the next run can succeed.
+var ErrMBUnavailable = errors.New("musicbrainz unavailable")
+
 func NewMBClient(limiter *ratelimit.Limiter) *MBClient {
 	return &MBClient{
 		client:  &http.Client{Timeout: 15 * time.Second},
@@ -59,16 +66,19 @@ func (c *MBClient) get(ctx context.Context, path string) ([]byte, error) {
 
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrMBUnavailable, err)
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrMBUnavailable, err)
 	}
 	if resp.StatusCode == http.StatusServiceUnavailable || resp.StatusCode == http.StatusTooManyRequests {
-		return nil, fmt.Errorf("musicbrainz rate limited (HTTP %d)", resp.StatusCode)
+		return nil, fmt.Errorf("%w: rate limited (HTTP %d)", ErrMBUnavailable, resp.StatusCode)
+	}
+	if resp.StatusCode >= 500 {
+		return nil, fmt.Errorf("%w: HTTP %d", ErrMBUnavailable, resp.StatusCode)
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("musicbrainz HTTP %d: %s", resp.StatusCode, truncate(string(body), 200))

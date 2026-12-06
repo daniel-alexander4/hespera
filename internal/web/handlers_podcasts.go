@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"hespera/internal/podcast"
+	"hespera/internal/safego"
 )
 
 // podcastEpisodeCap bounds how many episodes one feed contributes. Long-running
@@ -413,16 +414,22 @@ func (h *Handler) podcastRefresh(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, fmt.Sprintf("/podcasts/show?id=%d", id), http.StatusSeeOther)
 }
 
-// enqueuePodcastRefresh runs one feed refresh in the background job queue, so
-// it is serialized against the scanners and inherits their nice/ionice.
+// enqueuePodcastRefresh runs one feed refresh on its own goroutine, not the
+// job queue: a refresh is one small fetch the user is waiting on, and the queue
+// may be hours into a scan. The run is bound to the server's lifetime (bgCtx,
+// so Shutdown cancels it and waits on freeWG) and goes through safego, because
+// the feed it parses is untrusted input and a panic there must not end the
+// server. metaFetch keeps one refresh per show in flight.
 func (h *Handler) enqueuePodcastRefresh(id int64, feedURL string) {
 	key := fmt.Sprintf("podcast-refresh:%d", id)
 	if _, busy := h.metaFetch.LoadOrStore(key, true); busy {
 		return
 	}
-	go func() {
+	h.freeWG.Add(1)
+	safego.Go("podcast refresh", func() {
+		defer h.freeWG.Done()
 		defer h.metaFetch.Delete(key)
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		ctx, cancel := context.WithTimeout(h.bgCtx, 2*time.Minute)
 		defer cancel()
 
 		feed, err := h.podcastClient().FetchFeed(ctx, feedURL)
@@ -441,7 +448,7 @@ func (h *Handler) enqueuePodcastRefresh(id int64, feedURL string) {
 		_, _ = h.db.ExecContext(ctx, `
 UPDATE podcasts SET title=?, description=?, author=?, link=?, image_url=?, last_fetched_at=?, last_error='' WHERE id=?`,
 			feed.Title, feed.Description, feed.Author, feed.Link, feed.ImageURL, time.Now().UTC().Format(time.RFC3339), id)
-	}()
+	})
 }
 
 // podcastUnsubscribe drops a show. The episode and progress rows go with it via

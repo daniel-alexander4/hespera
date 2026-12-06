@@ -11,9 +11,10 @@ import (
 )
 
 type fakeImport struct {
-	mu    sync.Mutex
-	calls []string // "kind:name"
-	fail  map[string]bool
+	mu     sync.Mutex
+	calls  []string // "kind:name"
+	fail   map[string]bool
+	panics map[string]bool
 }
 
 func (f *fakeImport) fn(_ context.Context, kind, path string) (int64, error) {
@@ -21,6 +22,9 @@ func (f *fakeImport) fn(_ context.Context, kind, path string) (int64, error) {
 	defer f.mu.Unlock()
 	name := filepath.Base(path)
 	f.calls = append(f.calls, kind+":"+name)
+	if f.panics[name] {
+		panic("parser blew up on " + name)
+	}
 	if f.fail[name] {
 		return 0, errors.New("not a comic")
 	}
@@ -184,6 +188,37 @@ func TestWatcherStepByStep(t *testing.T) {
 	w.step(ctx)
 	if got := imp.got(); len(got) != 1 || got[0] != "sheet:grow.pdf" {
 		t.Fatalf("imports %v, want only sheet:grow.pdf", got)
+	}
+}
+
+// An import that panics (a parser on a hostile download) fails that one file
+// with an error the tab shows; the process and the watch both survive and the
+// next file is still taken.
+func TestWatcherSurvivesAnImportPanic(t *testing.T) {
+	dir := t.TempDir()
+	imp := &fakeImport{panics: map[string]bool{"boom.cbz": true}}
+	w := newTestWatcher(t, dir, imp)
+	w.Poll = time.Hour // steps are driven by hand
+	ctx, cancel := context.WithCancel(context.Background())
+	defer func() { cancel(); w.Wait() }()
+	w.Arm(ctx, "comics")
+
+	write(t, dir, "boom.cbz", "hostile")
+	write(t, dir, "fine.cbz", "ordinary")
+	w.step(ctx) // sizes seen
+	w.step(ctx) // sizes held: both imported
+	if got := imp.got(); len(got) != 2 {
+		t.Fatalf("imports %v, want both files tried", got)
+	}
+	errs := map[string]string{}
+	for _, r := range w.Recent("comics") {
+		errs[r.Name] = r.Err
+	}
+	if errs["boom.cbz"] != "import panicked" {
+		t.Fatalf("boom.cbz result err = %q, want \"import panicked\"", errs["boom.cbz"])
+	}
+	if e, ok := errs["fine.cbz"]; !ok || e != "" {
+		t.Fatalf("fine.cbz result err = %q (present %v), want a clean import", e, ok)
 	}
 }
 

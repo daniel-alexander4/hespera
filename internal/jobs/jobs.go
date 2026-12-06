@@ -267,6 +267,20 @@ func (s *Service) enqueue(jobType string, libraryID int64, createdBy string, ded
 	}
 }
 
+// Live reports whether jobID is queued or running with no cancel requested —
+// whether its executor can still be expected to run to completion. A job
+// canceled while queued never runs its executor, so anything the executor was
+// going to release (a dedup key) must not wait on it. A failed lookup reads
+// as live: the caller's worst case is then a skipped fetch, never a pile-up.
+func (s *Service) Live(jobID int64) bool {
+	var one int
+	err := s.db.QueryRow(
+		`SELECT 1 FROM scan_jobs WHERE id=? AND status IN (?,?) AND cancel_requested=0`,
+		jobID, statusQueued, statusRunning,
+	).Scan(&one)
+	return !errors.Is(err, sql.ErrNoRows)
+}
+
 func (s *Service) RequestCancel(jobID int64) error {
 	if jobID <= 0 {
 		return errors.New("invalid job id")

@@ -24,6 +24,7 @@ import (
 	"hespera/internal/ocw"
 	"hespera/internal/opencourses"
 	"hespera/internal/pathguard"
+	"hespera/internal/safego"
 	"hespera/internal/tvscan"
 	"hespera/internal/video"
 )
@@ -356,14 +357,14 @@ func (h *Handler) startCourseAdd(ctx context.Context, src, id string) (addResult
 	key := courseStateKey(c.Src, c.ID)
 	h.setCourseState(key, func(a *courseAdd) { *a = courseAdd{Running: true, Total: len(c.Lectures)} })
 	h.freeWG.Add(1)
-	go func() {
+	safego.Go("course add", func() {
 		defer h.freeWG.Done()
 		defer h.releaseFreeAdd(c.Dir)
 		// Bound to the server, not the request.
 		actx, cancel := context.WithTimeout(h.bgCtx, courseAddTimeout)
 		defer cancel()
 		h.runCourseAdd(actx, lib, c)
-	}()
+	})
 	return addResult{OK: true, State: "adding", Href: courseHref(c.Src, c.ID)}, http.StatusOK
 }
 

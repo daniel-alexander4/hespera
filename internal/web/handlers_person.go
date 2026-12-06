@@ -54,16 +54,18 @@ func (h *Handler) enqueueMetaFetch(ctx context.Context, dedupeKey, jobType strin
 	if tmdbKey == "" {
 		return
 	}
-	if _, busy := h.metaFetch.LoadOrStore(dedupeKey, true); busy {
+	claim := h.claimMetaFetch(dedupeKey)
+	if claim == nil {
 		return
 	}
 	matcher := tmdb.NewMatcher(h.db, tmdbKey, h.cfg.DataDir)
-	_, err := h.jobs.Enqueue(jobType, 0, "system", func(jctx context.Context, jobID, libID int64) error {
-		defer h.metaFetch.Delete(dedupeKey)
+	jobID, err := h.jobs.Enqueue(jobType, 0, "system", func(jctx context.Context, jobID, libID int64) error {
+		defer h.releaseMetaFetch(dedupeKey, claim)
 		return run(jctx, matcher)
 	})
+	claim.bind(jobID)
 	if err != nil {
-		h.metaFetch.Delete(dedupeKey)
+		h.releaseMetaFetch(dedupeKey, claim)
 		slog.Warn("enqueue meta fetch", "job", jobType, "key", dedupeKey, "err", err)
 	}
 }
@@ -77,16 +79,18 @@ func (h *Handler) enqueueMovieMetaFetch(ctx context.Context, dedupeKey, jobType 
 	if tmdbKey == "" {
 		return
 	}
-	if _, busy := h.metaFetch.LoadOrStore(dedupeKey, true); busy {
+	claim := h.claimMetaFetch(dedupeKey)
+	if claim == nil {
 		return
 	}
 	matcher := tmdb.NewMovieMatcher(h.db, tmdbKey, h.cfg.DataDir)
-	_, err := h.jobs.Enqueue(jobType, 0, "system", func(jctx context.Context, jobID, libID int64) error {
-		defer h.metaFetch.Delete(dedupeKey)
+	jobID, err := h.jobs.Enqueue(jobType, 0, "system", func(jctx context.Context, jobID, libID int64) error {
+		defer h.releaseMetaFetch(dedupeKey, claim)
 		return run(jctx, matcher)
 	})
+	claim.bind(jobID)
 	if err != nil {
-		h.metaFetch.Delete(dedupeKey)
+		h.releaseMetaFetch(dedupeKey, claim)
 		slog.Warn("enqueue movie meta fetch", "job", jobType, "key", dedupeKey, "err", err)
 	}
 }

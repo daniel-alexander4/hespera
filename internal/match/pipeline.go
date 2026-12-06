@@ -3,6 +3,7 @@ package match
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -684,7 +685,7 @@ func (m *Matcher) matchAlbums(ctx context.Context, jobID, libraryID int64, force
 		cutoff = forceCutoff
 	}
 	rows, err := m.db.QueryContext(ctx, `
-		SELECT a.id, a.title, a.year, COALESCE(ar.name, '')
+		SELECT a.id, a.title, a.year, COALESCE(ar.name, ''), a.match_checked_at
 		FROM music_albums a
 		LEFT JOIN music_artists ar ON ar.id = a.album_artist_id
 		WHERE a.library_id = ?
@@ -698,15 +699,16 @@ func (m *Matcher) matchAlbums(ctx context.Context, jobID, libraryID int64, force
 	defer rows.Close()
 
 	type albumInfo struct {
-		id     int64
-		title  string
-		year   int
-		artist string
+		id        int64
+		title     string
+		year      int
+		artist    string
+		checkedAt string // the stamp before this run, restored on a transient failure
 	}
 	var albums []albumInfo
 	for rows.Next() {
 		var a albumInfo
-		if err := rows.Scan(&a.id, &a.title, &a.year, &a.artist); err != nil {
+		if err := rows.Scan(&a.id, &a.title, &a.year, &a.artist, &a.checkedAt); err != nil {
 			return err
 		}
 		albums = append(albums, a)
@@ -736,10 +738,20 @@ func (m *Matcher) matchAlbums(ctx context.Context, jobID, libraryID int64, force
 			"UPDATE music_albums SET match_checked_at=? WHERE id=?", stampNow(), a.id)
 
 		if err := m.matchAlbum(ctx, a.id, a.title, a.artist, a.year); err != nil {
-			slog.Warn("match album failed", "album_id", a.id, "title", a.title, "err", err)
-			// Non-fatal: mark as unmatched and continue.
-			_, _ = m.db.ExecContext(ctx,
-				"UPDATE music_albums SET match_status='unmatched' WHERE id=?", a.id)
+			if errors.Is(err, ErrMBUnavailable) || ctx.Err() != nil {
+				// MusicBrainz down/rate limited, or the job was canceled mid-
+				// album: no answer about this album, so put the stamp back and
+				// let the next run try again instead of parking it for the TTL.
+				// WithoutCancel so a canceled job still undoes its own stamp.
+				slog.Warn("match album: no answer, will retry", "album_id", a.id, "title", a.title, "err", err)
+				_, _ = m.db.ExecContext(context.WithoutCancel(ctx),
+					"UPDATE music_albums SET match_checked_at=? WHERE id=?", a.checkedAt, a.id)
+			} else {
+				slog.Warn("match album failed", "album_id", a.id, "title", a.title, "err", err)
+				// Non-fatal: mark as unmatched and continue.
+				_, _ = m.db.ExecContext(ctx,
+					"UPDATE music_albums SET match_status='unmatched' WHERE id=?", a.id)
+			}
 		}
 
 		m.progressSet(ctx, jobID, base+i+1)
