@@ -63,12 +63,13 @@ func (m *Matcher) ReEnrichArtist(ctx context.Context, artistMBID string) (*Artis
 const similarArtistLimit = 18
 
 // SimilarArtists returns related artists (ListenBrainz, highest score first),
-// dropping the reference artist itself and capping the list. Empty on any miss —
-// the section simply doesn't render.
-func (m *Matcher) SimilarArtists(ctx context.Context, artistMBID string) []SimilarArtist {
-	list, ok := m.lb.SimilarArtists(ctx, artistMBID)
-	if !ok {
-		return nil
+// dropping the reference artist itself and capping the list. A definitive miss
+// is an empty, non-nil list (the section simply doesn't render); a failed
+// lookup is an error, so a caller can keep what it already has.
+func (m *Matcher) SimilarArtists(ctx context.Context, artistMBID string) ([]SimilarArtist, error) {
+	list, err := m.lb.SimilarArtists(ctx, artistMBID)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]SimilarArtist, 0, similarArtistLimit)
 	for _, a := range list {
@@ -80,7 +81,7 @@ func (m *Matcher) SimilarArtists(ctx context.Context, artistMBID string) []Simil
 			break
 		}
 	}
-	return out
+	return out, nil
 }
 
 // ExternalArtistMeta is the resolved profile of an out-of-catalog artist for its

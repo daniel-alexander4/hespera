@@ -179,6 +179,45 @@ func TestPlaylistSaveQueue(t *testing.T) {
 	}
 }
 
+// TestPlaylistSaveQueueSkipsPrunedTrack: a queue can outlive a track (a scan
+// pruned it). INSERT OR IGNORE does not cover the FK violation, so the save
+// used to 500. The vanished id must be skipped and positions stay contiguous.
+func TestPlaylistSaveQueueSkipsPrunedTrack(t *testing.T) {
+	h, db := newTestHandler(t)
+	router := h.Router()
+	tracks := seedPlaylistLib(t, db, 3)
+	gone := tracks[2] + 1000
+
+	ids := fmt.Sprintf("%d,%d,%d", tracks[1], gone, tracks[0])
+	rec := postPlaylistForm(t, router, "/music/playlist/create",
+		url.Values{"name": {"Snapshot"}, "track_ids": {ids}})
+	if rec.Code != 200 {
+		t.Fatalf("create with a pruned id: status %d: %s", rec.Code, rec.Body.String())
+	}
+	var created struct {
+		ID    int64 `json:"id"`
+		Count int   `json:"count"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	if created.Count != 2 {
+		t.Fatalf("count = %d, want 2 (pruned id skipped)", created.Count)
+	}
+	var positions []int
+	rows, err := db.Query("SELECT position FROM playlist_tracks WHERE playlist_id=? ORDER BY position", created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p int
+		_ = rows.Scan(&p)
+		positions = append(positions, p)
+	}
+	if fmt.Sprint(positions) != "[1 2]" {
+		t.Fatalf("positions = %v, want [1 2]", positions)
+	}
+}
+
 // seedMixLib builds a seed artist + two in-catalog similar artists with
 // similarity scores and per-track popularity, returning ids.
 func seedMixLib(t *testing.T, db *sql.DB) (seedArtist int64, trackTitlesByArtist map[int64][]string, artistNames map[int64]string, firstSeedTrack int64) {

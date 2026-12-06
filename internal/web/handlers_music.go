@@ -1987,6 +1987,10 @@ func (h *Handler) musicDuplicatesMerge(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := match.MergeAlbums(r.Context(), h.db, targetID, sourceID); err != nil {
+		if errors.Is(err, match.ErrInvalidMerge) {
+			http.Error(w, "invalid merge", 400)
+			return
+		}
 		httpError(w, 500, "internal server error", "merge albums failed", "handler", "musicDuplicatesMerge", "err", err)
 		return
 	}

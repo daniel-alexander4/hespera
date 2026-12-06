@@ -3,6 +3,7 @@ package match
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 )
 
@@ -134,10 +135,23 @@ func betterThan(a, b DuplicateAlbum) bool {
 	return a.ID < b.ID
 }
 
+// ErrInvalidMerge is returned by MergeAlbums for a request that names no valid
+// pair: the same album twice, an album that does not exist, or two albums in
+// different libraries. Callers map it to a client error.
+var ErrInvalidMerge = errors.New("invalid album merge")
+
 // MergeAlbums merges sourceAlbumID into targetAlbumID.
 // Moves all tracks and play history, deletes the source album,
 // and cleans up orphaned artists.
+//
+// It refuses with ErrInvalidMerge when target == source (the moves would be
+// no-ops and the DELETE would then cascade away the album's tracks, play
+// history, playlist entries and lyrics), when either album is missing, and when
+// the two sit in different libraries.
 func MergeAlbums(ctx context.Context, db *sql.DB, targetAlbumID, sourceAlbumID int64) error {
+	if targetAlbumID == sourceAlbumID {
+		return fmt.Errorf("%w: album %d merged into itself", ErrInvalidMerge, sourceAlbumID)
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -149,7 +163,22 @@ func MergeAlbums(ctx context.Context, db *sql.DB, targetAlbumID, sourceAlbumID i
 	if err := tx.QueryRowContext(ctx,
 		"SELECT library_id FROM music_albums WHERE id=?", sourceAlbumID,
 	).Scan(&libraryID); err != nil {
-		return fmt.Errorf("source album not found: %w", err)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: source album %d not found", ErrInvalidMerge, sourceAlbumID)
+		}
+		return fmt.Errorf("load source album: %w", err)
+	}
+	var targetLibraryID int64
+	if err := tx.QueryRowContext(ctx,
+		"SELECT library_id FROM music_albums WHERE id=?", targetAlbumID,
+	).Scan(&targetLibraryID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: target album %d not found", ErrInvalidMerge, targetAlbumID)
+		}
+		return fmt.Errorf("load target album: %w", err)
+	}
+	if targetLibraryID != libraryID {
+		return fmt.Errorf("%w: albums %d and %d are in different libraries", ErrInvalidMerge, targetAlbumID, sourceAlbumID)
 	}
 
 	// Move tracks.

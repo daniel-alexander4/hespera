@@ -38,15 +38,21 @@ func sortEpisodes(eps []seriesEp) {
 	})
 }
 
+// sqlSubstrLen is the length to pass SQLite's substr(x, 1, ?) when comparing a
+// column against prefix. substr counts characters on TEXT, not bytes, so Go's
+// len() over-counts any non-ASCII folder name and the comparison never matches.
+func sqlSubstrLen(prefix string) int {
+	return utf8.RuneCountInString(prefix)
+}
+
 // comicSeries returns the comics in b's own folder (b among them), in order.
 func (h *Handler) comicSeries(ctx context.Context, b bookRow) ([]seriesEp, error) {
 	dir := filepath.Dir(b.absPath)
 	prefix := dir + string(filepath.Separator)
-	// substr counts characters, so the prefix length is in runes, not bytes.
 	rows, err := h.db.QueryContext(ctx, `SELECT id, abs_path FROM books
 		WHERE format IN ('cbz','cbr') AND substr(abs_path, 1, ?) = ?
 		AND library_id = (SELECT library_id FROM books WHERE id=?)`,
-		utf8.RuneCountInString(prefix), prefix, b.id)
+		sqlSubstrLen(prefix), prefix, b.id)
 	if err != nil {
 		return nil, err
 	}

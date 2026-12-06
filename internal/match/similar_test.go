@@ -188,3 +188,38 @@ func TestStoreArtistSimilarStampsOnMiss(t *testing.T) {
 		t.Fatalf("a stamped miss was retried %d times on the next run, want 0", got)
 	}
 }
+
+// TestStoreArtistSimilarKeepsListOnFailure: a failed lookup (5xx, network) is
+// not an answer. It used to write "null" and stamp the row, wiping a good
+// cached list and hiding the loss for a whole TTL. The row must be untouched
+// and the error reported.
+func TestStoreArtistSimilarKeepsListOnFailure(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	m := &Matcher{db: db, lb: &LBClient{client: srv.Client(), labsURL: srv.URL, limiter: ratelimit.New(0)}}
+
+	libRes, _ := db.Exec(`INSERT INTO libraries (name,type,root_path) VALUES ('M','music','/m')`)
+	libID, _ := libRes.LastInsertId()
+	const good = `[{"MBID":"mb-a","Name":"A","Comment":"","Score":5}]`
+	const stamp = "2026-01-01T00:00:00Z"
+	res, _ := db.Exec(`INSERT INTO music_artists (library_id,name,musicbrainz_id,similar_json,similar_fetched_at) VALUES (?,'Someone','mbid-y',?,?)`,
+		libID, good, stamp)
+	id, _ := res.LastInsertId()
+
+	if err := m.StoreArtistSimilar(ctx, id, "mbid-y"); err == nil {
+		t.Fatal("a failed lookup reported no error")
+	}
+	var payload, gotStamp string
+	if err := db.QueryRow(`SELECT similar_json, similar_fetched_at FROM music_artists WHERE id=?`, id).
+		Scan(&payload, &gotStamp); err != nil {
+		t.Fatal(err)
+	}
+	if payload != good || gotStamp != stamp {
+		t.Fatalf("failed lookup rewrote the row: json=%q stamp=%q, want %q / %q", payload, gotStamp, good, stamp)
+	}
+}

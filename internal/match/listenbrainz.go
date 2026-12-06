@@ -3,6 +3,7 @@ package match
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -123,38 +124,51 @@ type lbSimilarArtist struct {
 	Score      int    `json:"score"`
 }
 
+// errLBUnavailable is SimilarArtists' answer when no request can be made (nil
+// client or no MBID): not a "no data" result, so nothing may be cached from it.
+var errLBUnavailable = errors.New("listenbrainz: no client or artist MBID")
+
 // SimilarArtists returns artists related to artistMBID by listening data, highest
-// score first, from the ListenBrainz Labs similar-artists model. ok=false on any
-// miss/error (the labs endpoint is experimental — a 400/empty is treated as "no
-// data", not a hard error). nil-safe receiver, in the house style.
-func (c *LBClient) SimilarArtists(ctx context.Context, artistMBID string) ([]SimilarArtist, bool) {
+// score first, from the ListenBrainz Labs similar-artists model.
+//
+// The error separates "the model answered" from "we could not ask". A 200 (even
+// an empty list), a 400 or a 404 is a definitive answer — the labs endpoint
+// answers 400 for an MBID it has no data on — and returns a non-nil, possibly
+// empty slice with a nil error. A transport failure, any other status or an
+// unreadable body returns an error, so a caller never overwrites a cached list
+// with a blip. nil-safe receiver, in the house style.
+func (c *LBClient) SimilarArtists(ctx context.Context, artistMBID string) ([]SimilarArtist, error) {
 	if c == nil || artistMBID == "" {
-		return nil, false
+		return nil, errLBUnavailable
 	}
 	_ = c.limiter.Wait(ctx)
 	reqURL := fmt.Sprintf("%s/similar-artists/json?artist_mbids=%s&algorithm=%s",
 		c.labsURL, url.QueryEscape(artistMBID), url.QueryEscape(lbSimilarAlgorithm))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
-		return nil, false
+		return nil, err
 	}
 	req.Header.Set("User-Agent", mbUserAgent)
 	req.Header.Set("Accept", "application/json")
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, false
+		return nil, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, false
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusBadRequest, http.StatusNotFound:
+		return []SimilarArtist{}, nil
+	default:
+		return nil, fmt.Errorf("listenbrainz similar-artists: status %d", resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
-		return nil, false
+		return nil, err
 	}
 	var raw []lbSimilarArtist
 	if err := json.Unmarshal(body, &raw); err != nil {
-		return nil, false
+		return nil, fmt.Errorf("listenbrainz similar-artists: decode: %w", err)
 	}
 	out := make([]SimilarArtist, 0, len(raw))
 	for _, a := range raw {
@@ -164,5 +178,5 @@ func (c *LBClient) SimilarArtists(ctx context.Context, artistMBID string) ([]Sim
 		out = append(out, SimilarArtist{MBID: a.ArtistMBID, Name: a.Name, Comment: a.Comment, Score: a.Score})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Score > out[j].Score })
-	return out, true
+	return out, nil
 }

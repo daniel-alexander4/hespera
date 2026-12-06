@@ -215,16 +215,29 @@ func fetchBestLrcLibLyrics(ctx context.Context, title, artist, album string) (*l
 		return got, nil
 	}
 
+	// A failed search is not an answer: the caller caches a nil candidate as a
+	// permanent miss, so when nothing was found and any search errored, return
+	// the error and let the next play ask again. A candidate found by the search
+	// that did answer is still a real hit.
 	candidates := make([]lrcLibCandidate, 0, 12)
+	var searchErr error
 	if c, err := fetchLrcLibSearch(ctx, map[string]string{"track_name": title, "artist_name": artist, "album_name": album}); err == nil {
 		candidates = append(candidates, c...)
+	} else {
+		searchErr = err
 	}
 	if q := strings.TrimSpace(artist + " " + title); q != "" {
 		if c, err := fetchLrcLibSearch(ctx, map[string]string{"q": q}); err == nil {
 			candidates = append(candidates, c...)
+		} else if searchErr == nil {
+			searchErr = err
 		}
 	}
-	return pickBestLrcLibCandidate(candidates, title, artist, album), nil
+	best := pickBestLrcLibCandidate(candidates, title, artist, album)
+	if best == nil && searchErr != nil {
+		return nil, searchErr
+	}
+	return best, nil
 }
 
 func fetchLrcLibGet(ctx context.Context, title, artist, album string) (*lrcLibCandidate, error) {

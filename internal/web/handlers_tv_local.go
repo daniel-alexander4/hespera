@@ -46,7 +46,7 @@ WHERE i.status = 'unmatched' AND i.guessed_title = '' AND f.is_extra = 0`
 	if libraryID > 0 {
 		q += ` AND f.library_id = ? AND substr(f.abs_path, 1, ?) = ?`
 		prefix := dir + string(os.PathSeparator)
-		args = append(args, libraryID, len(prefix), prefix)
+		args = append(args, libraryID, sqlSubstrLen(prefix), prefix)
 	}
 	q += ` ORDER BY f.id LIMIT ?`
 	args = append(args, unidentifiedScanCap)

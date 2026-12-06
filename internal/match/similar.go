@@ -22,15 +22,27 @@ import (
 // added between runs.
 
 // StoreArtistSimilar fetches one artist's similar-artists list and caches it on
-// the row. The fetched-at stamp is written even for an empty or failed result,
-// so a genuine miss (no MBID coverage in the model) is not re-fetched on every
-// view and every run — it waits for the TTL like everything else.
+// the row. The fetched-at stamp is written even for an empty answer, so a
+// genuine miss (no MBID coverage in the model) is not re-fetched on every view
+// and every run — it waits for the TTL like everything else.
+//
+// A FAILED lookup (network, 5xx, unreadable body) writes nothing and returns
+// the error: overwriting the row would replace a good cached list with an empty
+// one and stamp it, hiding the loss for a whole TTL. The unstamped (or stale)
+// row is simply tried again by the next run or view.
 //
 // This is the single writer of similar_json/similar_fetched_at: the lazy
 // per-artist job and the pipeline phase both come through here, so the two can't
 // drift in what they store or how they stamp it.
 func (m *Matcher) StoreArtistSimilar(ctx context.Context, artistID int64, mbid string) error {
-	payload, err := json.Marshal(m.SimilarArtists(ctx, mbid))
+	list, err := m.SimilarArtists(ctx, mbid)
+	if err != nil {
+		return fmt.Errorf("similar artists for %s: %w", mbid, err)
+	}
+	if list == nil {
+		list = []SimilarArtist{}
+	}
+	payload, err := json.Marshal(list)
 	if err != nil {
 		payload = []byte("[]")
 	}
@@ -98,9 +110,10 @@ func (m *Matcher) fetchSimilarArtists(ctx context.Context, jobID, libraryID int6
 		default:
 		}
 		m.progressSet(ctx, jobID, base+i+1)
-		// Per-artist failures are noise, not a failed phase: the stamp written
-		// inside StoreArtistSimilar keeps a persistent miss from being retried
-		// on every run, and the next TTL lapse tries again.
+		// Per-artist failures are noise, not a failed phase: a definitive miss
+		// is stamped inside StoreArtistSimilar so it waits for the TTL, while a
+		// failed lookup leaves the row (and any list it holds) untouched for the
+		// next run to retry.
 		if err := m.StoreArtistSimilar(ctx, a.id, a.mbid); err != nil {
 			slog.Warn("store similar artists", "artist_id", a.id, "err", err)
 		}

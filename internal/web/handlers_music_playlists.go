@@ -151,9 +151,13 @@ func (h *Handler) musicPlaylistCreate(w http.ResponseWriter, r *http.Request) {
 	pos := 0
 	for _, tid := range trackIDs {
 		// OR IGNORE: duplicate ids in a saved queue collapse to the first.
+		// SELECT … FROM music_tracks: a track pruned since the queue was built
+		// inserts nothing (OR IGNORE does not cover FK violations, so a plain
+		// VALUES row would fail the whole save). Either way pos only advances
+		// on a real insert, so positions stay contiguous.
 		r2, err := tx.ExecContext(r.Context(),
-			"INSERT OR IGNORE INTO playlist_tracks (playlist_id, track_id, position) VALUES (?, ?, ?)",
-			playlistID, tid, pos+1)
+			"INSERT OR IGNORE INTO playlist_tracks (playlist_id, track_id, position) SELECT ?, id, ? FROM music_tracks WHERE id = ?",
+			playlistID, pos+1, tid)
 		if err != nil {
 			httpError(w, 500, "internal server error", "insert track failed", "handler", "musicPlaylistCreate", "err", err)
 			return

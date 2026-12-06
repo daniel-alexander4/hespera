@@ -372,9 +372,14 @@ ON CONFLICT(tmdb_id) DO UPDATE SET name=excluded.name, profile_path=excluded.pro
 			tx.Rollback()
 			return err
 		}
+		// TMDB lists an actor once per character, but credits is keyed per
+		// (person, title): a second role would break the key and roll the whole
+		// tx back, marker included. cast is sorted by billing, so DO NOTHING
+		// keeps the actor's top-billed role.
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO credits (person_id, media_type, media_id, character_name, billing_order)
 VALUES (?, 'movie', ?, ?, ?)
+ON CONFLICT(person_id, media_type, media_id) DO NOTHING
 `, cm.ID, movieID, cm.Character, cm.Order); err != nil {
 			tx.Rollback()
 			return err

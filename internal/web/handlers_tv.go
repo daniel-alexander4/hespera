@@ -1833,7 +1833,7 @@ func (h *Handler) tvExtraContext(ctx context.Context, libraryID int64, absPath, 
 SELECT i.series_id FROM tv_series_files f
 JOIN tv_series_identities i ON i.file_id = f.id
 WHERE f.library_id = ? AND i.status = 'matched' AND i.series_id != '' AND substr(f.abs_path, 1, ?) = ?
-LIMIT 1`, libraryID, len(prefix), prefix).Scan(&seriesID)
+LIMIT 1`, libraryID, sqlSubstrLen(prefix), prefix).Scan(&seriesID)
 	return seriesID, epName, filepath.Base(owner)
 }
 

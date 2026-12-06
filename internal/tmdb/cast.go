@@ -87,6 +87,7 @@ ON CONFLICT(tmdb_id) DO UPDATE SET name=excluded.name, profile_path=excluded.pro
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO credits (person_id, media_type, media_id, character_name, billing_order)
 VALUES (?, 'tv', ?, ?, ?)
+ON CONFLICT(person_id, media_type, media_id) DO NOTHING
 `, cm.ID, showID, character, cm.Order); err != nil {
 			tx.Rollback()
 			return err

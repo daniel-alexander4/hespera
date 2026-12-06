@@ -106,6 +106,74 @@ func TestFetchTVCast(t *testing.T) {
 	}
 }
 
+// TestFetchCastActorWithTwoRoles: TMDB lists an actor once per character, but
+// credits is keyed per (person, title). A second role used to break the key and
+// roll back the whole transaction — marker included — so the film was
+// re-fetched on every view. Both cast writers must keep the top-billed role and
+// commit.
+func TestFetchCastActorWithTwoRoles(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/3/movie/550/credits", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"cast":[
+			{"id":7,"name":"Two Roles","profile_path":"","character":"Second","order":3},
+			{"id":7,"name":"Two Roles","profile_path":"","character":"First","order":0},
+			{"id":8,"name":"Other","profile_path":"","character":"Someone","order":1}
+		]}`)
+	})
+	mux.HandleFunc("/3/tv/1396/aggregate_credits", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"cast":[
+			{"id":7,"name":"Two Roles","profile_path":"","order":0,"roles":[{"character":"First"}]},
+			{"id":7,"name":"Two Roles","profile_path":"","order":2,"roles":[{"character":"Second"}]}
+		]}`)
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	ch := make(chan time.Time)
+	close(ch)
+	m := &Matcher{
+		db: db,
+		client: &Client{
+			apiKey: "k", httpClient: srv.Client(),
+			apiBase: srv.URL + "/3", imgBase: srv.URL + "/t/p/w500", limiter: ch,
+		},
+		artDir: filepath.Join(t.TempDir(), "thumbs", "tv"),
+	}
+
+	if err := m.FetchMovieCast(ctx, 550); err != nil {
+		t.Fatalf("FetchMovieCast: %v", err)
+	}
+	var char string
+	if err := db.QueryRow("SELECT character_name FROM credits WHERE media_type='movie' AND media_id=550 AND person_id=7").Scan(&char); err != nil {
+		t.Fatalf("two-role actor credit: %v", err)
+	}
+	if char != "First" {
+		t.Fatalf("two-role actor kept %q, want the top-billed role %q", char, "First")
+	}
+	var n int
+	_ = db.QueryRow("SELECT COUNT(*) FROM credits WHERE media_type='movie' AND media_id=550").Scan(&n)
+	if n != 2 {
+		t.Fatalf("movie credits = %d, want 2", n)
+	}
+	var mk int
+	if err := db.QueryRow("SELECT 1 FROM movie_metadata_cache WHERE entity_key='movie:550:cast'").Scan(&mk); err != nil {
+		t.Fatalf("movie cast marker missing: %v", err)
+	}
+
+	if err := m.FetchTVCast(ctx, 1396); err != nil {
+		t.Fatalf("FetchTVCast: %v", err)
+	}
+	if err := db.QueryRow("SELECT 1 FROM tv_series_metadata_cache WHERE entity_key='show:1396:cast'").Scan(&mk); err != nil {
+		t.Fatalf("tv cast marker missing: %v", err)
+	}
+}
+
 // TestRefetchBackdrop verifies the lazy backfill fetches the backdrop from the
 // wide (w1280) base using the path from cached metadata (no extra TMDB call),
 // writes the art row, and sets the hi-res marker.

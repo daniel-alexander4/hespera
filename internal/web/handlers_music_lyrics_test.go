@@ -203,6 +203,44 @@ func TestMusicLyricsFetchMissIsCached(t *testing.T) {
 	}
 }
 
+// A search that fails (5xx) is not a miss: caching it would make one LRCLIB
+// outage a permanent "no lyrics" for the track. Nothing is cached, and the next
+// request asks the provider again.
+func TestMusicLyricsFetchSearchErrorNotCached(t *testing.T) {
+	h, db := newTestHandler(t)
+	enableLyrics(t, db)
+	id := insertMusicTrack(t, db, "Song", "Band", "Album")
+
+	var hits int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt64(&hits, 1)
+		if strings.Contains(r.URL.Path, "search") {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound) // get: no exact match
+	}))
+	defer srv.Close()
+	orig := lrcLibBaseURL
+	lrcLibBaseURL = srv.URL
+	defer func() { lrcLibBaseURL = orig }()
+
+	code, data := postLyrics(t, h, id)
+	if code != http.StatusBadGateway {
+		t.Fatalf("search error: code=%d data=%v, want 502", code, data)
+	}
+	var rows int
+	_ = db.QueryRow("SELECT COUNT(*) FROM lyrics_cache WHERE track_id=?", id).Scan(&rows)
+	if rows != 0 {
+		t.Fatalf("a failed search was cached (%d rows) — it would never be retried", rows)
+	}
+	before := atomic.LoadInt64(&hits)
+	postLyrics(t, h, id)
+	if atomic.LoadInt64(&hits) == before {
+		t.Fatal("the retry after a failed search did not ask the provider again")
+	}
+}
+
 func TestMusicLyricsFetchBadRequest(t *testing.T) {
 	h, db := newTestHandler(t)
 	enableLyrics(t, db)

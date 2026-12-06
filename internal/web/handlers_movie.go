@@ -782,7 +782,7 @@ func (h *Handler) movieExtraOwner(ctx context.Context, libraryID int64, absPath 
 	_ = h.db.QueryRowContext(ctx, `
 SELECT tmdb_id FROM movie_files
 WHERE library_id = ? AND match_status = 'matched' AND tmdb_id != 0 AND substr(abs_path, 1, ?) = ?
-LIMIT 1`, libraryID, len(prefix), prefix).Scan(&tmdbID)
+LIMIT 1`, libraryID, sqlSubstrLen(prefix), prefix).Scan(&tmdbID)
 	return tmdbID
 }
 

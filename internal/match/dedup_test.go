@@ -3,6 +3,7 @@ package match
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -148,5 +149,49 @@ func TestMergeAlbums(t *testing.T) {
 	}
 	if count != 8 {
 		t.Fatalf("expected 8 tracks on target, got %d", count)
+	}
+}
+
+// TestMergeAlbumsRefusesInvalid: a self-merge moves nothing and then deletes the
+// album, and the FK cascade takes its tracks with it; a missing album or a
+// cross-library pair is just as wrong. Each must be refused with ErrInvalidMerge
+// and leave every row in place.
+func TestMergeAlbumsRefusesInvalid(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	lib := func(root string) int64 {
+		res, err := db.ExecContext(ctx, "INSERT INTO libraries (name, type, root_path) VALUES ('t', 'music', ?)", root)
+		if err != nil {
+			t.Fatalf("insert library: %v", err)
+		}
+		id, _ := res.LastInsertId()
+		return id
+	}
+	libA, libB := lib("/a"), lib("/b")
+	albumA := insertTestAlbum(t, db, libA, "Artist", "Album", 2000, 4, "", "matched")
+	albumB := insertTestAlbum(t, db, libB, "Artist", "Album", 2000, 2, "", "matched")
+
+	cases := []struct {
+		name           string
+		target, source int64
+	}{
+		{"self", albumA, albumA},
+		{"missing target", albumA + albumB + 100, albumA},
+		{"missing source", albumA, albumA + albumB + 100},
+		{"cross library", albumA, albumB},
+	}
+	for _, c := range cases {
+		err := MergeAlbums(ctx, db, c.target, c.source)
+		if !errors.Is(err, ErrInvalidMerge) {
+			t.Errorf("%s: err = %v, want ErrInvalidMerge", c.name, err)
+		}
+	}
+
+	var albums, tracks int
+	_ = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM music_albums").Scan(&albums)
+	_ = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM music_tracks").Scan(&tracks)
+	if albums != 2 || tracks != 6 {
+		t.Fatalf("after refused merges: %d albums, %d tracks; want 2 and 6", albums, tracks)
 	}
 }

@@ -62,9 +62,9 @@ func TestLBSimilarArtists(t *testing.T) {
 	c := NewLBClient(ratelimit.New(0))
 	c.labsURL = srv.URL
 
-	got, ok := c.SimilarArtists(context.Background(), "mb-ref")
-	if !ok {
-		t.Fatal("SimilarArtists ok=false, want true")
+	got, err := c.SimilarArtists(context.Background(), "mb-ref")
+	if err != nil {
+		t.Fatalf("SimilarArtists: %v", err)
 	}
 	if len(got) != 2 {
 		t.Fatalf("len = %d, want 2 (rows missing mbid/name dropped)", len(got))
@@ -76,12 +76,12 @@ func TestLBSimilarArtists(t *testing.T) {
 		t.Fatalf("disambiguation comment not carried: %+v", got[1])
 	}
 
-	if _, ok := c.SimilarArtists(context.Background(), ""); ok {
-		t.Fatal("empty MBID returned ok")
+	if _, err := c.SimilarArtists(context.Background(), ""); err == nil {
+		t.Fatal("empty MBID returned no error")
 	}
 	var nilC *LBClient
-	if _, ok := nilC.SimilarArtists(context.Background(), "mb-ref"); ok {
-		t.Fatal("nil client returned ok")
+	if _, err := nilC.SimilarArtists(context.Background(), "mb-ref"); err == nil {
+		t.Fatal("nil client returned no error")
 	}
 }
 
