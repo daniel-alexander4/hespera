@@ -190,13 +190,28 @@ func (s *Scanner) scanFile(ctx context.Context, libraryID int64, path, format st
 	}
 	size, mtime := st.Size(), st.ModTime().Unix()
 
-	// Unchanged fast-path: same bytes → nothing to re-parse.
-	var have int
+	// Unchanged fast-path: same bytes → nothing to re-parse. One exception: a
+	// PDF row with no page count was stored before PDFMeta read the page tree
+	// (or from a file whose count can't be read) — 0 is the "not yet read"
+	// marker, so it re-probes just the count. Only page_count is written:
+	// title and author stay as stored, so a catalog title set after the scan
+	// (Textbooks) survives, and the cover isn't re-queued. A count that
+	// can't be read costs one bounded probe per walk.
+	var have, havePages int
+	var haveFormat string
 	err = s.DB.QueryRowContext(ctx,
-		"SELECT 1 FROM books WHERE library_id=? AND abs_path=? AND file_size_bytes=? AND mtime_unix=?",
+		"SELECT 1, format, page_count FROM books WHERE library_id=? AND abs_path=? AND file_size_bytes=? AND mtime_unix=?",
 		libraryID, path, size, mtime,
-	).Scan(&have)
+	).Scan(&have, &haveFormat, &havePages)
 	if err == nil && have == 1 {
+		if haveFormat == "pdf" && havePages == 0 {
+			if _, _, n := PDFMeta(path); n > 0 {
+				_, err = s.DB.ExecContext(ctx,
+					"UPDATE books SET page_count=?, updated_at=datetime('now') WHERE library_id=? AND abs_path=?",
+					n, libraryID, path)
+				return err
+			}
+		}
 		return nil
 	}
 
@@ -226,12 +241,14 @@ func (s *Scanner) scanFile(ctx context.Context, libraryID int64, path, format st
 			pages = len(names)
 		}
 	case "pdf":
-		if t, a := PDFMeta(path); t != "" || a != "" {
+		t, a, n := PDFMeta(path)
+		if t != "" || a != "" {
 			if t != "" {
 				title = t
 			}
 			author = a
 		}
+		pages = n
 	}
 
 	_, err = s.DB.ExecContext(ctx, `

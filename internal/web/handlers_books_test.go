@@ -11,7 +11,31 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"hespera/internal/config"
 )
+
+// TestBookViewPDFResumeShowsPageOfCount renders the real book_view.html (the
+// stub tree drops the "of M"): a PDF's stored page count completes the Resume
+// button the way an EPUB's spine count does.
+func TestBookViewPDFResumeShowsPageOfCount(t *testing.T) {
+	db := openTestDB(t)
+	dir := t.TempDir()
+	h, err := New(Deps{Cfg: config.Config{DataDir: dir, MediaRoot: dir}, DB: db})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	<-h.displayBootDone
+	id := insertBook(t, db, "/b/calc.pdf", "pdf", "Calculus Volume 1", "OpenStax", 873)
+	if _, err := db.Exec("INSERT INTO book_reading_progress(book_id,spine_index,scroll_fraction) VALUES(?,4,0)", id); err != nil {
+		t.Fatal(err)
+	}
+	rr := httptest.NewRecorder()
+	h.bookView(rr, httptest.NewRequest(http.MethodGet, "/books/view?id="+strconv.FormatInt(id, 10), nil))
+	if body := rr.Body.String(); !strings.Contains(body, "Resume — Page 5 of 873") {
+		t.Fatalf("PDF resume must read \"Page 5 of 873\": %s", body)
+	}
+}
 
 func insertBook(t *testing.T, db *sql.DB, absPath, format, title, author string, pages int) int64 {
 	t.Helper()

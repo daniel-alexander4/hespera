@@ -491,11 +491,11 @@ Citations here use file + function names (stable) rather than line numbers
 ### Path & ownership
 - One row per file in `books` (`UNIQUE(library_id, abs_path)`), `format` = `epub` | `cbz` | `cbr` | `pdf` (readable; a comic's zip-or-RAR is read from its bytes, not its extension) | `mobi`/`azw`/`azw3`/`fb2` (Tier 2: listed, not readable) | `''` (recognized extension but unparseable — corrupt Tier-1). **No matching and no external metadata** — everything on the row is embedded (EPUB OPF title/creator, PDF Info dict) or filename-derived (underscores read as spaces), so *everything* re-derives on rescan except reading progress.
 - Books → Free books, Sheet music and Comics only **write files** into a Books library (`Project Gutenberg/…`, `Sheet Music/…`, `Comics/…`) and scan them with `bookscan.ScanFile` — including files the user downloaded in their own browser, picked up from the Downloads folder (`internal/incoming`) or uploaded; the rows they produce are ordinary `books` rows with nothing on them about where the file came from. A sheet-music PDF's title is LilyPond's UTF-16 Info string, read through PDF octal escapes.
-- `page_count` = spine items (EPUB) / image pages (CBZ/CBR); 0 = unknown (PDF, Tier 2).
+- `page_count` = spine items (EPUB) / image pages (CBZ/CBR) / the page tree's `/Count` (PDF, read by following the file's own xref chain — `bookscan.PDFMeta`, which finds the Info dict the same way); 0 = unknown (Tier 2, or a PDF whose structure can't be followed).
 - The reader re-parses the archive on open (spine/page list is **not** stored) — books are small and a zip central-directory read is milliseconds, so there is no stored reading-order blob to go stale.
 
 ### Scan logic (`internal/bookscan/scanner.go`)
-- Walk skips dot-dirs, dot-files, and `@eaDir`. Unchanged (size+mtime) = pure skip; changed bytes re-parse and reset `thumb_path` to `''` so the chained `book_thumb` job regenerates the cover.
+- Walk skips dot-dirs, dot-files, and `@eaDir`. Unchanged (size+mtime) = pure skip — except a PDF row with `page_count=0` (stored before the count was read), which re-probes **only** the count and writes only `page_count` (title/author/thumb untouched, so a title set after the scan survives); changed bytes re-parse and reset `thumb_path` to `''` so the chained `book_thumb` job regenerates the cover.
 - A corrupt Tier-1 file degrades to `format=''` (listed with a generic cover, no Read button) and **never fails the scan**.
 - Scan chain: `book_scan` → `book_thumb`. No probe/match/integrity/loudness — books never touch ffmpeg outside the cover thumb.
 

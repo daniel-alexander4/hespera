@@ -211,7 +211,7 @@ func TestPDFMeta(t *testing.T) {
 	if err := os.WriteFile(p, []byte(pdf), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	title, author := PDFMeta(p)
+	title, author, _ := PDFMeta(p)
 	if title != "A (Real) Title" || author != "Bob Writer" {
 		t.Fatalf("meta = %q / %q", title, author)
 	}
@@ -224,7 +224,7 @@ func TestPDFMetaHexUTF16(t *testing.T) {
 	if err := os.WriteFile(p, []byte(pdf), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	title, _ := PDFMeta(p)
+	title, _, _ := PDFMeta(p)
 	if title != "Titre" {
 		t.Fatalf("title = %q, want Titre", title)
 	}
@@ -241,7 +241,7 @@ func TestPDFMetaOctalEscapes(t *testing.T) {
 	if err := os.WriteFile(p, []byte(pdf), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	title, author := PDFMeta(p)
+	title, author, _ := PDFMeta(p)
 	if title != "Vocalise № 1" {
 		t.Fatalf("title = %q", title)
 	}
@@ -255,7 +255,7 @@ func TestPDFMetaGarbage(t *testing.T) {
 	if err := os.WriteFile(p, []byte("not a pdf at all"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if title, author := PDFMeta(p); title != "" || author != "" {
+	if title, author, _ := PDFMeta(p); title != "" || author != "" {
 		t.Fatalf("meta = %q / %q, want empty", title, author)
 	}
 }

@@ -363,9 +363,10 @@ func (h *Handler) addTextbook(ctx context.Context, slug string) (addResult, int)
 		slog.Warn("openstax add: ingest failed", "slug", b.Slug, "err", err)
 		return fail(http.StatusInternalServerError, "The book was saved but couldn't be added to the library: "+err.Error())
 	}
-	// OpenStax's own title and authors, not the PDF's: the scanner reads
-	// only the ends of a PDF, and in a textbook the last /Title there is a
-	// drawing's layer name ("Layer 1", Calculus Volume 1, Dec 2026; /pending 23).
+	// OpenStax's own title and authors, not the PDF's: the catalog names
+	// every author, and the PDF's Info dict carries none worth listing.
+	// (The scanner once listed Calculus Volume 1 as "Layer 1"; PDFMeta now
+	// follows the trailer to the real Info dict.)
 	if _, err := h.db.ExecContext(dctx, `UPDATE books SET title=?, author=? WHERE id=?`, b.Title, b.Byline(), bookID); err != nil {
 		slog.Warn("openstax add: couldn't set the title", "slug", b.Slug, "err", err)
 	}

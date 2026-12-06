@@ -313,7 +313,8 @@ CREATE TABLE IF NOT EXISTS photo_playback_progress (
 -- provider matching — all metadata is embedded (EPUB OPF, CBZ page list, PDF
 -- Info dict) or filename-derived. format '' = recognized-but-unreadable
 -- (corrupt Tier-1 file); Tier-2 formats (mobi/azw3/fb2/cbr) keep their format
--- string but have no reader. page_count = spine items (epub) / pages (cbz).
+-- string but have no reader. page_count = spine items (epub) / pages (cbz,
+-- cbr, pdf — a PDF's from its page tree's /Count; 0 = unknown).
 CREATE TABLE IF NOT EXISTS books (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   library_id INTEGER NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
