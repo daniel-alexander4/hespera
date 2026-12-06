@@ -15,7 +15,25 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { after } = require('node:test');
 const { JSDOM } = require('jsdom');
+
+// Every window loadController opens stays open until the file's last test is
+// done, then closes here. jsdom backs a window's setInterval with a real Node
+// timer, so a controller that polls (hesplay's app) or arms a page-lifetime
+// watchdog (media_player's stall check) keeps the process alive after every
+// test has passed: those two files used to print all ok and never exit, which
+// hung `node --test test/js/`. window.close() stops the window's timers. A
+// root-level `after` (not afterEach) because a test may hold one window across
+// several awaits, and closing mid-file would kill a window another test still
+// reads. This is a harness leak, not a page one: media_player clears its timers
+// on turbo:before-cache, and hesplay's poll is meant to live as long as its page.
+const openWindows = [];
+after(() => {
+  for (const w of openWindows.splice(0)) {
+    try { w.close(); } catch (e) { /* already closed */ }
+  }
+});
 
 const STATIC_DIR = path.join(__dirname, '..', '..', 'web', 'static');
 // hesplay's PWA is a second, separate front end in the same repo. It had no
@@ -83,6 +101,7 @@ function makeFetch(routes) {
 function loadController(file, { html, url = 'http://localhost/', stubs = {}, storage = {}, dir = STATIC_DIR } = {}) {
   const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true });
   const { window } = dom;
+  openWindows.push(window);
 
   // Seed localStorage before the script runs — the players read persisted prefs
   // (volume, boost, skip-auto) at init.
