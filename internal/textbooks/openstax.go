@@ -24,6 +24,11 @@ type Book struct {
 	License  string   `json:"license,omitempty"`
 	PDF      string   `json:"pdf"`
 	Cover    string   `json:"cover,omitempty"`
+	// UUID is the book's id in OpenStax's content archive, which the EPUB is
+	// built from. Empty in a catalog saved before the EPUB path existed, and
+	// for a book the CMS gives none (one of 130 in Dec 2026): such a book is
+	// added as its PDF.
+	UUID string `json:"uuid,omitempty"`
 }
 
 // slugPattern is an OpenStax book slug, the Add form's key. Lowercase letters
@@ -67,7 +72,7 @@ func ShortLicense(name string) string {
 func catalogQuery() string {
 	return "/apps/cms/api/v2/pages/?" + url.Values{
 		"type":   {"books.Book"},
-		"fields": {"title,book_state,cover_url,high_resolution_pdf_url,authors,book_subjects,license_name"},
+		"fields": {"title,book_state,cover_url,high_resolution_pdf_url,authors,book_subjects,license_name,book_uuid"},
 		"limit":  {"250"},
 	}.Encode()
 }
@@ -111,6 +116,7 @@ func ParseCatalog(data []byte) ([]Book, error) {
 			Cover   string `json:"cover_url"`
 			PDF     string `json:"high_resolution_pdf_url"`
 			License string `json:"license_name"`
+			UUID    string `json:"book_uuid"`
 			Authors []struct {
 				Value struct {
 					Name string `json:"name"`
@@ -136,6 +142,9 @@ func ParseCatalog(data []byte) ([]Book, error) {
 		b := Book{Slug: it.Meta.Slug, Title: title, License: clean(it.License), PDF: it.PDF}
 		if onAssets(it.Cover) {
 			b.Cover = it.Cover
+		}
+		if u := strings.ToLower(strings.TrimSpace(it.UUID)); uuidPattern.MatchString(u) {
+			b.UUID = u
 		}
 		for _, a := range it.Authors {
 			if n := clean(a.Value.Name); n != "" && len(b.Authors) < 8 {

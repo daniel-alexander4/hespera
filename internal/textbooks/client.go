@@ -1,6 +1,7 @@
 // Package textbooks is Books → Textbooks' view of the outside: OpenStax
 // (Rice University's open college textbooks, whose catalog Hespera downloads
-// and whose PDFs it adds to the library) and the Open Textbook Library (the
+// and whose books it adds to the library as EPUBs built from OpenStax's
+// online edition, or as the PDF when there is none) and the Open Textbook Library (the
 // University of Minnesota's catalog of open textbooks, searched through its
 // JSON API and opened in the user's browser, because each book lives on
 // whatever site published it). See CLAUDE.md.

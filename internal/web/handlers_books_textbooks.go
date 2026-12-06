@@ -3,8 +3,11 @@ package web
 // Books → Textbooks: open college textbooks from two catalogs.
 //
 //   - OpenStax (Rice University; CC BY, some CC BY-NC-SA) gets Free books'
-//     whole treatment: its catalog is downloaded on Set up, and Add downloads
-//     a book's PDF from OpenStax's own asset host into the Books library.
+//     whole treatment: its catalog is downloaded on Set up, and Add builds the
+//     book as an EPUB from OpenStax's online edition (real MathML, so every
+//     formula survives) into the Books library — or, when OpenStax has no
+//     online edition of it or the build fails, downloads its PDF from
+//     OpenStax's own asset host. EPUB over PDF: see CLAUDE.md.
 //   - The Open Textbook Library (University of Minnesota) is searched live
 //     through its API when the user submits a search. It is a catalog, not a
 //     host — each book lives on whatever site published it — so each result
@@ -28,6 +31,7 @@ import (
 	"strings"
 	"time"
 
+	"hespera/internal/bookscan"
 	"hespera/internal/gutenberg"
 	"hespera/internal/pathguard"
 	"hespera/internal/textbooks"
@@ -49,6 +53,7 @@ const (
 type textbooksFetcher interface {
 	Catalog(ctx context.Context, w io.Writer) error
 	PDF(ctx context.Context, b textbooks.Book, w io.Writer) error
+	EPUB(ctx context.Context, b textbooks.Book, w io.Writer) error
 	SearchOTL(ctx context.Context, q string) ([]textbooks.OTLBook, int, error)
 }
 
@@ -197,12 +202,12 @@ func (h *Handler) textbookCards(ctx context.Context, lib bookLibrary, books []te
 	out := make([]textbookCard, 0, len(books))
 	for _, b := range books {
 		c := textbookCard{Slug: b.Slug, Title: b.Title, Byline: b.Byline(), License: textbooks.ShortLicense(b.License), Cover: b.Cover}
-		if dst, err := textbookDestination(lib, b); err == nil {
-			if _, err := os.Stat(dst); err == nil {
+		if base, err := textbookBase(lib, b); err == nil {
+			if dst := textbookPresent(base); dst != "" {
 				c.InLibrary = true
 				c.BookID = h.bookIDAt(ctx, lib.ID, dst)
 			} else {
-				c.Downloading = h.textbookBusy(dst)
+				c.Downloading = h.textbookBusy(base)
 			}
 		}
 		out = append(out, c)
@@ -210,16 +215,39 @@ func (h *Handler) textbookCards(ctx context.Context, lib bookLibrary, books []te
 	return out
 }
 
-// textbookDestination is <library>/Textbooks/<Title>.pdf.
-func textbookDestination(lib bookLibrary, b textbooks.Book) (string, error) {
-	dst := filepath.Join(lib.Root, textbooks.Folder, gutenberg.SafeName(b.Title, b.Slug)+".pdf")
-	if !pathguard.WithinRoot(dst, lib.Root) {
+// textbookBase is <library>/Textbooks/<Title>, without an extension: the
+// book is saved there as .epub, or as .pdf when it has to be the PDF.
+func textbookBase(lib bookLibrary, b textbooks.Book) (string, error) {
+	base := filepath.Join(lib.Root, textbooks.Folder, gutenberg.SafeName(b.Title, b.Slug))
+	if !pathguard.WithinRoot(base+".epub", lib.Root) {
 		return "", errors.New("destination escapes the library")
 	}
-	return dst, nil
+	return base, nil
 }
 
-// textbookBusy reports whether a download into dst is running.
+// textbookPresent is the copy of a book already in the library, the EPUB
+// first; "" when there is none.
+func textbookPresent(base string) string {
+	for _, ext := range []string{".epub", ".pdf"} {
+		if _, err := os.Stat(base + ext); err == nil {
+			return base + ext
+		}
+	}
+	return ""
+}
+
+// catalogHasArchiveIDs reports whether the saved catalog came from a fetch
+// that asked for archive ids.
+func catalogHasArchiveIDs(books []textbooks.Book) bool {
+	for _, b := range books {
+		if b.UUID != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// textbookBusy reports whether a download into base is running.
 func (h *Handler) textbookBusy(dst string) bool {
 	h.textbookMu.Lock()
 	defer h.textbookMu.Unlock()
@@ -333,7 +361,7 @@ func (h *Handler) addTextbook(ctx context.Context, slug string) (addResult, int)
 	if !ok {
 		return fail(http.StatusConflict, "Set up a Books library first.")
 	}
-	dst, err := textbookDestination(lib, b)
+	base, err := textbookBase(lib, b)
 	if err != nil {
 		slog.Error("openstax add: destination escaped the library", "slug", b.Slug, "err", err)
 		return fail(http.StatusInternalServerError, "Couldn't work out where to save this book.")
@@ -344,19 +372,29 @@ func (h *Handler) addTextbook(ctx context.Context, slug string) (addResult, int)
 	dctx, cancel := context.WithTimeout(h.bgCtx, textbookDownloadTimeout)
 	defer cancel()
 	state := "present"
-	if _, err := os.Stat(dst); errors.Is(err, os.ErrNotExist) {
-		if !h.claimTextbook(dst) {
+	dst := textbookPresent(base)
+	if dst == "" {
+		if !h.claimTextbook(base) {
 			return fail(http.StatusConflict, "This book is already downloading.")
 		}
-		err := h.downloadTextbook(dctx, b, dst)
-		h.releaseTextbook(dst)
+		if b.UUID == "" && !catalogHasArchiveIDs(h.openstax.Books()) {
+			// A catalog saved before the EPUB path has no archive ids; one
+			// refresh gets them, and failing it only means the PDF. (A
+			// current catalog without an id for this one book is OpenStax's
+			// answer, so it isn't re-fetched on every Add.)
+			if err := h.refreshOpenStax(dctx); err != nil {
+				slog.Warn("openstax add: catalog refresh for the book's archive id failed", "slug", b.Slug, "err", err)
+			} else if nb, ok := h.openstax.Book(b.Slug); ok {
+				b = nb
+			}
+		}
+		dst, err = h.downloadTextbook(dctx, b, base)
+		h.releaseTextbook(base)
 		if err != nil {
 			slog.Warn("openstax add", "slug", b.Slug, "outcome", "failed", "err", err)
 			return fail(http.StatusBadGateway, "Couldn't add this book: "+err.Error())
 		}
 		state = "added"
-	} else if err != nil {
-		return fail(http.StatusInternalServerError, "Couldn't check your library: "+err.Error())
 	}
 	bookID, err := h.ingest(dctx, lib, dst)
 	if err != nil {
@@ -374,24 +412,60 @@ func (h *Handler) addTextbook(ctx context.Context, slug string) (addResult, int)
 	return addResult{OK: true, State: state, BookID: bookID, Href: bookReaderHref(bookID)}, http.StatusOK
 }
 
-// downloadTextbook downloads b's PDF into a hidden temp beside dst, checks
-// it is a PDF, and renames it into place.
-func (h *Handler) downloadTextbook(ctx context.Context, b textbooks.Book, dst string) error {
-	dir := filepath.Dir(dst)
+// downloadTextbook saves book b at base: as an EPUB built from OpenStax's
+// online edition when the catalog gives the book's archive id, else — or
+// when that build fails for any reason but the server stopping — as its PDF.
+// It returns the path written.
+func (h *Handler) downloadTextbook(ctx context.Context, b textbooks.Book, base string) (string, error) {
+	dir := filepath.Dir(base)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+		return "", err
 	}
 	if _, err := pathguard.ResolveExistingUnderRoot(h.cfg.MediaRoot, dir); err != nil {
-		return fmt.Errorf("the library folder leads outside your media folder")
+		return "", fmt.Errorf("the library folder leads outside your media folder")
 	}
 	sweepStaleDownloads(dir)
-	tmp, err := os.CreateTemp(dir, ".hespera-dl-*")
+	if b.UUID != "" {
+		err := h.saveTextbookAs(ctx, base+".epub", func(w io.Writer) error {
+			return h.textbooksClient().EPUB(ctx, b, w)
+		}, func(tmp string) error {
+			if _, err := bookscan.ParseEPUB(tmp); err != nil {
+				return fmt.Errorf("the EPUB built from OpenStax's online edition didn't read back: %w", err)
+			}
+			return nil
+		})
+		if err == nil {
+			return base + ".epub", nil
+		}
+		if ctx.Err() != nil {
+			return "", err
+		}
+		slog.Warn("openstax add: no EPUB, adding the PDF", "slug", b.Slug, "err", err)
+	}
+	err := h.saveTextbookAs(ctx, base+".pdf", func(w io.Writer) error {
+		return h.textbooksClient().PDF(ctx, b, w)
+	}, func(tmp string) error {
+		if !fileIsPDF(tmp) {
+			return errors.New("OpenStax didn't send a PDF")
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return base + ".pdf", nil
+}
+
+// saveTextbookAs writes one copy into a hidden temp beside dst, checks it,
+// and renames it into place.
+func (h *Handler) saveTextbookAs(ctx context.Context, dst string, fill func(io.Writer) error, check func(tmp string) error) error {
+	tmp, err := os.CreateTemp(filepath.Dir(dst), ".hespera-dl-*")
 	if err != nil {
 		return err
 	}
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
-	err = h.textbooksClient().PDF(ctx, b, tmp)
+	err = fill(tmp)
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
@@ -401,8 +475,8 @@ func (h *Handler) downloadTextbook(ctx context.Context, b textbooks.Book, dst st
 	if err != nil {
 		return err
 	}
-	if !fileIsPDF(tmpName) {
-		return errors.New("OpenStax didn't send a PDF")
+	if err := check(tmpName); err != nil {
+		return err
 	}
 	if _, err := os.Stat(dst); err == nil {
 		return nil

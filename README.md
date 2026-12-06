@@ -733,10 +733,15 @@ read and share (CC BY, a few CC BY-NC-SA): calculus, physics, biology,
 chemistry, economics, history, nursing and more, some in Spanish. **Set up**
 downloads OpenStax's list of books (about 1 MB) and creates the Books library
 if there isn't one. After that you can browse by subject or search by title,
-subject or author. **Add** downloads the book's PDF from OpenStax into
-`<library>/Textbooks/<Title>.pdf`, and the book is listed under OpenStax's own
-title and authors. A textbook runs to 20–120 MB; the download carries on if
-you leave the page, and the card shows it as downloading until it's in.
+subject or author. **Add** builds the book as an EPUB from OpenStax's online
+edition into `<library>/Textbooks/<Title>.epub`, with the equations as real
+math markup rather than pictures of them, every figure, the chapters as the
+contents, and a title page that credits OpenStax and names the licence. When
+OpenStax has no online edition of a book, or the build fails, Add downloads its
+PDF instead, as `<Title>.pdf`. Either way the book is listed under OpenStax's
+own title and authors. A textbook runs to 20–120 MB and takes from about 20
+seconds to a minute; it carries on if you leave the page, and the card shows it
+as downloading until it's in.
 
 The **Open Textbook Library**, from the University of Minnesota, lists about
 2,000 open textbooks from many publishers, reviewed by faculty. It is a
