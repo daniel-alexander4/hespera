@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -363,5 +365,66 @@ func TestFreeAudiobooksPagesThroughTheSearch(t *testing.T) {
 	fake.total = 2
 	if _, body := getPage(t, h, "/audiobooks/free"); strings.Contains(body, `class="pagination"`) {
 		t.Fatal("a one-page search shows a pager")
+	}
+}
+
+// A part whose bytes aren't the archive's (its SHA-1 differs) fails the add
+// before anything is joined, and leaves nothing in the library folder.
+func TestFreeAudiobooksAddRefusesAPartThatDoesntMatchTheArchive(t *testing.T) {
+	h, fake, root := newLibrivoxHandler(t, true)
+	twoPartBook(t, fake)
+	sum := func(b []byte) string { s := sha1.Sum(b); return hex.EncodeToString(s[:]) }
+	p1, p2 := fake.bodies["ArtOfWarPart1_librivox.m4b"], fake.bodies["ArtOfWarPart2_librivox.m4b"]
+	fake.files["art_of_war_librivox"] = []iarchive.File{
+		{Name: "ArtOfWarPart1_librivox.m4b", Size: int64(len(p1)), SHA1: sum(p1)},
+		// The archive lists part 2 with another file's hash: what arrives isn't its copy.
+		{Name: "ArtOfWarPart2_librivox.m4b", Size: int64(len(p2)), SHA1: sum([]byte("something else"))},
+	}
+	code, res := postAdd(t, h, context.Background(), "art_of_war_librivox")
+	if code != http.StatusBadGateway || res.OK || !strings.Contains(res.Message, "doesn't match the Internet Archive's copy") {
+		t.Fatalf("add answered %d %+v", code, res)
+	}
+	var n int
+	if err := h.db.QueryRow(`SELECT COUNT(*) FROM audiobooks`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("audiobooks rows = %d (%v)", n, err)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(root, librivox.Folder)); len(entries) != 0 {
+		t.Fatalf("folder holds %v", entries)
+	}
+}
+
+// The stale-temp sweep judges a temp folder by the newest thing inside it: a
+// live add that has been writing one part for over an hour leaves the folder's
+// own mtime old, and must not be deleted under it. An abandoned one still goes.
+func TestSweepStaleDownloadsKeepsAFolderStillBeingWritten(t *testing.T) {
+	dir := t.TempDir()
+	old := time.Now().Add(-2 * staleTempAge)
+	mk := func(name string, partOld bool) string {
+		tmp := filepath.Join(dir, name)
+		if err := os.Mkdir(tmp, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		part := filepath.Join(tmp, "part01.m4b")
+		if err := os.WriteFile(part, []byte("audio"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if partOld {
+			if err := os.Chtimes(part, old, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Chtimes(tmp, old, old); err != nil { // after the write, which moved it
+			t.Fatal(err)
+		}
+		return tmp
+	}
+	live := mk(".hespera-dl-live", false)
+	dead := mk(".hespera-dl-dead", true)
+	sweepStaleDownloads(dir)
+	if _, err := os.Stat(filepath.Join(live, "part01.m4b")); err != nil {
+		t.Fatalf("the live add's folder was swept: %v", err)
+	}
+	if _, err := os.Stat(dead); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the abandoned folder survived: %v", err)
 	}
 }

@@ -43,6 +43,7 @@
   let currentTrackReported = false;
   let karaokeLines = [];
   let karaokeToken = 0; // guards a stale lyrics fetch from overwriting a newer track
+  let queueToken = 0; // guards a stale /music/queue reply from replacing a newer queue (or a stop)
   // Per-song lyrics overrides (track id → on/off), flipped by the transport's
   // Lyrics button. In-memory for the session: the global lyrics_enabled setting
   // stays the default for every track without an entry here. An explicit "on"
@@ -56,6 +57,11 @@
   // playing. Only a *different* play request (new params) re-loads. Cleared on
   // stop so the same queue can be started again afterwards.
   let loadedAutoload = null;
+  // The action of the Turbo visit now in progress (turbo:visit), consumed by the
+  // next bindView. 'advance'/'replace' is a fresh navigation the user asked for,
+  // so the same Play All / Shuffle URL plays again; 'restore' (Back/Forward) and a
+  // repeat turbo:load with no visit keep the loadedAutoload guard.
+  let visitAction = null;
 
   const curTime = () => audio.currentTime || 0;
   const curDur = () => audio.duration;
@@ -259,6 +265,7 @@
     currentPos = -1;
     currentTrackReported = true;
     loadedAutoload = null; // a fresh start after stop should autoload again
+    queueToken++; // a queue reply still in flight must not restart playback
     if (hasMediaSession) {
       try {
         navigator.mediaSession.metadata = null;
@@ -455,9 +462,11 @@
   // applied client-side exactly as the old player page did.
   const loadQueue = (queryString, opts) => {
     const o = opts || {};
+    const token = ++queueToken;
     fetch('/music/queue?' + queryString, { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('queue ' + r.status))))
       .then((data) => {
+        if (token !== queueToken) return; // a newer load (or a stop) took over
         const next = (data && data.tracks) || [];
         if (!next.length) return;
         // Report the outgoing track against the CURRENT queue before swapping —
@@ -811,7 +820,9 @@
     // data-autoload, and reloading would interrupt the current track and restart
     // from the beginning. Only a genuinely new request (different params) loads.
     const autoload = page.getAttribute('data-autoload');
-    if (autoload && autoload !== loadedAutoload) {
+    const freshVisit = visitAction !== null && visitAction !== 'restore';
+    visitAction = null;
+    if (autoload && (autoload !== loadedAutoload || freshVisit)) {
       loadedAutoload = autoload;
       playFromHref('?' + autoload);
     }
@@ -953,8 +964,12 @@
 
   // Re-bind the now-playing view + refresh the header on every Turbo visit
   // (turbo:load fires on the initial load too).
+  document.addEventListener('turbo:visit', (e) => {
+    visitAction = (e.detail && e.detail.action) || 'advance';
+  });
   document.addEventListener('turbo:load', () => {
     bindView();
+    visitAction = null; // consumed even on a page with no player view
     updateHeader();
   });
 

@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -803,7 +804,11 @@ func (h *Handler) releaseFreeAdd(dst string) {
 }
 
 // sweepStaleDownloads removes temps a crashed or killed add left behind — a
-// file, or the folder a zipped sheet-music piece was being unpacked into.
+// file, or a folder (a zipped sheet-music piece being unpacked, a LibriVox
+// book's parts). A temp is stale only when nothing in it has been written for
+// staleTempAge: a folder's own mtime moves only when an entry is added or
+// removed, so a live add writing into one part for over an hour would
+// otherwise read as abandoned and be deleted out from under it.
 func sweepStaleDownloads(dir string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -814,8 +819,9 @@ func sweepStaleDownloads(dir string) {
 		if !strings.HasPrefix(e.Name(), ".hespera-dl-") {
 			continue
 		}
-		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > staleTempAge {
-			if os.RemoveAll(filepath.Join(dir, e.Name())) == nil {
+		path := filepath.Join(dir, e.Name())
+		if newest := newestModTime(path); !newest.IsZero() && time.Since(newest) > staleTempAge {
+			if os.RemoveAll(path) == nil {
 				removed++
 			}
 		}
@@ -823,4 +829,20 @@ func sweepStaleDownloads(dir string) {
 	if removed > 0 {
 		slog.Info("gutenberg: removed stale download temps", "dir", dir, "count", removed)
 	}
+}
+
+// newestModTime is the latest mtime of path or anything under it; zero when
+// none of it can be read.
+func newestModTime(path string) time.Time {
+	var newest time.Time
+	_ = filepath.WalkDir(path, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if info, err := d.Info(); err == nil && info.ModTime().After(newest) {
+			newest = info.ModTime()
+		}
+		return nil
+	})
+	return newest
 }

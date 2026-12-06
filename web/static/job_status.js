@@ -57,7 +57,8 @@ function initJobStatus() {
     clearTimers[id] = setTimeout(() => { const e = statusEl(id); if (e) { e.hidden = true; e.textContent = ''; } }, 6000);
   }
 
-  const schedule = (ms) => { clearTimeout(timer); timer = setTimeout(poll, ms); };
+  let stopped = false; // set when the page goes; an in-flight poll must not reschedule
+  const schedule = (ms) => { if (stopped) return; clearTimeout(timer); timer = setTimeout(poll, ms); };
 
   async function poll() {
     let data = null;
@@ -67,6 +68,7 @@ function initJobStatus() {
         if (res.ok) data = await res.json();
       } catch (_) {}
     }
+    if (stopped) return; // the page went while the reply was in flight
     let active = false;
     rowEls.forEach((el) => {
       const id = el.getAttribute('data-lib-status');
@@ -100,10 +102,19 @@ function initJobStatus() {
     });
   });
 
-  document.addEventListener('turbo:before-cache', () => {
+  // Stop on leaving the page. turbo:before-cache alone misses a non-GET form
+  // submit (Turbo doesn't cache that snapshot, so the event never fires);
+  // turbo:before-render fires on every render. First one wins, both go.
+  const leave = () => {
+    document.removeEventListener('turbo:before-cache', leave);
+    document.removeEventListener('turbo:before-render', leave);
     clearTimeout(timer);
+    timer = null;
     Object.values(clearTimers).forEach(clearTimeout);
-  }, { once: true });
+    stopped = true;
+  };
+  document.addEventListener('turbo:before-cache', leave);
+  document.addEventListener('turbo:before-render', leave);
 
   poll(); // pick up any in-flight job on load
 }

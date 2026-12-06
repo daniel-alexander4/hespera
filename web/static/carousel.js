@@ -73,4 +73,5 @@
 
   document.addEventListener('turbo:load', init);
   document.addEventListener('turbo:before-cache', teardown);
+  document.addEventListener('turbo:before-render', teardown); // before-cache is skipped after a non-GET submit
 })();

@@ -308,10 +308,10 @@ func (h *Handler) downloadLibrivox(ctx context.Context, b librivox.Book, dst str
 	paths := make([]string, len(parts))
 	for i, p := range parts {
 		paths[i] = filepath.Join(tmp, fmt.Sprintf("part%02d.m4b", i+1))
-		if err := downloadTo(ctx, src, b.ID, p.Name, paths[i], librivox.MaxPartBytes); err != nil {
-			if errors.Is(err, iarchive.ErrTooLarge) {
-				return fmt.Errorf("part %d is larger than %d MB", i+1, librivox.MaxPartBytes>>20)
-			}
+		// Checked against the archive's size and SHA-1, like every other
+		// archive.org download: a truncated or altered part is refused here
+		// rather than joined into the book.
+		if err := downloadChecked(ctx, src, b.ID, p, paths[i], librivox.MaxPartBytes); err != nil {
 			return err
 		}
 	}

@@ -1331,3 +1331,39 @@ test('audiobook progress beacons hit the audiobook endpoint', async () => {
   video.dispatchEvent(new env.window.Event('timeupdate'));
   assert.ok(env.beacons.some((b) => b.url.indexOf('/audiobook/playback-progress') >= 0));
 });
+
+
+// The session reply arrives only when the test releases it.
+function deferredSessionFetch(body) {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const calls = [];
+  const fn = async (url, opts) => {
+    calls.push({ url: String(url), opts: opts || {} });
+    if (String(url).indexOf('playback-session') >= 0) {
+      await gate;
+      return { ok: true, json: async () => body };
+    }
+    return { ok: true, json: async () => ({ ok: false }), text: async () => '{}' };
+  };
+  fn.calls = calls;
+  return { fn, release };
+}
+
+// before-cache is the usual teardown; before-render is the only one Turbo fires
+// after a non-GET form submit (it doesn't cache that page).
+for (const ev of ['turbo:before-cache', 'turbo:before-render']) {
+  test(`leaving the player (${ev}) before the session reply arrives builds no pipeline and plays nothing`, async () => {
+    const Hls = makeMockHls();
+    const d = deferredSessionFetch(session({ protocol: 'hls', url: '/stream/tv-hls/7/manifest.m3u8' }));
+    const env = await boot({ stubs: { Hls, fetch: d.fn } });
+    const video = env.document.getElementById('tvVideo');
+    let plays = 0;
+    video.play = () => { plays++; return Promise.resolve(); };
+    env.document.dispatchEvent(new env.window.Event(ev));
+    d.release();
+    await flush();
+    assert.strictEqual(Hls.instances.length, 0, 'no hls.js pipeline for a page that is gone');
+    assert.strictEqual(plays, 0, 'nothing plays off-page');
+  });
+}

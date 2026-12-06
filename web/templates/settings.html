@@ -329,7 +329,7 @@
   // Page-local, and only shipped when the control is switched on and this is the
   // machine's own browser. Turbo swaps the body, so these listeners die with the
   // elements they're bound to; the one thing that outlives them is the countdown
-  // interval, which is cleared in close() and on turbo:before-cache.
+  // interval, which is cleared in close() and when the page goes.
   (function () {
     var sel = document.getElementById('display_mode'),
         apply = document.getElementById('display-apply'),
@@ -477,9 +477,15 @@
       });
     });
 
-    document.addEventListener('turbo:before-cache', function () {
+    // turbo:before-render backs up turbo:before-cache, which Turbo skips after
+    // a non-GET form submit (it doesn't cache that page).
+    function leave() {
+      document.removeEventListener('turbo:before-cache', leave);
+      document.removeEventListener('turbo:before-render', leave);
       if (timer) { clearInterval(timer); timer = null; }
-    }, { once: true });
+    }
+    document.addEventListener('turbo:before-cache', leave);
+    document.addEventListener('turbo:before-render', leave);
   })();
   </script>
   {{end}}
@@ -675,8 +681,10 @@
     const container = document.getElementById('jobs-container');
     if (!container) return;
     let timer = null;
+    let stopped = false;
 
     const schedule = () => {
+      if (stopped) return; // the page went
       // Poll fast while a job is active, slower when idle — but never stop, so a
       // job triggered after page load still shows up.
       const active = container.querySelector('.badge-running, .badge-queued') !== null;
@@ -694,9 +702,18 @@
       schedule();
     };
 
-    // Stop the poll before Turbo caches/replaces this page, or it would keep
-    // fetching forever into a detached container. once:true avoids stacking.
-    document.addEventListener('turbo:before-cache', () => clearTimeout(timer), { once: true });
+    // Stop the poll when Turbo leaves this page, or it would keep fetching
+    // forever into a detached container. turbo:before-cache alone misses a
+    // non-GET form submit (every settings save): Turbo doesn't cache that
+    // snapshot, so only turbo:before-render fires. First one wins, both go.
+    const leave = () => {
+      document.removeEventListener('turbo:before-cache', leave);
+      document.removeEventListener('turbo:before-render', leave);
+      stopped = true;
+      clearTimeout(timer);
+    };
+    document.addEventListener('turbo:before-cache', leave);
+    document.addEventListener('turbo:before-render', leave);
 
     schedule();
   })();

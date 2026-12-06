@@ -122,6 +122,20 @@ function initMediaPlayer() {
     if (hls) { hls.destroy(); hls = null; }
   }
 
+  // onLeave runs fn once when this page goes away. turbo:before-cache alone is
+  // not enough: Turbo skips caching (and so the event) after a non-GET form
+  // submit or a followed redirect, so turbo:before-render, which fires on every
+  // render, is the backstop. Whichever fires first runs fn and drops both.
+  const onLeave = (fn) => {
+    const run = () => {
+      document.removeEventListener('turbo:before-cache', run);
+      document.removeEventListener('turbo:before-render', run);
+      fn();
+    };
+    document.addEventListener('turbo:before-cache', run);
+    document.addEventListener('turbo:before-render', run);
+  };
+
   // Buffering spinner — a self-owned overlay in the video wrap (mirrors
   // .media-captions), pointer-events:none so it never eats the click-to-toggle-
   // play. Driven by the element's own buffering events, so it covers every
@@ -537,6 +551,9 @@ function initMediaPlayer() {
       modeLabel.textContent = 'Unable to start playback';
       return;
     }
+    // The page may have gone while the reply was in flight: building a pipeline
+    // now would attach hls.js to a detached <video> and play audio off-page.
+    if (destroyed) return;
     if (!session || !session.ok) { modeLabel.textContent = 'Unable to start playback'; return; }
 
     // Adopt the server's applied ordinals so subsequent track changes ride the
@@ -821,7 +838,7 @@ function initMediaPlayer() {
   // scan), FF/RW = the DVR scan, prev = restart-or-previous, next = the adjacent
   // episode — exactly the on-screen buttons. Returns true for every media action
   // (a remote press on a video page must never fall through and skip a music
-  // track); cleared on turbo:before-cache so music control returns to player.js.
+  // track); cleared by the onLeave teardown so music control returns to player.js.
   window.hesperaMediaControl = (action) => {
     switch (action) {
       case 'play': case 'pause': case 'playpause': togglePlay(); return true;
@@ -1216,7 +1233,7 @@ function initMediaPlayer() {
     if (commit) seekToAbs(scanPos, false);
     return true;
   }
-  document.addEventListener('turbo:before-cache', () => endScan(false), { once: true });
+  onLeave(() => endScan(false));
   // Escape / a remote's Back cancels an in-progress scan: abandon the virtual
   // playhead and resume where playback paused — the video never moved, so no
   // seek is issued (the same endScan(false) a scrubber drag uses). Capture
@@ -1234,13 +1251,14 @@ function initMediaPlayer() {
     video.play().catch(() => {});
   };
   document.addEventListener('keydown', scanCancelKey, true);
-  document.addEventListener('turbo:before-cache', () => {
+  onLeave(() => {
     document.removeEventListener('keydown', scanCancelKey, true);
-  }, { once: true });
+  });
 
   // Fullscreen is app-root fullscreen everywhere: #tvFullscreenBtn carries
   // data-app-fullscreen, so the layout shell's delegated handler owns it (one
-  // fullscreen state that survives Turbo body swaps like Up Next auto-advance);
+  // fullscreen state that survives Turbo body swaps; Up Next is NOT one — gotoFile
+  // is a full page load, which exits fullscreen);
   // CSS expands the video wrap to fill the viewport while html.is-fullscreen.
 
   // --- volume + mute --- native <video controls> is dropped, so this restores
@@ -1402,10 +1420,10 @@ function initMediaPlayer() {
     };
     document.addEventListener('keydown', deadEndArrow, true);
 
-    document.addEventListener('turbo:before-cache', () => {
+    onLeave(() => {
       clearTimeout(hideTimer);
       document.removeEventListener('keydown', deadEndArrow, true);
-    }, { once: true });
+    });
     bump(); // start visible, then fade
   }
 
@@ -1607,7 +1625,7 @@ function initMediaPlayer() {
   });
   video.addEventListener('play', () => hideUpNext());
   video.addEventListener('seeking', () => hideUpNext());
-  // Named so the turbo:before-cache teardown can remove it — otherwise a fresh
+  // Named so the onLeave teardown can remove it — otherwise a fresh
   // listener (closing over a detached video) accumulates on every player visit.
   const onBeforeUnload = () => { lastReport = 0; reportProgress(false); };
   window.addEventListener('beforeunload', onBeforeUnload);
@@ -1616,9 +1634,9 @@ function initMediaPlayer() {
   // stop playback, and tear down the hls.js worker before this page is
   // cached/replaced. Pause + clear the source so a direct/remux stream (no hls
   // instance to destroy) can't keep playing audio from a detached element. The
-  // floating "resume" chip (tv_resume.js) then links back here. once:true so it
-  // doesn't accumulate across repeat visits.
-  document.addEventListener('turbo:before-cache', () => {
+  // floating "resume" chip (tv_resume.js) then links back here. onLeave drops
+  // the listener after one run, so it doesn't accumulate across repeat visits.
+  onLeave(() => {
     window.hesperaMediaControl = null; // media keys go back to the music engine
     // Before anything else: mark the player dead so the stall watchdog can't read a
     // torn-down element (src removed below) as a stalled stream and "recover" it.
@@ -1635,7 +1653,7 @@ function initMediaPlayer() {
     window.removeEventListener('beforeunload', onBeforeUnload);
     video.removeAttribute('src');
     try { video.load(); } catch (e) {}
-  }, { once: true });
+  });
 
   // --- OpenSubtitles search dialog (opened by the subtitles dropdown's
   //     leading "Search subtitles…" option, offered whenever a key is configured;

@@ -165,6 +165,31 @@ test('a course add writes its progress in place while it runs', async () => {
   env.document.dispatchEvent(new env.window.Event('turbo:before-cache'));
 });
 
+test('the pending poll stops on a never-cached render, and a late reply never reloads the next page', async () => {
+  const fetch = makeFetch({ '/books/free/status': () => ({ ready: true, pending: false, error: '' }) });
+  let env = boot({ cards: [], fetch, extra: '<div data-free-pending></div>' });
+  let visits = [];
+  env.window.Turbo = { visit: (u, o) => visits.push([u, o]) };
+  env.document.dispatchEvent(new env.window.Event('turbo:before-render'));
+  await new Promise((r) => setTimeout(r, 1600));
+  await flush();
+  assert.strictEqual(fetch.calls.filter((c) => c.url.includes('/books/free/status')).length, 0, 'no poll after the page went');
+
+  // A poll already waiting on its reply when the page goes.
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const slow = async (url) => { await gate; return { ok: true, json: async () => ({ ready: true, pending: false }) }; };
+  env = boot({ cards: [], fetch: slow, extra: '<div data-free-pending></div>' });
+  visits = [];
+  env.window.Turbo = { visit: (u, o) => visits.push([u, o]) };
+  await new Promise((r) => setTimeout(r, 1600)); // the first poll is now in flight
+  env.document.querySelector('[data-free-pending]').remove(); // the body swap
+  env.document.dispatchEvent(new env.window.Event('turbo:before-render'));
+  release();
+  await flush();
+  assert.strictEqual(visits.length, 0, 'the old page\'s reply must not navigate the new one');
+});
+
 test('a page without the pending marker never polls', async () => {
   const fetch = makeFetch({});
   boot({ fetch });

@@ -516,3 +516,71 @@ test('the playlist dropdown hands the ring back to its button when a pick closes
   assert.strictEqual(menu.open, false);
   assert.strictEqual(env.document.activeElement, menu.querySelector('summary'));
 });
+
+
+// A fetch whose /music/queue replies wait until the test answers them, so two
+// loads can be made to resolve in either order.
+function queueGateFetch() {
+  const pending = [];
+  const calls = [];
+  const fn = (url) => {
+    calls.push({ url: String(url) });
+    if (String(url).indexOf('/music/queue') >= 0) return new Promise((resolve) => pending.push({ url: String(url), resolve }));
+    return Promise.resolve({ ok: true, json: async () => ({}), text: async () => '{}' });
+  };
+  fn.calls = calls;
+  const reply = (i, id) => pending[i].resolve({ ok: true, json: async () => ({ tracks: [{ id, albumId: id, album: 'A', title: 'T' + id, artist: 'X' }] }) });
+  return { fn, pending, reply };
+}
+
+const playLink = (env, href) => {
+  const a = env.document.createElement('a');
+  a.setAttribute('href', href);
+  a.setAttribute('data-play', '');
+  env.document.body.appendChild(a);
+  return a;
+};
+
+test('two quick play requests that answer out of order: the newer queue wins', async () => {
+  const q = queueGateFetch();
+  const env = boot({ stubs: { fetch: q.fn } });
+  await flush();
+  playLink(env, '/music/player?album=1').click();
+  playLink(env, '/music/player?album=2').click();
+  assert.strictEqual(q.pending.length, 2, 'both loads in flight');
+  q.reply(1, 22); await flush();
+  q.reply(0, 11); await flush(); // the older request answers last
+  const audio = env.document.getElementById('hespera-audio');
+  assert.strictEqual(audio.getAttribute('src'), '/stream/track/22', 'the stale reply must not replace the newer queue');
+});
+
+test('stopping while a queue is loading: the late reply does not start playback', async () => {
+  const q = queueGateFetch();
+  const env = boot({ stubs: { fetch: q.fn } });
+  await flush();
+  playLink(env, '/music/player?album=1').click();
+  env.document.getElementById('np-close').click();
+  q.reply(0, 11); await flush();
+  const audio = env.document.getElementById('hespera-audio');
+  assert.strictEqual(audio.getAttribute('src'), null, 'a stopped player stays stopped');
+});
+
+test('a fresh visit to the same Play All URL plays it again; a Back/restore visit does not', async () => {
+  const routes = {
+    '/music/queue': { title: 'Album', tracks: [{ id: 7, albumId: 3, album: 'A', title: 'T', artist: 'X' }] },
+  };
+  const env = boot({ autoload: 'album=3', routes });
+  await flush();
+  const queueCalls = () => env.fetch.calls.filter((c) => c.url.indexOf('/music/queue') >= 0).length;
+  assert.strictEqual(queueCalls(), 1, 'autoloaded once');
+  const visit = (action) => {
+    env.document.dispatchEvent(new env.window.CustomEvent('turbo:visit', { detail: { url: 'http://localhost/music/player?album=3', action } }));
+    env.document.dispatchEvent(new env.window.Event('turbo:load'));
+  };
+  visit('restore');
+  await flush();
+  assert.strictEqual(queueCalls(), 1, 'a restore visit keeps the playing queue');
+  visit('advance');
+  await flush();
+  assert.strictEqual(queueCalls(), 2, 'the user asked for it again: it plays again');
+});

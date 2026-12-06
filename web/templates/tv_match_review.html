@@ -152,7 +152,7 @@
     });
   });
 
-  // Close dropdowns when clicking outside. Named + removed on turbo:before-cache
+  // Close dropdowns when clicking outside. Named + removed when the page goes
   // so this document-level listener doesn't survive (and stack on) page swaps.
   const closeDropdowns = (e) => {
     if (!e.target.closest('.tv-match-search-wrap')) {
@@ -160,7 +160,15 @@
     }
   };
   document.addEventListener('click', closeDropdowns);
-  document.addEventListener('turbo:before-cache', () => document.removeEventListener('click', closeDropdowns), { once: true });
+  // before-render backs up before-cache, which a non-GET form submit (Approve,
+  // Skip) never fires: Turbo doesn't cache that page.
+  const leave = () => {
+    document.removeEventListener('turbo:before-cache', leave);
+    document.removeEventListener('turbo:before-render', leave);
+    document.removeEventListener('click', closeDropdowns);
+  };
+  document.addEventListener('turbo:before-cache', leave);
+  document.addEventListener('turbo:before-render', leave);
 
   function escapeHtml(str) {
     const d = document.createElement('div');

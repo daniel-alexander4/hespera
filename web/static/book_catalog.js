@@ -143,6 +143,7 @@
       try {
         const res = await fetch(statusURL, { headers: { Accept: 'application/json' } });
         const s = await res.json();
+        if (!pending.isConnected) return; // the page went while the reply was in flight
         // A course add reports how far it has got; say so in place.
         const progress = document.querySelector('[data-free-progress]');
         if (progress && s.progress) progress.textContent = s.progress;
@@ -152,12 +153,13 @@
           return;
         }
       } catch (_) {}
-      pollTimer = setTimeout(poll, 2000);
+      if (pending.isConnected) pollTimer = setTimeout(poll, 2000);
     };
     pollTimer = setTimeout(poll, 1500);
   }
   document.addEventListener('turbo:load', initPending);
   document.addEventListener('turbo:before-cache', () => clearTimeout(pollTimer));
+  document.addEventListener('turbo:before-render', () => clearTimeout(pollTimer)); // before-cache is skipped after a non-GET submit
 
   // Downloads made in the user's own browser (IMSLP, CPDL, the comic
   // archives — sites that only let a person download). Following one of
@@ -210,4 +212,5 @@
   window.addEventListener('focus', () => refreshTray());
   document.addEventListener('turbo:load', scheduleTray);
   document.addEventListener('turbo:before-cache', () => clearTimeout(trayTimer));
+  document.addEventListener('turbo:before-render', () => clearTimeout(trayTimer));
 })();

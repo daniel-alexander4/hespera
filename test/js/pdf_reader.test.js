@@ -308,6 +308,13 @@ test('closing the window with unsaved markup asks first', async () => {
   assert.strictEqual(ev.defaultPrevented, true);
 });
 
+test('a never-cached render (after a form submit) still tears the reader down', async () => {
+  const { env, log } = await boot();
+  env.document.dispatchEvent(new env.window.Event('turbo:before-render'));
+  await flush();
+  assert.strictEqual(log.destroyed, 1);
+});
+
 test('teardown saves what is unsaved, then destroys the document', async () => {
   let { env, log } = await boot();
   env.document.dispatchEvent(new env.window.Event('turbo:before-cache'));

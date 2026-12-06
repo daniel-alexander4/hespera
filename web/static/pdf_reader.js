@@ -594,7 +594,9 @@
   }
 
   document.addEventListener('turbo:load', boot);
+  // before-render too: Turbo skips before-cache after a non-GET form submit.
   document.addEventListener('turbo:before-cache', () => { if (teardown) teardown(); });
+  document.addEventListener('turbo:before-render', () => { if (teardown) teardown(); });
   if (document.readyState !== 'loading') boot();
   else document.addEventListener('DOMContentLoaded', boot, { once: true });
 })();
