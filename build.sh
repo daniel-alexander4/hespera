@@ -14,7 +14,8 @@
 # -p / --publish: after building, push main and publish the dist/ artifacts as
 # GitHub release v<version> (the release channel the in-app update pill
 # checks). Requires gh (authenticated), nfpm (a release without the .debs
-# would strand deb installs' update downloads), and a clean, committed tree.
+# would strand deb installs' update downloads), and a clean, committed tree
+# checked out on main (the tag is pinned to that HEAD).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -35,7 +36,17 @@ if [ "$PUBLISH" = 1 ]; then
   command -v gh >/dev/null 2>&1 || { echo "publish needs the gh CLI (authenticated)" >&2; exit 1; }
   command -v nfpm >/dev/null 2>&1 || { echo "publish needs nfpm — a release without the .debs would strand deb installs (go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest)" >&2; exit 1; }
   [ "$VERSION" != "dev" ] || { echo "publish needs a real version (VERSION file missing?)" >&2; exit 1; }
-  git diff-index --quiet HEAD -- || { echo "publish needs a clean tree — commit first (the release tag must match the built code)" >&2; exit 1; }
+  # Untracked files count: a stray source file is compiled into the release
+  # even though the tag's tree doesn't hold it.
+  [ -z "$(git status --porcelain)" ] || { echo "publish needs a clean tree (untracked files included) — commit first (the release tag must match the built code)" >&2; exit 1; }
+  # The release is pushed as main and tagged at HEAD, so HEAD must BE main —
+  # from another branch, `git push origin main` would publish a different
+  # commit than the one built and tagged.
+  BRANCH="$(git symbolic-ref --quiet --short HEAD || true)"
+  [ "$BRANCH" = "main" ] || { echo "publish must run on main (HEAD is ${BRANCH:-detached})" >&2; exit 1; }
+  # Pin the tag to the commit that was checked and built: without --target,
+  # gh tags the remote's default branch, which need not be this commit.
+  RELEASE_SHA="$(git rev-parse HEAD)"
   if gh release view "v$VERSION" >/dev/null 2>&1; then
     echo "release v$VERSION already exists — bump VERSION (./bump.sh patch) and commit first" >&2
     exit 1
@@ -113,6 +124,7 @@ if [ "$PUBLISH" = 1 ]; then
   # and requires the hespera prefix, so the hesplay_/hesplay- client assets
   # riding in the same release are never offered as a server update.
   gh release create "v$VERSION" \
+    --target "$RELEASE_SHA" \
     --title "Hespera $VERSION" \
     --generate-notes \
     "$DIST"/*

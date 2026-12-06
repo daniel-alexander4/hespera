@@ -521,3 +521,63 @@ func TestYieldWithPendingCancelIsCanceled(t *testing.T) {
 		t.Fatalf("expected exactly 1 run (no requeue past a cancel), ran %d", ran.Load())
 	}
 }
+
+// TestEnqueueUniqueSkipsCancelRequestedQueued: a queued job the user has asked
+// to cancel will never run, so a re-trigger must NOT dedup onto it — the new
+// work gets its own row and actually runs (pending #44).
+func TestEnqueueUniqueSkipsCancelRequestedQueued(t *testing.T) {
+	svc, conn := newJobsService(t)
+	var ranB atomic.Int32
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+
+	// Block the single worker so the next job stays queued.
+	if _, err := svc.Enqueue("tv_scan", 9, "test", func(ctx context.Context, j, l int64) error {
+		started <- struct{}{}
+		<-release
+		return nil
+	}); err != nil {
+		t.Fatalf("enqueue blocker: %v", err)
+	}
+	<-started
+
+	idA, err := svc.EnqueueUnique("tv_match", 3, "test", func(ctx context.Context, j, l int64) error {
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("enqueue A: %v", err)
+	}
+	if err := svc.RequestCancel(idA); err != nil {
+		t.Fatalf("cancel A: %v", err)
+	}
+
+	idB, err := svc.EnqueueUnique("tv_match", 3, "test", func(ctx context.Context, j, l int64) error {
+		ranB.Add(1)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("enqueue B: %v", err)
+	}
+	if idB == idA {
+		t.Fatalf("re-trigger deduped onto the cancel-requested job %d; its work would never run", idA)
+	}
+
+	close(release)
+	deadline := time.Now().Add(3 * time.Second)
+	for ranB.Load() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the re-triggered job never ran")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	var statusA string
+	for time.Now().Before(deadline) {
+		if err := conn.QueryRow("SELECT status FROM scan_jobs WHERE id=?", idA).Scan(&statusA); err == nil && statusA == "canceled" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if statusA != "canceled" {
+		t.Fatalf("cancel-requested job A status = %q, want canceled", statusA)
+	}
+}

@@ -5,6 +5,9 @@ package singleton
 import (
 	"os"
 	"os/exec"
+	"reflect"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 )
@@ -34,6 +37,86 @@ func TestCleanDeletedMatchesAcrossReplace(t *testing.T) {
 	replaced := cleanDeleted("/usr/bin/hespera (deleted)")
 	if live != replaced {
 		t.Fatalf("live %q and replaced %q must match by install path", live, replaced)
+	}
+}
+
+// fakeProc is a process table for replaceTargets: pid → exe and environ (nil
+// environ = unreadable).
+func fakeProc(self string, procs map[string]struct {
+	exe string
+	env []string
+}) procSource {
+	return procSource{
+		pids: func() []string {
+			out := []string{"self", "net", "1x"} // non-numeric entries are skipped
+			for p := range procs {
+				out = append(out, p)
+			}
+			return out
+		},
+		exe: func(pid string) string {
+			if pid == "self" {
+				return self
+			}
+			return procs[pid].exe
+		},
+		environ: func(pid string) ([]byte, error) {
+			if procs[pid].env == nil {
+				return nil, os.ErrPermission
+			}
+			return []byte(strings.Join(procs[pid].env, "\x00") + "\x00"), nil
+		},
+	}
+}
+
+// ReplaceOthers must signal only instances on OUR data dir: a desktop
+// --replace must never kill a service serving another HESPERA_DATA_DIR, nor a
+// process whose environ it can't read (pending #44).
+func TestReplaceTargetsSameDataDirOnly(t *testing.T) {
+	const bin = "/usr/bin/hespera"
+	procs := map[string]struct {
+		exe string
+		env []string
+	}{
+		"100": {bin, []string{"HOME=/home/dan"}},                                    // default dir = ours → target
+		"101": {bin, []string{"HOME=/home/dan", "HESPERA_DATA_DIR=/srv/hespera"}},   // other library → spared
+		"102": {bin, []string{"HESPERA_DATA_DIR=/home/dan/.config/hespera/"}},       // same dir, other spelling → target
+		"103": {bin, nil},                                                           // environ unreadable → spared
+		"104": {"/usr/bin/other", []string{"HOME=/home/dan"}},                       // not hespera → spared
+		"105": {bin, []string{"HOME=/home/dan"}},                                    // me → spared
+		"106": {bin, []string{"HOME=/home/x", "XDG_CONFIG_HOME=/home/dan/.config"}}, // XDG resolves to ours → target
+	}
+	got := replaceTargets(fakeProc(bin, procs), 105, "/home/dan/.config/hespera")
+	sort.Ints(got)
+	if want := []int{100, 102, 106}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("replaceTargets = %v, want %v", got, want)
+	}
+	if got := replaceTargets(fakeProc("", procs), 105, "/home/dan/.config/hespera"); got != nil {
+		t.Fatalf("unreadable self exe must signal nothing, got %v", got)
+	}
+}
+
+// dataDirFromEnviron mirrors config.FromEnv's derivation on Linux.
+func TestDataDirFromEnviron(t *testing.T) {
+	for _, c := range []struct {
+		env  string
+		want string
+		ok   bool
+	}{
+		{"HOME=/home/dan\x00HESPERA_DATA_DIR=/srv/h\x00", "/srv/h", true},
+		{"HOME=/home/dan\x00", "/home/dan/.config/hespera", true},
+		{"HOME=/home/dan\x00XDG_CONFIG_HOME=/cfg\x00", "/cfg/hespera", true},
+		{"HOME=/home/dan\x00XDG_CONFIG_HOME=rel\x00", "/home/dan/.hespera", true}, // UserConfigDir errors → home
+		{"XDG_CONFIG_HOME=rel\x00TMPDIR=/var/tmp\x00", "/var/tmp/hespera", true},
+		{"PATH=/bin\x00", "/tmp/hespera", true},
+		{"HESPERA_DATA_DIR=/a\x00HESPERA_DATA_DIR=/b\x00", "/a", true}, // first wins, as getenv
+		{"HOME=relative\x00", "", false},
+		{"HESPERA_DATA_DIR=rel/dir\x00", "", false},
+	} {
+		got, ok := dataDirFromEnviron([]byte(c.env))
+		if got != c.want || ok != c.ok {
+			t.Errorf("dataDirFromEnviron(%q) = %q,%v want %q,%v", c.env, got, ok, c.want, c.ok)
+		}
 	}
 }
 

@@ -201,7 +201,8 @@ func (s *Service) Enqueue(jobType string, libraryID int64, createdBy string, exe
 // identified by (type, lib) — those carry their own key-based dedup. Deliberately
 // dedups only against QUEUED, never RUNNING: a running job may have started before
 // the change that prompted this enqueue, so a fresh queued job must still be
-// allowed to catch it.
+// allowed to catch it. A queued job the user has already asked to cancel is not
+// a duplicate either: it will never run, so the new work gets its own row.
 func (s *Service) EnqueueUnique(jobType string, libraryID int64, createdBy string, executor func(ctx context.Context, jobID, libraryID int64) error) (int64, error) {
 	return s.enqueue(jobType, libraryID, createdBy, true, executor)
 }
@@ -219,9 +220,12 @@ func (s *Service) enqueue(jobType string, libraryID int64, createdBy string, ded
 		// (type, lib) can't both miss the other and double-insert.
 		s.enqueueMu.Lock()
 		defer s.enqueueMu.Unlock()
+		// A queued row with cancel_requested=1 is doomed — the worker will mark
+		// it canceled without running it — so it must not absorb new work:
+		// reusing it would silently drop the re-trigger the user just made.
 		var existing int64
 		err := s.db.QueryRow(
-			`SELECT id FROM scan_jobs WHERE job_type=? AND library_id=? AND status=? ORDER BY id LIMIT 1`,
+			`SELECT id FROM scan_jobs WHERE job_type=? AND library_id=? AND status=? AND cancel_requested=0 ORDER BY id LIMIT 1`,
 			jobType, libraryID, statusQueued,
 		).Scan(&existing)
 		if err == nil {

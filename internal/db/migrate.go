@@ -756,53 +756,7 @@ func migrateIdentitiesSkippedStatus(db *sql.DB) error {
 		return nil // already migrated
 	}
 
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	_, err = tx.Exec(`CREATE TABLE tv_series_identities_new (
-  file_id INTEGER PRIMARY KEY REFERENCES tv_series_files(id) ON DELETE CASCADE,
-  status TEXT NOT NULL DEFAULT 'unmatched' CHECK(status IN ('matched','unmatched','skipped')),
-  provider TEXT NOT NULL DEFAULT '',
-  series_id TEXT NOT NULL DEFAULT '',
-  season_number INTEGER NOT NULL DEFAULT -1,
-  episode_numbers_csv TEXT NOT NULL DEFAULT '',
-  match_confidence REAL NOT NULL DEFAULT 0.0,
-  match_method TEXT NOT NULL DEFAULT '',
-  matched_at TEXT NOT NULL DEFAULT '',
-  guessed_title TEXT NOT NULL DEFAULT ''
-)`)
-	if err != nil {
-		return err
-	}
-
-	_, err = tx.Exec(`INSERT INTO tv_series_identities_new
-SELECT file_id, status, provider, series_id, season_number, episode_numbers_csv,
-       match_confidence, match_method, matched_at, guessed_title
-FROM tv_series_identities`)
-	if err != nil {
-		return err
-	}
-
-	if _, err = tx.Exec("DROP TABLE tv_series_identities"); err != nil {
-		return err
-	}
-	if _, err = tx.Exec("ALTER TABLE tv_series_identities_new RENAME TO tv_series_identities"); err != nil {
-		return err
-	}
-	if _, err = tx.Exec("CREATE INDEX IF NOT EXISTS idx_tv_series_identities_provider_series ON tv_series_identities(provider, series_id)"); err != nil {
-		return err
-	}
-	if _, err = tx.Exec("CREATE INDEX IF NOT EXISTS idx_tv_series_identities_status ON tv_series_identities(status)"); err != nil {
-		return err
-	}
-	if _, err = tx.Exec("CREATE INDEX IF NOT EXISTS idx_tv_series_identities_series_id ON tv_series_identities(series_id, status, season_number)"); err != nil {
-		return err
-	}
-
-	return tx.Commit()
+	return rebuildIdentities(db)
 }
 
 // migrateIdentitiesMatchedUnmatched converts tv_series_identities status values
@@ -818,38 +772,82 @@ func migrateIdentitiesMatchedUnmatched(db *sql.DB) error {
 		return nil // already migrated
 	}
 
+	return rebuildIdentities(db)
+}
+
+// identitiesColumns is the current tv_series_identities shape, in order, as the
+// identity rebuilds recreate it: the schemaSQL columns plus every column
+// Migrate's ensureColumn calls add before the rebuilds run. A rebuild that
+// lists fewer silently drops the missing ones (it once dropped air_date and
+// year); TestMigrateRebuildsOldIdentities pins this list against both.
+var identitiesColumns = []struct{ name, decl string }{
+	{"file_id", "INTEGER PRIMARY KEY REFERENCES tv_series_files(id) ON DELETE CASCADE"},
+	{"status", "TEXT NOT NULL DEFAULT 'unmatched' CHECK(status IN ('matched','unmatched','skipped'))"},
+	{"provider", "TEXT NOT NULL DEFAULT ''"},
+	{"series_id", "TEXT NOT NULL DEFAULT ''"},
+	{"season_number", "INTEGER NOT NULL DEFAULT -1"},
+	{"episode_numbers_csv", "TEXT NOT NULL DEFAULT ''"},
+	{"match_confidence", "REAL NOT NULL DEFAULT 0.0"},
+	{"match_method", "TEXT NOT NULL DEFAULT ''"},
+	{"matched_at", "TEXT NOT NULL DEFAULT ''"},
+	{"guessed_title", "TEXT NOT NULL DEFAULT ''"},
+	{"air_date", "TEXT NOT NULL DEFAULT ''"},
+	{"year", "INTEGER NOT NULL DEFAULT 0"},
+}
+
+// rebuildIdentities recreates tv_series_identities with the current CHECK
+// (SQLite can't ALTER one) and copies every column the old table has that the
+// new one keeps. Pre-rename status values are mapped on the way in —
+// resolved→matched, needs_fix→unmatched — because the new CHECK refuses them:
+// a DB from before both 'skipped' and the rename reaches the skipped rebuild
+// first, and a verbatim copy failed Migrate there, so the app could not start.
+func rebuildIdentities(db *sql.DB) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 
-	_, err = tx.Exec(`CREATE TABLE tv_series_identities_new (
-  file_id INTEGER PRIMARY KEY REFERENCES tv_series_files(id) ON DELETE CASCADE,
-  status TEXT NOT NULL DEFAULT 'unmatched' CHECK(status IN ('matched','unmatched','skipped')),
-  provider TEXT NOT NULL DEFAULT '',
-  series_id TEXT NOT NULL DEFAULT '',
-  season_number INTEGER NOT NULL DEFAULT -1,
-  episode_numbers_csv TEXT NOT NULL DEFAULT '',
-  match_confidence REAL NOT NULL DEFAULT 0.0,
-  match_method TEXT NOT NULL DEFAULT '',
-  matched_at TEXT NOT NULL DEFAULT '',
-  guessed_title TEXT NOT NULL DEFAULT ''
-)`)
+	old := map[string]bool{}
+	rows, err := tx.Query("PRAGMA table_info(tv_series_identities)")
 	if err != nil {
 		return err
 	}
-
-	_, err = tx.Exec(`INSERT INTO tv_series_identities_new
-SELECT file_id,
-       CASE status WHEN 'resolved' THEN 'matched' WHEN 'needs_fix' THEN 'unmatched' ELSE status END,
-       provider, series_id, season_number, episode_numbers_csv,
-       match_confidence, match_method, matched_at, guessed_title
-FROM tv_series_identities`)
-	if err != nil {
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, ctype string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		old[name] = true
+	}
+	if err := rows.Close(); err != nil {
 		return err
 	}
 
+	var defs, cols, sel []string
+	for _, c := range identitiesColumns {
+		defs = append(defs, "  "+c.name+" "+c.decl)
+		if !old[c.name] {
+			continue // new column: takes its default
+		}
+		cols = append(cols, c.name)
+		if c.name == "status" {
+			sel = append(sel, "CASE status WHEN 'resolved' THEN 'matched' WHEN 'needs_fix' THEN 'unmatched' ELSE status END")
+		} else {
+			sel = append(sel, c.name)
+		}
+	}
+
+	if _, err := tx.Exec("CREATE TABLE tv_series_identities_new (\n" + strings.Join(defs, ",\n") + "\n)"); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("INSERT INTO tv_series_identities_new (" + strings.Join(cols, ", ") + ")\nSELECT " +
+		strings.Join(sel, ", ") + " FROM tv_series_identities"); err != nil {
+		return err
+	}
 	if _, err = tx.Exec("DROP TABLE tv_series_identities"); err != nil {
 		return err
 	}
@@ -865,7 +863,6 @@ FROM tv_series_identities`)
 	if _, err = tx.Exec("CREATE INDEX IF NOT EXISTS idx_tv_series_identities_series_id ON tv_series_identities(series_id, status, season_number)"); err != nil {
 		return err
 	}
-
 	return tx.Commit()
 }
 

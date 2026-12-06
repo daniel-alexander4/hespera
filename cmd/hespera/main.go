@@ -99,7 +99,7 @@ func main() {
 	// never killed by a desktop click. The app binds a random loopback port, so
 	// this never has to wait for the old port to free.
 	if replace {
-		if n := singleton.ReplaceOthers(); n > 0 {
+		if n := singleton.ReplaceOthers(cfg.DataDir); n > 0 {
 			slog.Info("replaced running instance", "count", n)
 		}
 	}

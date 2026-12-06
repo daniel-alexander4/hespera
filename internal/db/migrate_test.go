@@ -257,3 +257,101 @@ func TestMigrateLibraryTypeHomeMedia(t *testing.T) {
 		t.Fatalf("idempotent re-run: %v", err)
 	}
 }
+
+// TestMigrateRebuildsOldIdentities: a DB whose tv_series_identities predates
+// both 'skipped' and the resolved/needs_fix → matched/unmatched rename must
+// still migrate (the skipped rebuild runs first and its CHECK refuses the old
+// values), with statuses mapped and every column — air_date and year included —
+// carried across the rebuild (pending #44).
+func TestMigrateRebuildsOldIdentities(t *testing.T) {
+	db := migratedTestDB(t)
+
+	// The rebuild's column list must match what a fresh DB has (schemaSQL plus
+	// Migrate's ensureColumn adds), or a rebuild drops whatever it omits.
+	fresh := map[string]bool{}
+	rows, err := db.Query("PRAGMA table_info(tv_series_identities)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, ctype string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			t.Fatal(err)
+		}
+		fresh[name] = true
+	}
+	rows.Close()
+	if len(fresh) != len(identitiesColumns) {
+		t.Fatalf("fresh table has %d columns, rebuild list has %d", len(fresh), len(identitiesColumns))
+	}
+	for _, c := range identitiesColumns {
+		if !fresh[c.name] {
+			t.Fatalf("rebuild column %q is not in the fresh table", c.name)
+		}
+	}
+
+	mustExec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, args...); err != nil {
+			t.Fatalf("exec %q: %v", q, err)
+		}
+	}
+	mustExec(`INSERT INTO libraries (name, type, root_path) VALUES ('tv','tv','/m/tv')`)
+	mustExec(`INSERT INTO tv_series_files (id, library_id, abs_path) VALUES (1, 1, '/m/tv/a.mkv'), (2, 1, '/m/tv/b.mkv')`)
+	// The oldest shape: CHECK without 'skipped', old status names, and the
+	// columns ensureColumn added since.
+	mustExec(`DROP TABLE tv_series_identities`)
+	mustExec(`CREATE TABLE tv_series_identities (
+  file_id INTEGER PRIMARY KEY REFERENCES tv_series_files(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'needs_fix' CHECK(status IN ('resolved','needs_fix')),
+  provider TEXT NOT NULL DEFAULT '',
+  series_id TEXT NOT NULL DEFAULT '',
+  season_number INTEGER NOT NULL DEFAULT -1,
+  episode_numbers_csv TEXT NOT NULL DEFAULT '',
+  match_confidence REAL NOT NULL DEFAULT 0.0,
+  match_method TEXT NOT NULL DEFAULT '',
+  matched_at TEXT NOT NULL DEFAULT '',
+  guessed_title TEXT NOT NULL DEFAULT '',
+  air_date TEXT NOT NULL DEFAULT '',
+  year INTEGER NOT NULL DEFAULT 0
+)`)
+	mustExec(`INSERT INTO tv_series_identities (file_id, status, provider, series_id, season_number, guessed_title, air_date, year)
+VALUES (1, 'resolved', 'tmdb', '57243', 3, 'Doctor Who', '2023-11-25', 2023),
+       (2, 'needs_fix', '', '', -1, 'Unknown Show', '1999-01-02', 1999)`)
+
+	if err := Migrate(db); err != nil {
+		t.Fatalf("Migrate on an old identities table: %v", err)
+	}
+	if err := Migrate(db); err != nil {
+		t.Fatalf("second Migrate: %v", err)
+	}
+
+	type row struct {
+		status, provider, seriesID, title, airDate string
+		season, year                               int
+	}
+	get := func(id int) row {
+		t.Helper()
+		var r row
+		if err := db.QueryRow(`SELECT status, provider, series_id, season_number, guessed_title, air_date, year
+FROM tv_series_identities WHERE file_id=?`, id).Scan(&r.status, &r.provider, &r.seriesID, &r.season, &r.title, &r.airDate, &r.year); err != nil {
+			t.Fatalf("read identity %d: %v", id, err)
+		}
+		return r
+	}
+	if got, want := get(1), (row{"matched", "tmdb", "57243", "Doctor Who", "2023-11-25", 3, 2023}); got != want {
+		t.Fatalf("resolved row = %+v, want %+v", got, want)
+	}
+	if got, want := get(2), (row{"unmatched", "", "", "Unknown Show", "1999-01-02", -1, 1999}); got != want {
+		t.Fatalf("needs_fix row = %+v, want %+v", got, want)
+	}
+	var createSQL string
+	if err := db.QueryRow("SELECT sql FROM sqlite_master WHERE type='table' AND name='tv_series_identities'").Scan(&createSQL); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(createSQL, "'skipped'") || strings.Contains(createSQL, "'resolved'") {
+		t.Fatalf("rebuilt table has the wrong CHECK: %s", createSQL)
+	}
+}

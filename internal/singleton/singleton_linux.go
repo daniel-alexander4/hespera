@@ -8,13 +8,14 @@ package singleton
 
 import (
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 )
 
-// ReplaceOthers sends SIGTERM to every other process running this same
+// ReplaceOthers sends SIGTERM to every other process on dataDir running this same
 // executable (matched by install path), leaving the current process. It returns
 // the number signalled.
 //
@@ -28,26 +29,18 @@ import (
 // install location as the same app, regardless of which inode it's running.
 // (/proc/<pid>/exe is already the kernel-resolved real binary, so no symlink
 // resolution is lost.)
-func ReplaceOthers() int {
-	self := procExePath("self")
-	if self == "" {
-		return 0
-	}
-	me := os.Getpid()
-
-	entries, err := os.ReadDir("/proc")
-	if err != nil {
-		return 0
-	}
+//
+// Only instances on the SAME data dir are replaced. A desktop `--replace` and
+// a `hespera@<user>` service run the same binary as the same user, but a
+// service pointed at another HESPERA_DATA_DIR is a different library, not a
+// stale copy of this one; killing it would take down the household's server
+// for a desktop click. Each candidate's data dir is derived from its own
+// /proc/<pid>/environ exactly as config.FromEnv would derive it; a candidate
+// whose environ can't be read is left alone (best-effort: the data-dir flock
+// still refuses a second instance on our own dir).
+func ReplaceOthers(dataDir string) int {
 	var signalled []int
-	for _, e := range entries {
-		pid, err := strconv.Atoi(e.Name())
-		if err != nil || pid == me {
-			continue
-		}
-		if procExePath(e.Name()) != self {
-			continue
-		}
+	for _, pid := range replaceTargets(realProc, os.Getpid(), dataDir) {
 		if syscall.Kill(pid, syscall.SIGTERM) == nil {
 			signalled = append(signalled, pid)
 		}
@@ -62,6 +55,100 @@ func ReplaceOthers() int {
 	// unlink in management_linux.go is the backstop for that residual window).
 	waitForExit(signalled, 5*time.Second)
 	return len(signalled)
+}
+
+// procSource is the seam over /proc that replaceTargets reads, so tests feed
+// fake process tables and never signal a real process.
+type procSource struct {
+	pids    func() []string                  // every numeric /proc entry
+	exe     func(pid string) string          // procExePath; "" when unreadable
+	environ func(pid string) ([]byte, error) // raw NUL-separated environ
+}
+
+var realProc = procSource{
+	pids: func() []string {
+		entries, err := os.ReadDir("/proc")
+		if err != nil {
+			return nil
+		}
+		out := make([]string, 0, len(entries))
+		for _, e := range entries {
+			out = append(out, e.Name())
+		}
+		return out
+	},
+	exe: procExePath,
+	environ: func(pid string) ([]byte, error) {
+		return os.ReadFile("/proc/" + pid + "/environ")
+	},
+}
+
+// replaceTargets lists the pids ReplaceOthers should signal: every process
+// other than me running our install path whose data dir is dataDir.
+func replaceTargets(src procSource, me int, dataDir string) []int {
+	self := src.exe("self")
+	if self == "" || dataDir == "" {
+		return nil
+	}
+	want := filepath.Clean(dataDir)
+	var out []int
+	for _, name := range src.pids() {
+		pid, err := strconv.Atoi(name)
+		if err != nil || pid == me {
+			continue
+		}
+		if src.exe(name) != self {
+			continue
+		}
+		env, err := src.environ(name)
+		if err != nil {
+			continue // can't tell which library it serves → leave it alone
+		}
+		if d, ok := dataDirFromEnviron(env); !ok || d != want {
+			continue
+		}
+		out = append(out, pid)
+	}
+	return out
+}
+
+// dataDirFromEnviron derives the data dir a process with this environment
+// resolves, mirroring config.FromEnv + defaultDataDir on Linux:
+// HESPERA_DATA_DIR, else os.UserConfigDir()/hespera (an absolute
+// XDG_CONFIG_HOME, else $HOME/.config), else $HOME/.hespera, else
+// $TMPDIR (or /tmp)/hespera. Returns ok=false when nothing yields an absolute
+// path, so the caller never signals on a guess.
+func dataDirFromEnviron(raw []byte) (string, bool) {
+	env := map[string]string{}
+	for _, kv := range strings.Split(string(raw), "\x00") {
+		if k, v, found := strings.Cut(kv, "="); found {
+			if _, dup := env[k]; !dup {
+				env[k] = v // first wins, as getenv does
+			}
+		}
+	}
+	var d string
+	switch {
+	case env["HESPERA_DATA_DIR"] != "":
+		d = env["HESPERA_DATA_DIR"]
+	case env["XDG_CONFIG_HOME"] != "" && filepath.IsAbs(env["XDG_CONFIG_HOME"]):
+		d = filepath.Join(env["XDG_CONFIG_HOME"], "hespera")
+	case env["XDG_CONFIG_HOME"] == "" && env["HOME"] != "":
+		d = filepath.Join(env["HOME"], ".config", "hespera")
+	case env["HOME"] != "":
+		// UserConfigDir failed (relative XDG_CONFIG_HOME) → UserHomeDir.
+		d = filepath.Join(env["HOME"], ".hespera")
+	default:
+		tmp := env["TMPDIR"]
+		if tmp == "" {
+			tmp = "/tmp"
+		}
+		d = filepath.Join(tmp, "hespera")
+	}
+	if !filepath.IsAbs(d) {
+		return "", false
+	}
+	return filepath.Clean(d), true
 }
 
 // waitForExit blocks until none of pids is alive or timeout elapses, whichever
