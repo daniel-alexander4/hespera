@@ -95,11 +95,13 @@ type Doc struct {
 }
 
 // File is one file of an item. Source is "original" for a file the uploader
-// sent and "derivative" for one the archive made from it; SHA1 is the
-// archive's checksum of the file, so a download can be checked against it.
+// sent and "derivative" for one the archive made from it; Original is, for a
+// derivative, the name of the file it was made from (itself possibly a
+// derivative); SHA1 is the archive's checksum of the file, so a download can
+// be checked against it.
 type File struct {
-	Name, Format, Source, Title, SHA1 string
-	Size                              int64
+	Name, Format, Source, Title, Original, SHA1 string
+	Size                                        int64
 }
 
 // Client talks to archive.org and nothing else.
@@ -286,12 +288,13 @@ func (c *Client) Files(ctx context.Context, id string) ([]File, error) {
 	}
 	var out struct {
 		Files []struct {
-			Name   string          `json:"name"`
-			Format string          `json:"format"`
-			Source string          `json:"source"`
-			Title  json.RawMessage `json:"title"`
-			SHA1   string          `json:"sha1"`
-			Size   json.RawMessage `json:"size"`
+			Name     string          `json:"name"`
+			Format   string          `json:"format"`
+			Source   string          `json:"source"`
+			Title    json.RawMessage `json:"title"`
+			Original json.RawMessage `json:"original"`
+			SHA1     string          `json:"sha1"`
+			Size     json.RawMessage `json:"size"`
 		} `json:"files"`
 	}
 	if err := c.getJSON(ctx, c.base+"/metadata/"+url.PathEscape(id), &out); err != nil {
@@ -302,7 +305,7 @@ func (c *Client) Files(ctx context.Context, id string) ([]File, error) {
 		if f.Name == "" || strings.Contains(f.Name, "..") || strings.HasPrefix(f.Name, "/") {
 			continue
 		}
-		file := File{Name: f.Name, Format: f.Format, Source: f.Source, Title: FirstString(f.Title), SHA1: strings.ToLower(f.SHA1)}
+		file := File{Name: f.Name, Format: f.Format, Source: f.Source, Title: FirstString(f.Title), Original: FirstString(f.Original), SHA1: strings.ToLower(f.SHA1)}
 		fmt.Sscan(FirstString(f.Size), &file.Size)
 		files = append(files, file)
 	}

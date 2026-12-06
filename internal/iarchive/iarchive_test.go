@@ -117,14 +117,14 @@ func TestFilesSkipsUnsafeNames(t *testing.T) {
 		  {"name":"Part1.m4b","format":"Apple Audiobook","source":"original","title":"Part One","sha1":"ABCDEF","size":"1234"},
 		  {"name":"../etc/passwd","size":"1"},
 		  {"name":"/abs","size":"1"},
-		  {"name":"cover.jpg","format":"JPEG","size":99}
+		  {"name":"cover.jpg","format":"JPEG","source":"derivative","original":"Part1.m4b","size":99}
 		]}`))
 	})
 	files, err := c.Files(context.Background(), "some_item")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 2 || files[0] != (File{Name: "Part1.m4b", Format: "Apple Audiobook", Source: "original", Title: "Part One", SHA1: "abcdef", Size: 1234}) || files[1].Size != 99 {
+	if len(files) != 2 || files[0] != (File{Name: "Part1.m4b", Format: "Apple Audiobook", Source: "original", Title: "Part One", SHA1: "abcdef", Size: 1234}) || files[1].Size != 99 || files[1].Original != "Part1.m4b" {
 		t.Fatalf("files = %+v", files)
 	}
 	if _, err := c.Files(context.Background(), "a/b"); err == nil {

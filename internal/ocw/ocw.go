@@ -83,8 +83,10 @@ func (l Lecture) FileName(i, n int) string {
 }
 
 // Lectures picks a course's lecture videos from its file list, in course
-// order: the MP4 files MIT uploaded (never the archive's own copies), each
-// with its title and its .srt captions file when there is one.
+// order: the MP4 files MIT uploaded, each with its title and its .srt
+// captions file when there is one. Only when MIT uploaded no MP4 at all — the
+// 2002–2007 courses it published as RealMedia, QuickTime or MPEG-1 — are the
+// archive's own MP4 copies of those uploads taken instead (derivedLectures).
 //
 // The order is the lectures' own numbers when every title starts with one
 // ("Lecture 01: …", "1. …", "L1.2 …", "Ses 3: …"), else the file names in
@@ -98,14 +100,17 @@ func Lectures(files []iarchive.File) ([]Lecture, error) {
 	}
 	var out []Lecture
 	for _, f := range files {
-		if f.Source != "original" || strings.ToLower(path.Ext(f.Name)) != ".mp4" || f.Size <= 0 || f.SHA1 == "" {
+		if f.Source != "original" || !isMP4(f) || !checkable(f) {
 			continue
 		}
 		l := Lecture{File: f, Title: strings.TrimSpace(f.Title)}
-		if c, ok := byName[strings.TrimSuffix(f.Name, path.Ext(f.Name))+".srt"]; ok && c.Size > 0 {
+		if c, ok := byName[baseName(f.Name)+".srt"]; ok && c.Size > 0 {
 			l.Captions = c
 		}
 		out = append(out, l)
+	}
+	if len(out) == 0 {
+		out = derivedLectures(files, byName)
 	}
 	if len(out) == 0 {
 		return nil, ErrNoLectures
@@ -113,17 +118,19 @@ func Lectures(files []iarchive.File) ([]Lecture, error) {
 	if len(out) > MaxLectures {
 		return nil, fmt.Errorf("this item has %d videos, more than a course", len(out))
 	}
+	// Only a title the archive gave decides the order by number: one made
+	// from a file name below ("lec01") never does.
+	nums := make([][]int, len(out))
+	numbered := true
+	for i, l := range out {
+		if nums[i] = titleNumber(l.Title); nums[i] == nil {
+			numbered = false
+		}
+	}
 	prefix := commonPrefix(out)
 	for i := range out {
 		if out[i].Title == "" {
 			out[i].Title = nameTitle(out[i].File.Name, prefix)
-		}
-	}
-	nums := make([][]int, len(out))
-	numbered := true
-	for i, l := range out {
-		if nums[i] = titleNumber(l.File.Title); nums[i] == nil {
-			numbered = false
 		}
 	}
 	idx := make([]int, len(out))
@@ -144,6 +151,104 @@ func Lectures(files []iarchive.File) ([]Lecture, error) {
 		sorted[k] = out[i]
 	}
 	return sorted, nil
+}
+
+func isMP4(f iarchive.File) bool { return strings.ToLower(path.Ext(f.Name)) == ".mp4" }
+
+// checkable is a file an add can download and verify: a size and a SHA-1.
+func checkable(f iarchive.File) bool { return f.Size > 0 && f.SHA1 != "" }
+
+func baseName(name string) string { return strings.TrimSuffix(name, path.Ext(name)) }
+
+// derivFormats ranks the archive's MP4 copies of one upload, best first: its
+// H.264 copy, then the smaller 512 kb one (internal/prelinger prefers them
+// the same way); any other MP4 copy comes after both.
+var derivFormats = map[string]int{"h.264": 0, "512Kb MPEG4": 1}
+
+func derivRank(f iarchive.File) int {
+	if r, ok := derivFormats[f.Format]; ok {
+		return r
+	}
+	return len(derivFormats)
+}
+
+// maxChain bounds the walk from a copy back to the upload it was made from:
+// an MP4 can be a copy of an .ogv that is itself a copy of the .rm.
+const maxChain = 8
+
+// upload is the file MIT uploaded that copy f was made from, following the
+// archive's "original" field through copies of copies; the last file reached
+// when the chain leads somewhere the file list doesn't name.
+func upload(f iarchive.File, byName map[string]iarchive.File) iarchive.File {
+	for i := 0; i < maxChain && f.Source != "original" && f.Original != ""; i++ {
+		next, ok := byName[f.Original]
+		if !ok {
+			break
+		}
+		f = next
+	}
+	return f
+}
+
+// lectureKey is a file's name without its folder, extension or rate tag, so
+// the uploads of one lecture at several rates share it
+// ("mit-ocw-18.03-lec1-05feb2003-56k.rm" → "mit-ocw-18.03-lec1-05feb2003").
+func lectureKey(name string) string {
+	return rateTag.ReplaceAllString(baseName(path.Base(name)), "")
+}
+
+// derivedLectures is one lecture per lecture MIT uploaded, from the archive's
+// MP4 copies (each with a size and a SHA-1), for a course whose uploads hold
+// no MP4. MIT often uploaded one lecture more than once — the same .rm at
+// 56k, 80k and 220k, or as an .rm and an .ogv — and the archive makes two
+// MP4s of each (H.264 and 512 kb), so copies are grouped by their upload's
+// lectureKey and each group yields one file: a copy of the group's largest
+// upload (the best source), in derivFormats' order, then by name. The title
+// is the first one the group's copies or uploads carry (some items title the
+// .rm, not its copies); the captions are an .srt named like the chosen copy.
+// The originals were checked first, so every MP4 left with a size and a
+// SHA-1 is one of the archive's copies.
+func derivedLectures(files []iarchive.File, byName map[string]iarchive.File) []Lecture {
+	type cand struct{ f, up iarchive.File }
+	groups := map[string][]cand{}
+	var keys []string
+	for _, f := range files {
+		if !isMP4(f) || !checkable(f) {
+			continue
+		}
+		up := upload(f, byName)
+		key := lectureKey(up.Name)
+		if _, ok := groups[key]; !ok {
+			keys = append(keys, key)
+		}
+		groups[key] = append(groups[key], cand{f, up})
+	}
+	out := make([]Lecture, 0, len(keys))
+	for _, k := range keys {
+		g := groups[k]
+		sort.SliceStable(g, func(a, b int) bool {
+			if g[a].up.Size != g[b].up.Size {
+				return g[a].up.Size > g[b].up.Size
+			}
+			if ra, rb := derivRank(g[a].f), derivRank(g[b].f); ra != rb {
+				return ra < rb
+			}
+			return g[a].f.Name < g[b].f.Name
+		})
+		l := Lecture{File: g[0].f}
+		for _, c := range g {
+			for _, t := range []string{c.f.Title, c.up.Title} {
+				if l.Title == "" {
+					l.Title = strings.TrimSpace(t)
+				}
+			}
+		}
+		if c, ok := byName[baseName(l.File.Name)+".srt"]; ok && c.Size > 0 {
+			l.Captions = c
+		}
+		out = append(out, l)
+	}
+	return out
 }
 
 // titleLead is a number at the head of a lecture title, after an optional
