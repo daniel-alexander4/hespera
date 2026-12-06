@@ -400,8 +400,8 @@ type dbtx interface {
 }
 
 // upsertTVFile inserts or updates tv_series_files and tv_series_identities for a
-// single file. Its two-to-three statements (the file upsert, an id lookup on the
-// conflict path, and the identity upsert) run in one transaction so a scan commits
+// single file. Its two statements (the file upsert, RETURNING its id, and the
+// identity upsert) run in one transaction so a scan commits
 // once per file instead of per statement — the fsync savings dominate a re-scan,
 // which skips the probe but still upserts every file. Returns an error if any DB
 // operation fails; the caller logs and continues scanning (the tx rolls back).
@@ -412,7 +412,14 @@ func (s *Scanner) upsertTVFile(ctx context.Context, libraryID int64, resolvedPat
 	}
 	defer tx.Rollback()
 
-	res, err := tx.ExecContext(ctx, `
+	// The id comes from RETURNING, never LastInsertId: when the upsert takes
+	// its UPDATE arm SQLite leaves last_insert_rowid() at the connection's
+	// previous insert — some other row, often in another table — and the
+	// identity below would be written onto that file (or fail its FK). The
+	// DO UPDATE has no WHERE, so a row always comes back; adding one (or OR
+	// IGNORE) would make a conflict return sql.ErrNoRows.
+	var fileID int64
+	err = tx.QueryRowContext(ctx, `
 INSERT INTO tv_series_files (library_id, abs_path, container, file_size_bytes, mtime_unix, stream_info_json, is_extra, extra_title, extra_category)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(library_id, abs_path) DO UPDATE SET
@@ -429,22 +436,10 @@ ON CONFLICT(library_id, abs_path) DO UPDATE SET
   integrity_status=CASE WHEN file_size_bytes<>excluded.file_size_bytes OR mtime_unix<>excluded.mtime_unix THEN '' ELSE integrity_status END,
   thumb_path=CASE WHEN file_size_bytes<>excluded.file_size_bytes OR mtime_unix<>excluded.mtime_unix THEN '' ELSE thumb_path END,
   updated_at=datetime('now')
-`, libraryID, resolvedPath, container, fileSize, mtimeUnix, streamInfoJSON, extra.isExtra(), extra.Title, extra.Category)
+RETURNING id
+`, libraryID, resolvedPath, container, fileSize, mtimeUnix, streamInfoJSON, extra.isExtra(), extra.Title, extra.Category).Scan(&fileID)
 	if err != nil {
 		return fmt.Errorf("upsert tv_series_files: %w", err)
-	}
-
-	// Get the file ID.
-	var fileID int64
-	fileID, err = res.LastInsertId()
-	if err != nil || fileID == 0 {
-		// On conflict update, LastInsertId may be 0; query directly.
-		if err := tx.QueryRowContext(ctx,
-			"SELECT id FROM tv_series_files WHERE library_id=? AND abs_path=?",
-			libraryID, resolvedPath,
-		).Scan(&fileID); err != nil {
-			return fmt.Errorf("get file id: %w", err)
-		}
 	}
 
 	if err := s.upsertIdentity(ctx, tx, fileID, ident); err != nil {
