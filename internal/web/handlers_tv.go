@@ -1358,16 +1358,26 @@ func (h *Handler) tvArt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if tvscan.IsLocalSeries(seriesID) && artType != "backdrop" {
-		http.Redirect(w, r, "/static/"+tvPosterPlaceholder, http.StatusFound)
-		return
-	}
-	tmdbID, err := strconv.Atoi(seriesID)
-	if err != nil {
-		http.NotFound(w, r)
-		return
+	// A local show's art is keyed by its text id (a free show's poster,
+	// handlers_tv_poster.go); a TMDB show's by its number. Anything else is
+	// no show.
+	var tmdbID any
+	if tvscan.IsLocalSeries(seriesID) {
+		if artType == "backdrop" {
+			http.NotFound(w, r)
+			return
+		}
+		tmdbID = seriesID
+	} else {
+		n, err := strconv.Atoi(seriesID)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		tmdbID = n
 	}
 
+	var err error
 	var artPath string
 	if seasonNum >= 0 {
 		err = h.db.QueryRowContext(r.Context(),

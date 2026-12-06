@@ -333,6 +333,25 @@ func (c *Client) Download(ctx context.Context, id, name string, w io.Writer, max
 	return copyCapped(w, resp.Body, max)
 }
 
+// Cover copies archive.org's own picture for item id (CoverURL's image: a
+// course's or film's thumbnail, a collection's logo) into w, refusing more
+// than max bytes. The bytes are whatever the archive sent: a caller checks
+// they are an image before keeping them.
+func (c *Client) Cover(ctx context.Context, id string, w io.Writer, max int64) error {
+	if !ValidID(id) {
+		return errors.New("not an Internet Archive identifier")
+	}
+	resp, err := c.get(ctx, c.base+"/services/img/"+url.PathEscape(id))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.ContentLength > max {
+		return ErrTooLarge
+	}
+	return copyCapped(w, resp.Body, max)
+}
+
 func copyCapped(w io.Writer, r io.Reader, max int64) error {
 	n, err := io.Copy(w, io.LimitReader(r, max+1))
 	if err != nil {

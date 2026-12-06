@@ -112,6 +112,12 @@ FROM tv_series_identities WHERE provider = ?`, len(LocalSeriesPrefix)+1, LocalPr
 			return "", err
 		}
 		seriesID = LocalSeriesPrefix + strconv.FormatInt(next, 10)
+		// A new id starts with no art. An id is reused once its last show is
+		// gone (undone or pruned), and that show's poster row would otherwise
+		// dress this one; the orphaned file is the thumbs sweep's.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM tv_series_art WHERE tmdb_series_id = ?`, seriesID); err != nil {
+			return "", err
+		}
 	} else if err != nil {
 		return "", err
 	}

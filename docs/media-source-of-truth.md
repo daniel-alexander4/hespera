@@ -268,7 +268,16 @@ them.
   `(art_type, tmdb_series_id, season_number, episode_number)`; files under
   `DataDir/thumbs/tv` with semantic names (`show_<id>_poster.jpg`,
   `show_<id>_season_<n>_poster.jpg`). Tied to files indirectly via
-  `tv_series_identities.series_id`.
+  `tv_series_identities.series_id`. A **free show's local show** (TV → Free
+  shows) gets one `series_poster` row keyed by its text id (`local-<n>` in
+  the integer column, kept as text, so it never equals a TMDB id): the archive
+  item's picture (`iarchive.Client.Cover`, MIT and Yale courses; the
+  `prelinger` collection's picture for the shared Prelinger show; CS50 and
+  Stanford have none), fetched once at add, byte-sniffed jpeg/png/webp,
+  `local-<n>_poster.<ext>` under `thumbs/tv`, **empty-only** — an existing
+  row is never refetched or replaced. A hand-kept local show has no row and
+  shows the placeholder. `KeepLocal` deletes any art rows for an id it
+  mints new, since an id is reused once its last show is gone.
 - Episode screen-capture thumbnails: `tv_series_files.thumb_path`
   (`''` pending — reset when the file's bytes change, `'unavailable'` = grab
   failed, else the path; a transient gate-acquire failure (`video.ErrBusy`)

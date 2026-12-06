@@ -91,7 +91,11 @@ type freeCourse struct {
 	// Source and Licence say whose it is; Link is the course on its own site.
 	Source, Licence, Link, LinkLabel string
 	Dir                              string
-	Lectures                         []courseLecture
+	// CoverID is the archive item whose picture becomes the show's poster:
+	// MIT's and Yale's courses; "" for CS50 and Stanford, which aren't on
+	// the archive.
+	CoverID  string
+	Lectures []courseLecture
 }
 
 // courseError is why a course can't be shown or added, with the status an
@@ -124,7 +128,7 @@ func (h *Handler) loadFreeCourse(ctx context.Context, lib bookLibrary, src, id s
 	fc := freeCourse{
 		Src: src, ID: c.Key, Title: c.Title,
 		Source: s.Name, Licence: s.Licence, Link: c.Page, LinkLabel: "on " + strings.TrimPrefix(strings.TrimSuffix(s.Site, "/"), "https://"),
-		Dir: dir,
+		Dir: dir, CoverID: c.ArchiveID,
 	}
 	files, archive := h.courseFileClient(), h.yaleArchive()
 	for _, l := range c.Lectures {
@@ -179,7 +183,7 @@ func (h *Handler) loadOCWCourse(ctx context.Context, lib bookLibrary, id string)
 	fc := freeCourse{
 		Src: "ocw", ID: c.ID, Title: c.Title,
 		Source: "MIT OpenCourseWare", Licence: "Creative Commons BY-NC-SA", Link: c.DetailsURL(), LinkLabel: "on the Internet Archive",
-		Dir: dir,
+		Dir: dir, CoverID: c.ID,
 	}
 	for i, l := range lectures {
 		cl := courseLecture{Title: l.Title, FileName: l.FileName(i, len(lectures)), Size: l.File.Size, Label: l.File.Name}
@@ -397,6 +401,7 @@ func (h *Handler) runCourseAdd(ctx context.Context, lib bookLibrary, c freeCours
 	}
 	sweepStaleDownloads(c.Dir)
 	scanner := tvscan.New(h.cfg, h.db)
+	posterDone := false
 	for i, l := range c.Lectures {
 		if ctx.Err() != nil {
 			failed, lastErr = failed+n-i, ctx.Err()
@@ -405,6 +410,11 @@ func (h *Handler) runCourseAdd(ctx context.Context, lib bookLibrary, c freeCours
 		if err := h.addLecture(ctx, scanner, lib, c, l); err != nil {
 			slog.Warn("course add: lecture failed", "src", c.Src, "id", c.ID, "file", l.Label, "err", err)
 			failed, lastErr = failed+1, err
+		} else if !posterDone {
+			// The first lecture in place made the show: give it its poster
+			// now rather than after the last lecture, hours later.
+			posterDone = true
+			h.saveLocalPoster(ctx, h.localShowNamed(ctx, c.Title), c.CoverID)
 		}
 		h.setCourseState(key, func(a *courseAdd) { a.Done = i + 1 })
 	}

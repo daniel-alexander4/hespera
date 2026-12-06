@@ -166,6 +166,46 @@ func TestRescanLeavesALocalShowAlone(t *testing.T) {
 	}
 }
 
+// A local id is reused once its last show is gone; the new show must not
+// inherit the old one's poster.
+func TestKeepLocalNewIDStartsWithoutTheOldShowsArt(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	lib := seedLibrary(t, db, "TV", "tv", "/tv")
+	if _, err := db.Exec(`INSERT INTO tv_series_art (art_type, tmdb_series_id, art_path) VALUES ('series_poster', 'local-1', '/thumbs/tv/local-1_poster.jpg'), ('series_poster', 42, '/thumbs/tv/show_42_poster.jpg')`); err != nil {
+		t.Fatal(err)
+	}
+	count := func(id any) int {
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM tv_series_art WHERE tmdb_series_id=?`, id).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	f := localFile(t, db, lib, "/tv/Home Videos/a.mp4", "", -1, "", false)
+	sid, err := KeepLocal(ctx, db, "Home Videos", []int64{f})
+	if err != nil || sid != "local-1" {
+		t.Fatalf("KeepLocal = %q, %v", sid, err)
+	}
+	if count("local-1") != 0 {
+		t.Fatal("the new show inherited the old local-1's poster")
+	}
+	if count(42) != 1 {
+		t.Fatal("a TMDB show's poster went too")
+	}
+	// Joining an existing show keeps its art.
+	if _, err := db.Exec(`INSERT INTO tv_series_art (art_type, tmdb_series_id, art_path) VALUES ('series_poster', 'local-1', '/p.jpg')`); err != nil {
+		t.Fatal(err)
+	}
+	g := localFile(t, db, lib, "/tv/Home Videos/b.mp4", "", -1, "", false)
+	if _, err := KeepLocal(ctx, db, "Home Videos", []int64{g}); err != nil {
+		t.Fatal(err)
+	}
+	if count("local-1") != 1 {
+		t.Fatal("joining a show dropped its poster")
+	}
+}
+
 func TestIsLocalSeries(t *testing.T) {
 	for id, want := range map[string]bool{
 		"local-1": true, "local-27": true,

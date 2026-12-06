@@ -154,6 +154,30 @@ func TestDownloadEscapesTheNameAndHonoursTheCap(t *testing.T) {
 	}
 }
 
+func TestCoverAsksForTheItemsPictureAndHonoursTheCap(t *testing.T) {
+	var gotPath string
+	requests := 0
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		gotPath = r.URL.EscapedPath()
+		w.Write([]byte(strings.Repeat("x", 100)))
+	})
+	var buf bytes.Buffer
+	if err := c.Cover(context.Background(), "MIT18.06S05_MP4", &buf, 100); err != nil {
+		t.Fatal(err)
+	}
+	if gotPath != "/services/img/MIT18.06S05_MP4" || buf.Len() != 100 {
+		t.Fatalf("path %q, %d bytes", gotPath, buf.Len())
+	}
+	if err := c.Cover(context.Background(), "item", &bytes.Buffer{}, 99); err != ErrTooLarge {
+		t.Fatalf("over the cap = %v", err)
+	}
+	n := requests
+	if err := c.Cover(context.Background(), "a/../b", &bytes.Buffer{}, 99); err == nil || requests != n {
+		t.Fatalf("a bad identifier was fetched: %v", err)
+	}
+}
+
 func TestARedirectOffArchiveOrgIsRefused(t *testing.T) {
 	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "https://example.com/stolen.m4b", http.StatusFound)

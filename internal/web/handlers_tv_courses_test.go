@@ -118,6 +118,7 @@ func sha1Of(b []byte) string {
 func TestCatalogCourseAddLandsEachSourcesLectures(t *testing.T) {
 	h, _, _, root := newFreeShowsHandler(t, true)
 	files, yale := newCourseFakes(h)
+	h.freeArtSrc.(*fakeCovers).bodies["TestYaleItem"] = posterPNG
 	l0, l1 := clip(t, "cs50-0"), clip(t, "cs50-1")
 	y1, y3 := clip(t, "yale-1"), clip(t, "yale-3")
 	const cdn = "https://" + opencourses.CS50Host + "/test/lectures/"
@@ -196,6 +197,17 @@ func TestCatalogCourseAddLandsEachSourcesLectures(t *testing.T) {
 	}
 	if yale.downloadCount() != 2 {
 		t.Fatalf("yale downloads %v", yale.downloads)
+	}
+	// Yale's course is an archive item, so its show gets the item's picture;
+	// CS50's isn't, so its show stays on the placeholder and nothing is asked.
+	if got := posterPath(t, h, h.localShowNamed(context.Background(), "Yale TEST 1: Testing")); got == "" {
+		t.Fatal("the Yale course's show has no poster")
+	}
+	if got := posterPath(t, h, sid); got != "" {
+		t.Fatalf("the CS50 course's show has a poster %q", got)
+	}
+	if got := h.freeArtSrc.(*fakeCovers).asked(); got != "TestYaleItem" {
+		t.Fatalf("pictures asked for: %q", got)
 	}
 }
 

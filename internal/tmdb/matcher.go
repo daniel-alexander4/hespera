@@ -28,6 +28,14 @@ type Matcher struct {
 	personDir string
 }
 
+// TVThumbRefs are the art_path queries the TV match's orphan sweep keeps
+// (thumbgc.Sweep over thumbs/tv): every tv_series_art row — a TMDB show's and
+// a free local show's poster alike — and every actor's profile image.
+var TVThumbRefs = []string{
+	"SELECT art_path FROM tv_series_art WHERE art_path != ''",
+	"SELECT art_path FROM people WHERE art_path != ''",
+}
+
 func NewMatcher(db *sql.DB, apiKey, dataDir string) *Matcher {
 	artDir := filepath.Join(dataDir, "thumbs", "tv")
 	return &Matcher{
@@ -297,10 +305,7 @@ WHERE file_id=?
 	// Sweep orphaned TV thumbnails (non-fatal). Runs last, after all art writes
 	// are committed; the single-worker job queue serializes this against every
 	// other art writer.
-	if n, err := thumbgc.Sweep(ctx, m.db, m.artDir, thumbgc.Grace,
-		"SELECT art_path FROM tv_series_art WHERE art_path != ''",
-		"SELECT art_path FROM people WHERE art_path != ''",
-	); err != nil {
+	if n, err := thumbgc.Sweep(ctx, m.db, m.artDir, thumbgc.Grace, TVThumbRefs...); err != nil {
 		slog.Warn("thumb gc tv", "err", err)
 	} else if n > 0 {
 		slog.Info("thumb gc tv", "deleted", n)

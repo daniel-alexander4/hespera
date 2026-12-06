@@ -21,10 +21,13 @@ import (
 const Filter = `collection:(prelinger) AND licenseurl:*publicdomain* AND mediatype:(movies)`
 
 // Folder is where films go in the TV library, and ShowName the local show
-// they all join.
+// they all join. CollectionID is the collection's own archive item, whose
+// picture is that show's poster: the show is the whole collection, not
+// whichever film was added first.
 const (
-	Folder   = "Prelinger Archives"
-	ShowName = "Prelinger Archives"
+	Folder       = "Prelinger Archives"
+	ShowName     = "Prelinger Archives"
+	CollectionID = "prelinger"
 )
 
 // MaxFilmBytes caps one film's download. The H.264 copies measured were

@@ -120,6 +120,11 @@ type Handler struct {
 	// (nil → the real clients).
 	yaleSrc       archiveDownloader
 	courseFileSrc courseFileFetcher
+	// freeArtSrc fetches a free show's archive.org picture for its local
+	// show's poster (nil → the real client); localPosterMu makes the
+	// has-a-poster check and the write it guards one step.
+	freeArtSrc    archiveCoverFetcher
+	localPosterMu sync.Mutex
 	courseMu      sync.Mutex
 	courseAdds    map[string]*courseAdd
 	freeWG        sync.WaitGroup

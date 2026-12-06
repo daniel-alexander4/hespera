@@ -170,6 +170,8 @@ func newFreeShowsHandler(t *testing.T, withLibrary bool) (*Handler, *fakeOCW, *f
 			{ID: "Doctorin1946", Title: "Doctor in Industry", Year: "1946", Runtime: "18:47"},
 		}}
 	h.ocwSrc, h.prelingerSrc = o, p
+	// No item has a picture unless a test gives it one; nothing goes live.
+	h.freeArtSrc = &fakeCovers{bodies: map[string][]byte{}}
 	root := filepath.Join(h.cfg.MediaRoot, "TV")
 	if withLibrary {
 		if err := os.MkdirAll(root, 0o755); err != nil {

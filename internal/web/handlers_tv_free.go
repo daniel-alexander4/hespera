@@ -452,6 +452,8 @@ func (h *Handler) addFilm(ctx context.Context, id string) (addResult, int) {
 		slog.Warn("film add: keep failed", "id", f.ID, "err", err)
 		return fail(http.StatusInternalServerError, "The film was saved but couldn't be added to the show: "+err.Error())
 	}
+	// Every film joins one show, so its poster is the collection's picture.
+	h.saveLocalPoster(dctx, h.localShowNamed(dctx, prelinger.ShowName), prelinger.CollectionID)
 	if _, err := h.EnqueueLibraryScan(dctx, lib.ID, "user"); err != nil {
 		slog.Warn("film add: library scan failed to enqueue", "library_id", lib.ID, "err", err)
 	}
