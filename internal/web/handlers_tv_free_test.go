@@ -498,3 +498,26 @@ func TestDownloadCheckedHoldsAFileWithoutAChecksumToItsSize(t *testing.T) {
 		t.Fatal("a short file was accepted")
 	}
 }
+
+// A course MIT uploaded only as RealMedia is added from the archive's MP4
+// copies, and its page says they're low-res copies; a course with MIT's own
+// MP4s says nothing of the kind.
+func TestCoursePageSaysWhenLecturesAreTheArchivesCopies(t *testing.T) {
+	const note = "own copies of its old videos"
+	h, o, _, _ := newFreeShowsHandler(t, true)
+	o.put(course1806, iarchive.File{Name: "lec01.rm", Title: "1. The Geometry of Linear Equations", Source: "original", Format: "Real Media"}, []byte("realmedia"))
+	o.put(course1806, iarchive.File{Name: "lec01.mp4", Source: "derivative", Format: "h.264", Original: "lec01.rm"}, clip(t, "1"))
+	code, body := getPage(t, h, "/tv/free/course?id="+course1806)
+	if code != 200 || !strings.Contains(body, "1 lectures") {
+		t.Fatalf("course page %d, lectures line missing", code)
+	}
+	if !strings.Contains(body, note) {
+		t.Fatal("a course of archive copies doesn't say so")
+	}
+
+	h2, o2, _, _ := newFreeShowsHandler(t, true)
+	threeLectures(t, o2)
+	if _, body := getPage(t, h2, "/tv/free/course?id="+course1806); strings.Contains(body, note) || !strings.Contains(body, "3 lectures") {
+		t.Fatal("a course of MIT's own MP4s says they're archive copies")
+	}
+}

@@ -94,8 +94,11 @@ type freeCourse struct {
 	// CoverID is the archive item whose picture becomes the show's poster:
 	// MIT's and Yale's courses; "" for CS50 and Stanford, which aren't on
 	// the archive.
-	CoverID  string
-	Lectures []courseLecture
+	CoverID string
+	// ArchiveCopies marks an MIT course whose lectures are the archive's own
+	// MP4 copies (MIT uploaded none), so the page can say they're low-res.
+	ArchiveCopies bool
+	Lectures      []courseLecture
 }
 
 // courseError is why a course can't be shown or added, with the status an
@@ -186,6 +189,9 @@ func (h *Handler) loadOCWCourse(ctx context.Context, lib bookLibrary, id string)
 		Dir: dir, CoverID: c.ID,
 	}
 	for i, l := range lectures {
+		if l.File.Source != "original" {
+			fc.ArchiveCopies = true
+		}
 		cl := courseLecture{Title: l.Title, FileName: l.FileName(i, len(lectures)), Size: l.File.Size, Label: l.File.Name}
 		cl.fetch = func(ctx context.Context, path string) error {
 			return downloadChecked(ctx, archive, c.ID, l.File, path, ocw.MaxLectureBytes)
