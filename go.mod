@@ -1,6 +1,6 @@
 module hespera
 
-go 1.23
+go 1.25
 
 require (
 	github.com/bogem/id3v2/v2 v2.1.4
@@ -9,6 +9,7 @@ require (
 	github.com/gcottom/audiometa/v3 v3.0.4
 	github.com/gcottom/flacmeta v0.0.6
 	github.com/gcottom/mp4meta v0.0.5
+	github.com/nwaples/rardecode/v2 v2.4.6
 	modernc.org/sqlite v1.34.5
 )
 
@@ -21,7 +22,6 @@ require (
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/ncruces/go-strftime v0.1.9 // indirect
-	github.com/nwaples/rardecode/v2 v2.4.6 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/sunfish-shogi/bufseekio v0.1.0 // indirect
 	golang.org/x/sys v0.22.0 // indirect

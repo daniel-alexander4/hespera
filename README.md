@@ -152,7 +152,7 @@ your package manager, `chmod +x` it and run it.
 
 ## Build from source
 
-Requires Go 1.23+. Binaries you build yourself carry **no bundled provider
+Requires Go 1.25+. Binaries you build yourself carry **no bundled provider
 keys**, so TV and movie matching stays off until you add your own TMDB key in
 Settings → Integrations (or `HESPERA_TMDB_API_KEY`) — see
 [Configuration](#configuration). On Debian/Ubuntu, `./build.sh && ./install.sh`
