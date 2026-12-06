@@ -193,6 +193,8 @@ func (h *Handler) Router() http.Handler {
 	mux.HandleFunc("/audiobooks/free", h.audiobooksFree)
 	mux.HandleFunc("/audiobooks/free/setup", h.audiobooksFreeSetup)
 	mux.HandleFunc("/audiobooks/free/add", h.audiobooksFreeAdd)
+	mux.HandleFunc("/audiobooks/free/yale/add", h.audiobooksFreeYaleAdd)
+	mux.HandleFunc("/audiobooks/free/yale/status", h.audiobooksFreeYaleStatus)
 	mux.HandleFunc("/movies/free", h.moviesFree)
 	mux.HandleFunc("/movies/free/setup", h.moviesFreeSetup)
 	mux.HandleFunc("/movies/free/add", h.moviesFreeAdd)

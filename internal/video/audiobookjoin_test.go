@@ -117,3 +117,56 @@ func TestJoinAudiobookOnePartNoCover(t *testing.T) {
 		t.Fatal("joining nothing succeeded")
 	}
 }
+
+// makeMP3 writes a sine-tone MP3 of secs seconds with an ID3 title, like an
+// Open Yale lecture.
+func makeMP3(t *testing.T, dir, name string, secs int) string {
+	t.Helper()
+	out := filepath.Join(dir, name)
+	if b, err := exec.Command("ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=330:duration="+strconv.Itoa(secs),
+		"-c:a", "libmp3lame", "-b:a", "64k", "-metadata", "title=tag title", "-f", "mp3", out).CombinedOutput(); err != nil {
+		t.Skipf("no mp3 encoder: %v %s", err, b)
+	}
+	return out
+}
+
+// An Open Yale course: MP3 lectures copied (not re-encoded) into one m4b,
+// one chapter per lecture named by the caller, whatever the parts carry.
+func TestJoinAudiobookCopiesMP3PartsOneChapterEach(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	dir := t.TempDir()
+	p1 := makeMP3(t, dir, "01.mp3", 3)
+	p2 := makeMP3(t, dir, "02.mp3", 2)
+	p3 := makeMP3(t, dir, "03.mp3", 2)
+	dst := filepath.Join(dir, "course.m4b")
+	titles := []string{"Why Finance?", "Utilities: Endowments", "Yield"}
+	if err := JoinAudiobook(context.Background(), []string{p1, p2, p3}, BookTags{Title: "Financial Theory", Author: "Yale University", PartTitles: titles}, dst); err != nil {
+		t.Fatal(err)
+	}
+	pr, err := Probe(context.Background(), dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pr.Chapters) != 3 {
+		t.Fatalf("chapters = %+v", pr.Chapters)
+	}
+	for i, c := range pr.Chapters {
+		if c.Title != titles[i] {
+			t.Fatalf("chapter %d is %q, want %q", i+1, c.Title, titles[i])
+		}
+	}
+	codec := ""
+	for _, s := range pr.Streams {
+		if s.CodecType == "audio" {
+			codec = s.CodecName
+		}
+	}
+	if codec != "mp3" {
+		t.Fatalf("the joined book's audio is %q, want the lectures' mp3 copied", codec)
+	}
+	if err := JoinAudiobook(context.Background(), []string{p1, p2}, BookTags{PartTitles: titles}, dst); err == nil {
+		t.Fatal("a join with more titles than parts succeeded")
+	}
+}

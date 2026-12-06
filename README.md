@@ -58,7 +58,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
 - **Audiobooks** — chaptered m4b (and plain audio) with embedded covers,
   chapter skipping, variable speed, and resume to the second, played through
   the same transport as TV and movies. LibriVox's free public-domain
-  recordings can be searched page by page and added in one press.
+  recordings can be searched page by page and added in one press, and so can
+  the lectures of 42 Open Yale Courses.
 - **Podcasts** — search Apple's directory or paste any RSS feed, then stream
   episodes with variable speed and resume to the second. The only part of
   Hespera that is not about files you own — nothing is downloaded and no audio
@@ -683,7 +684,8 @@ Hespera can add from, in three groups. **Education** has textbooks (OpenStax and
 the Open Textbook Library), college courses (MIT OpenCourseWare, Open Yale Courses, Harvard's CS50 and
 Stanford Engineering Everywhere), sheet music
 (Mutopia, IMSLP and CPDL) and archive films (the Prelinger Archives). **Read and
-listen** has Project Gutenberg's books, LibriVox's audiobooks and free comics.
+listen** has Project Gutenberg's books, LibriVox's audiobooks, Open Yale's
+lectures as audio and free comics.
 **Watch** has the Blender Foundation's open movies. Each one opens the same page
 as its tab under Books, Audiobooks, Movies or TV, and anything you add lands in
 that library. Every one of those pages sits under Free Resources in the
@@ -807,7 +809,7 @@ your browser is on the machine Hespera runs on. From another device, use
 really is, so a RAR named `.zip` is filed as a CBR and an archive with no page
 images is refused.
 
-### Free audiobooks from LibriVox
+### Free audiobooks from LibriVox and Open Yale
 
 Audiobooks has two tabs, **My audiobooks** and **Free audiobooks**. Free
 audiobooks lists LibriVox's recordings, most listened to first, and searches
@@ -822,6 +824,17 @@ and writes the title, author and cover into it, saving it as
 `<library>/LibriVox/<Author> - <Title> [<id>].m4b`. Every chapter is kept, so
 `|<` and `>|` step through them as with any audiobook. The add carries on if you
 leave the page, and the book shows **Listen** once it is in your library.
+
+The tab's second source, **Open Yale lectures**, lists the 42 Open Yale Courses
+the Internet Archive holds only as audio (Game Theory, Financial Theory, Death,
+Listening to Music and the rest), each 20 to 38 lectures and 1 to 2 GB. The list
+is built into Hespera, so the page contacts no one. **Add** downloads every
+lecture, checks each against the exact copy Hespera's list names, and joins them
+into one book with a chapter per lecture, saved as
+`<library>/Open Yale Courses/<Course> [<id>].m4b`. It runs in the background,
+and the card counts the lectures as they arrive. A course needs about twice its
+size free while it is put together, and the add says so before it starts if the
+disk is short. The lectures are Creative Commons BY-NC-SA 3.0.
 
 ### Free movies from the Blender Foundation
 

@@ -125,9 +125,12 @@ type Handler struct {
 	// has-a-poster check and the write it guards one step.
 	freeArtSrc    archiveCoverFetcher
 	localPosterMu sync.Mutex
-	courseMu      sync.Mutex
-	courseAdds    map[string]*courseAdd
-	freeWG        sync.WaitGroup
+	// diskFreeSrc reads a filesystem's free space for an add that checks it
+	// first (nil → diskFree), so a test can stage a full disk.
+	diskFreeSrc func(path string) (uint64, bool)
+	courseMu    sync.Mutex
+	courseAdds  map[string]*courseAdd
+	freeWG      sync.WaitGroup
 	// bookSaveMu serialises PDF markup saves (handlers_books_save.go), so
 	// the file-changed check and the write it guards are one step.
 	bookSaveMu sync.Mutex

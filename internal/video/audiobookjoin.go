@@ -20,12 +20,18 @@ type BookTags struct {
 	Title, Author string
 	// Cover is a JPEG to attach as the cover picture; "" for none.
 	Cover string
+	// PartTitles, when set, makes each part exactly one chapter named by its
+	// entry (one per part, in order), whatever chapters the part carries: an
+	// Open Yale course joins its MP3 lectures one chapter per lecture. nil
+	// keeps each part's own chapters (LibriVox).
+	PartTitles []string
 }
 
 // JoinAudiobook writes parts, in order, into one m4b at dst with every part's
 // chapters (each shifted by the parts before it), tags and an optional cover.
-// Stream copy, no re-encode. A part with no chapters becomes one chapter
-// named "Part N". The output is probed before it is accepted: its chapter
+// Stream copy, no re-encode: m4b (AAC) parts and MP3 parts alike, since the
+// MP4 muxer carries MP3. A part with no chapters becomes one chapter named
+// "Part N" (its PartTitles entry when the caller names the parts). The output is probed before it is accepted: its chapter
 // count and duration must match the parts'.
 //
 // The plain concat demuxer drops chapters (measured: 0 of 28 survived), which
@@ -33,6 +39,9 @@ type BookTags struct {
 func JoinAudiobook(ctx context.Context, parts []string, tags BookTags, dst string) error {
 	if len(parts) == 0 {
 		return errors.New("no parts to join")
+	}
+	if tags.PartTitles != nil && len(tags.PartTitles) != len(parts) {
+		return fmt.Errorf("%d part titles for %d parts", len(tags.PartTitles), len(parts))
 	}
 	dir := filepath.Dir(dst)
 	var meta strings.Builder
@@ -53,7 +62,10 @@ func JoinAudiobook(ctx context.Context, parts []string, tags BookTags, dst strin
 			return fmt.Errorf("part %d has no length", i+1)
 		}
 		chs := pr.Chapters
-		if len(chs) == 0 {
+		switch {
+		case tags.PartTitles != nil:
+			chs = []ProbeChapter{{StartSec: 0, EndSec: dur, Title: tags.PartTitles[i]}}
+		case len(chs) == 0:
 			chs = []ProbeChapter{{StartSec: 0, EndSec: dur, Title: fmt.Sprintf("Part %d", i+1)}}
 		}
 		for _, c := range chs {

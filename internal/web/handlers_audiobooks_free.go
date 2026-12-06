@@ -79,8 +79,12 @@ func (h *Handler) audiobooksFree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	src := freeAudiobookSource(r)
 	back := r.URL.Path
-	if q != "" {
+	switch {
+	case src == "yale":
+		back = yaleAudioPage
+	case q != "":
 		back += "?q=" + url.QueryEscape(q)
 	}
 	data := map[string]any{
@@ -89,6 +93,8 @@ func (h *Handler) audiobooksFree(w http.ResponseWriter, r *http.Request) {
 		"Q":          q,
 		"Error":      r.URL.Query().Get("error"),
 		"Back":       back,
+		"Src":        src,
+		"Sources":    audiobookSourceTabs,
 	}
 	if len(libs) == 0 {
 		data["NeedsSetup"] = true
@@ -99,6 +105,12 @@ func (h *Handler) audiobooksFree(w http.ResponseWriter, r *http.Request) {
 	}
 	lib := libs[0]
 	data["Library"] = lib
+	if src == "yale" {
+		// A fixed list: every course, from the binary, with no request.
+		data["YaleCourses"] = h.yaleAudioCards(ctx, lib)
+		h.render(w, "audiobooks_free.html", data)
+		return
+	}
 	searching := len([]rune(q)) >= freeMinQuery
 	data["Searching"] = searching
 	if !searching {
@@ -263,25 +275,72 @@ func (h *Handler) addLibrivox(ctx context.Context, id string) (addResult, int) {
 	} else if err != nil {
 		return fail(http.StatusInternalServerError, "Couldn't check your library: "+err.Error())
 	}
-	abID, err := audiobookscan.New(h.cfg, h.db).ScanFile(dctx, lib.ID, dst)
+	abID, err := h.scanFreeAudiobook(dctx, lib, dst)
 	if err != nil {
 		slog.Warn("librivox add: scan failed", "id", b.ID, "err", err)
 		return fail(http.StatusInternalServerError, "The book was saved but couldn't be added to the library: "+err.Error())
 	}
-	// The library scan chain makes the cover thumbnail (and reprobes, if this
-	// scan's probe failed); the new file itself is already listed.
-	if _, err := h.EnqueueLibraryScan(dctx, lib.ID, "user"); err != nil {
-		slog.Warn("librivox add: library scan failed to enqueue", "library_id", lib.ID, "err", err)
-	}
 	slog.Info("librivox add", "id", b.ID, "outcome", state, "library_id", lib.ID, "audiobook_id", abID)
-	return addResult{OK: true, State: state, BookID: abID, Href: "/audiobook/player?file=" + strconv.FormatInt(abID, 10)}, http.StatusOK
+	return addResult{OK: true, State: state, BookID: abID, Href: audiobookHref(abID)}, http.StatusOK
 }
 
-// downloadLibrivox downloads b's m4b part(s) and cover into a hidden folder
-// beside dst, joins them into one tagged m4b, and renames it into place. The
-// hidden folder is removed whatever happens (the scanner skips dot folders,
-// and a crash's leftover is swept by the next add into the same folder).
+// scanFreeAudiobook lists a free audiobook's file in lib and enqueues the
+// library scan chain, which makes the cover thumbnail (and reprobes, if this
+// scan's probe failed); the new file itself is listed before it returns.
+func (h *Handler) scanFreeAudiobook(ctx context.Context, lib bookLibrary, dst string) (int64, error) {
+	abID, err := audiobookscan.New(h.cfg, h.db).ScanFile(ctx, lib.ID, dst)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := h.EnqueueLibraryScan(ctx, lib.ID, "user"); err != nil {
+		slog.Warn("free audiobook add: library scan failed to enqueue", "library_id", lib.ID, "err", err)
+	}
+	return abID, nil
+}
+
+func audiobookHref(id int64) string { return "/audiobook/player?file=" + strconv.FormatInt(id, 10) }
+
+// downloadLibrivox downloads b's m4b part(s) and cover and joins them into
+// one tagged m4b at dst (joinArchiveBook).
 func (h *Handler) downloadLibrivox(ctx context.Context, b librivox.Book, dst string) error {
+	src := h.librivoxClient()
+	files, err := src.Files(ctx, b.ID)
+	if err != nil {
+		return err
+	}
+	parts, err := librivox.Parts(files)
+	if err != nil {
+		return err
+	}
+	book := archiveBook{
+		ID: b.ID, Parts: parts, Ext: ".m4b", MaxPart: librivox.MaxPartBytes, MaxCover: librivox.MaxCoverBytes,
+		Tags: video.BookTags{Title: b.Title, Author: b.Author},
+	}
+	if name := librivox.CoverFile(files); name != "" {
+		book.Cover = iarchive.File{Name: name}
+	}
+	return h.joinArchiveBook(ctx, src, book, dst, nil)
+}
+
+// archiveBook is a book made of an archive item's files: its parts in order
+// and an optional cover (Name "" for none), each checked against whatever
+// size and SHA-1 it carries, and what to write into the joined file.
+type archiveBook struct {
+	ID                string
+	Parts             []iarchive.File
+	Ext               string // a part's extension in the download folder
+	MaxPart, MaxCover int64
+	Cover             iarchive.File
+	Tags              video.BookTags
+}
+
+// joinArchiveBook downloads b's parts and cover into a hidden folder beside
+// dst, joins them into one tagged m4b, and renames it into place; progress,
+// when set, hears how many parts are down after each one. The hidden folder
+// — every part with it — is removed whatever happens (the scanner skips dot
+// folders, and a crash's leftover is swept by the next add into the same
+// folder). Used by LibriVox and Open Yale's audio courses.
+func (h *Handler) joinArchiveBook(ctx context.Context, src archiveDownloader, b archiveBook, dst string, progress func(done int)) error {
 	dir := filepath.Dir(dst)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -296,32 +355,26 @@ func (h *Handler) downloadLibrivox(ctx context.Context, b librivox.Book, dst str
 	}
 	defer os.RemoveAll(tmp)
 
-	src := h.librivoxClient()
-	files, err := src.Files(ctx, b.ID)
-	if err != nil {
-		return err
-	}
-	parts, err := librivox.Parts(files)
-	if err != nil {
-		return err
-	}
-	paths := make([]string, len(parts))
-	for i, p := range parts {
-		paths[i] = filepath.Join(tmp, fmt.Sprintf("part%02d.m4b", i+1))
+	paths := make([]string, len(b.Parts))
+	for i, p := range b.Parts {
+		paths[i] = filepath.Join(tmp, fmt.Sprintf("part%02d%s", i+1, b.Ext))
 		// Checked against the archive's size and SHA-1, like every other
 		// archive.org download: a truncated or altered part is refused here
 		// rather than joined into the book.
-		if err := downloadChecked(ctx, src, b.ID, p, paths[i], librivox.MaxPartBytes); err != nil {
+		if err := downloadChecked(ctx, src, b.ID, p, paths[i], b.MaxPart); err != nil {
 			return err
 		}
+		if progress != nil {
+			progress(i + 1)
+		}
 	}
-	tags := video.BookTags{Title: b.Title, Author: b.Author}
-	if name := librivox.CoverFile(files); name != "" {
+	tags := b.Tags
+	if b.Cover.Name != "" {
 		cover := filepath.Join(tmp, "cover.jpg")
 		// A book without its cover is still the book: a failed cover only
 		// costs the picture.
-		if err := downloadTo(ctx, src, b.ID, name, cover, librivox.MaxCoverBytes); err != nil || !fileIsJPEG(cover) {
-			slog.Warn("librivox add: cover skipped", "id", b.ID, "file", name, "err", err)
+		if err := downloadChecked(ctx, src, b.ID, b.Cover, cover, b.MaxCover); err != nil || !fileIsJPEG(cover) {
+			slog.Warn("free audiobook add: cover skipped", "id", b.ID, "file", b.Cover.Name, "err", err)
 		} else {
 			tags.Cover = cover
 		}
