@@ -52,15 +52,29 @@ const defaultProfileKey = "web-chrome"
 // from the User-Agent. The bool is false when neither matched and the default
 // (web-chrome) was substituted — callers may surface ReasonUnknownClientFallback.
 func Profile(clientHint, userAgent string) (ClientProfile, bool) {
-	if key := strings.ToLower(strings.TrimSpace(clientHint)); key != "" {
-		if p, ok := profiles[key]; ok {
-			return p, true
-		}
+	if key, ok := ClientKey(clientHint); ok {
+		return profiles[key], true
 	}
 	if p, ok := profiles[inferFromUA(userAgent)]; ok {
 		return p, true
 	}
 	return profiles[defaultProfileKey], false
+}
+
+// ClientKey normalizes an explicit client hint and reports whether it names a
+// known profile. A playback session uses it to carry the hint onto the stream
+// URLs it emits, so a stream request — which re-derives the profile itself —
+// plans for the same client the session did even when its User-Agent matches
+// nothing (a non-browser client would otherwise fall back to web-chrome).
+func ClientKey(hint string) (string, bool) {
+	key := strings.ToLower(strings.TrimSpace(hint))
+	if key == "" {
+		return "", false
+	}
+	if _, ok := profiles[key]; !ok {
+		return "", false
+	}
+	return key, true
 }
 
 func inferFromUA(ua string) string {

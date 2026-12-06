@@ -65,7 +65,7 @@ func (h *Handler) audiobookPlaybackSession(w http.ResponseWriter, r *http.Reques
 	_ = json.Unmarshal([]byte(src.streamJSON), &probe)
 
 	mi := playback.FromProbe(&probe, src.container, src.size, aud, 0)
-	profile, _ := playback.Profile(q.Get("client"), r.UserAgent())
+	profile, clientKey := sessionProfile(r, q.Get("client"), "audiobookPlaybackSession")
 	out := playback.Decide(profile, mi, q.Get("mode"))
 
 	streamU := fmt.Sprintf("/stream/audiobook/%d", fileID)
@@ -80,6 +80,7 @@ func (h *Handler) audiobookPlaybackSession(w http.ResponseWriter, r *http.Reques
 		decision = playback.DirectStream
 		streamU = fmt.Sprintf("/stream/audiobook-remux/%d?aud=%d", fileID, aud)
 	}
+	streamU = withClientHint(streamU, clientKey)
 
 	resp := playbackSessionResponse{
 		OK:              true,

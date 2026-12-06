@@ -180,7 +180,7 @@ func (h *Handler) tvPlaybackSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	mi := playback.FromProbe(&probe, src.container, src.size, aud, sub)
-	profile, _ := playback.Profile(client, r.UserAgent())
+	profile, clientKey := sessionProfile(r, client, "tvPlaybackSession")
 	out := playback.Decide(profile, mi, mode)
 	if autoSub && out.SubtitleBurnIn {
 		// A default setting must never trigger a transcode. The auto pick is
@@ -201,6 +201,7 @@ func (h *Handler) tvPlaybackSession(w http.ResponseWriter, r *http.Request) {
 		streamU = fmt.Sprintf("/stream/tv-burnin/%d?sub=%d&aud=%d", fileID, sub, aud)
 		protocol = string(playback.ProtocolFile)
 	}
+	streamU = withClientHint(streamU, clientKey)
 
 	resp := playbackSessionResponse{
 		OK:              true,
@@ -357,15 +358,18 @@ func streamProgressive(w http.ResponseWriter, r *http.Request, args []string, st
 // remuxAudioPlan resolves what a remux must do with its audio: re-encode it to
 // AAC (and with how many source channels, for the shared downmix filter) or copy
 // it through. It is derived from the same stored probe and client profile the
-// playback session used, deliberately rather than from a query parameter — the
-// stream that gets served must agree with the decision the session published,
-// and a client must not be able to ask for a copy the muxer cannot perform.
-// Shared by the TV, movie, and photo remux handlers.
+// playback session used, deliberately rather than from an encode/copy query
+// parameter — the stream that gets served must agree with the decision the
+// session published, and a client must not be able to ask for a copy the muxer
+// cannot perform (fmp4CopyableAudio gates that whatever profile is named). The
+// profile comes from the ?client= hint the session put on the URL, else the UA
+// (streamRequestProfile). Shared by the TV, movie, photo and audiobook remux
+// handlers.
 func (h *Handler) remuxAudioPlan(r *http.Request, streamJSON, container string, size int64, aud int) (srcChannels int, encodeAudio bool) {
 	var probe video.ProbeResult
 	_ = json.Unmarshal([]byte(streamJSON), &probe)
 	mi := playback.FromProbe(&probe, container, size, aud, 0)
-	profile, _ := playback.Profile(r.URL.Query().Get("client"), r.UserAgent())
+	profile := streamRequestProfile(r)
 	return audioChannels(&probe, aud), playback.RemuxAudioNeedsTranscode(profile, mi.AudioCodec, mi.HasAudio)
 }
 

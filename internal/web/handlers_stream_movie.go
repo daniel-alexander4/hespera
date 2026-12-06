@@ -98,7 +98,7 @@ func (h *Handler) moviePlaybackSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	mi := playback.FromProbe(&probe, src.container, src.size, aud, sub)
-	profile, _ := playback.Profile(client, r.UserAgent())
+	profile, clientKey := sessionProfile(r, client, "moviePlaybackSession")
 	out := playback.Decide(profile, mi, mode)
 	if autoSub && out.SubtitleBurnIn {
 		// A default setting must never trigger a transcode (see tvPlaybackSession).
@@ -113,6 +113,7 @@ func (h *Handler) moviePlaybackSession(w http.ResponseWriter, r *http.Request) {
 		streamU = fmt.Sprintf("/stream/movie-burnin/%d?sub=%d&aud=%d", fileID, sub, aud)
 		protocol = string(playback.ProtocolFile)
 	}
+	streamU = withClientHint(streamU, clientKey)
 
 	resp := playbackSessionResponse{
 		OK:              true,

@@ -123,7 +123,7 @@ func (h *Handler) photoPlaybackSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	mi := playback.FromProbe(&probe, src.container, src.size, aud, sub)
-	profile, _ := playback.Profile(client, r.UserAgent())
+	profile, clientKey := sessionProfile(r, client, "photoPlaybackSession")
 	out := playback.Decide(profile, mi, mode)
 	if autoSub && out.SubtitleBurnIn {
 		sub = 0
@@ -137,6 +137,7 @@ func (h *Handler) photoPlaybackSession(w http.ResponseWriter, r *http.Request) {
 		streamU = fmt.Sprintf("/stream/photo-burnin/%d?sub=%d&aud=%d", fileID, sub, aud)
 		protocol = string(playback.ProtocolFile)
 	}
+	streamU = withClientHint(streamU, clientKey)
 
 	resp := playbackSessionResponse{
 		OK:              true,

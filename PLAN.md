@@ -417,6 +417,11 @@ site read):
    the *stream* request (`handlers_stream_tv.go:368`) and `inferFromUA` matches
    only browser UAs, so a Roku is planned as Chrome. Latent today (no current
    client sends a non-browser UA to these endpoints) — tracked in `pending.md`.
+   *The hint half is done:* a session given a known `?client=` key appends
+   `client=<key>` to every stream URL it emits (`withClientHint`,
+   `internal/web/playback_client.go`), and the stream side reads it back
+   (`streamRequestProfile`). Still owed here: the Roku profile row/UA and any
+   capability descriptor.
 8. Re-verify the audiobook clone stays insulated — it hardcodes
    `protocol := ProtocolFile` (`handlers_audiobooks.go:72`) and collapses any
    non-direct decision (`:78–82`). Keep that deliberately, not accidentally.
