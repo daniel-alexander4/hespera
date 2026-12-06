@@ -318,13 +318,17 @@ func TestFreeAudiobooksAddOutlivesTheRequestAndRunsOnce(t *testing.T) {
 	twoPartBook(t, fake)
 	fake.started = make(chan struct{})
 	fake.gate = make(chan struct{})
+	// Wait on a local copy: the fake clears fake.started the moment the add's
+	// download begins, so reading the field after starting the add can find
+	// nil and block forever (it did, under load, in the v0.58.10 gate).
+	started := fake.started
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan addResult, 1)
 	go func() {
 		_, res := postAdd(t, h, ctx, "art_of_war_librivox")
 		done <- res
 	}()
-	<-fake.started
+	<-started
 	// A second add of the same book while the first runs is refused.
 	if code, res := postAdd(t, h, context.Background(), "art_of_war_librivox"); code != http.StatusConflict {
 		t.Fatalf("second add answered %d %+v", code, res)
