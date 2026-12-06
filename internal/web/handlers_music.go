@@ -1185,14 +1185,31 @@ func (h *Handler) musicArtistArtPOST(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, redirect, http.StatusSeeOther)
 }
 
+// remoteImageURLGuard checks a manual artist-image download's URL and every
+// redirect hop. Candidate-set membership vouches only for the first URL; a
+// provider host answering with a 3xx would otherwise steer the server anywhere
+// (SSRF). A var so a test serving from an httptest server can relax it.
+var remoteImageURLGuard = match.CheckImageURL
+
 // fetchRemoteImage downloads image bytes from a candidate-verified provider URL.
 func (h *Handler) fetchRemoteImage(ctx context.Context, rawURL string) ([]byte, error) {
+	if err := remoteImageURLGuard(rawURL); err != nil {
+		return nil, err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "Hespera/1.0 (+artist-art)")
-	client := &http.Client{Timeout: 20 * time.Second}
+	client := &http.Client{
+		Timeout: 20 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return fmt.Errorf("too many redirects")
+			}
+			return remoteImageURLGuard(req.URL.String())
+		},
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err

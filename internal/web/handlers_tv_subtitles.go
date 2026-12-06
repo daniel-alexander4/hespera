@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -170,7 +171,7 @@ func (h *Handler) subtitlesFetch(w http.ResponseWriter, r *http.Request, getPref
 		return
 	}
 
-	link, err := client.Download(r.Context(), osFileID)
+	link, fileName, err := client.Download(r.Context(), osFileID)
 	if err != nil {
 		jsonErr(w, http.StatusBadGateway, "subtitle download failed", "opensubtitles download", "handler", "subtitlesFetch", "os_file_id", osFileID, "err", err)
 		return
@@ -182,7 +183,7 @@ func (h *Handler) subtitlesFetch(w http.ResponseWriter, r *http.Request, getPref
 		return
 	}
 
-	if err := h.cacheConvertedSubtitle(r, link, cachePath); err != nil {
+	if err := h.cacheConvertedSubtitle(r, link, fileName, cachePath); err != nil {
 		jsonErr(w, http.StatusBadGateway, "subtitle conversion failed", "fetch+convert subtitle", "handler", "subtitlesFetch", "os_file_id", osFileID, "err", err)
 		return
 	}
@@ -235,7 +236,12 @@ func (h *Handler) subtitlesGet(w http.ResponseWriter, r *http.Request) {
 // cacheConvertedSubtitle fetches the subtitle from link, converts it to WebVTT
 // via ffmpeg, and writes it atomically to cachePath (temp + rename so a partial
 // file is never served).
-func (h *Handler) cacheConvertedSubtitle(r *http.Request, link, cachePath string) error {
+func (h *Handler) cacheConvertedSubtitle(r *http.Request, link, fileName, cachePath string) error {
+	// Decide the demuxer before spending the fetch: an unknown format is refused
+	// rather than handed to ffmpeg's auto-detection.
+	if _, err := subtitleConvertArgs("", fileName, link); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(cachePath), 0o755); err != nil {
 		return err
 	}
@@ -285,7 +291,10 @@ func (h *Handler) cacheConvertedSubtitle(r *http.Request, link, cachePath string
 	// file and atomically rename into place.
 	// Note: non-UTF-8 source encodings (latin1/cp1251) may render garbled; a
 	// future enhancement is charset detection via -sub_charenc (see pending.md).
-	args := []string{"-hide_banner", "-loglevel", "error", "-i", rawPath, "-f", "webvtt", "pipe:1"}
+	args, err := subtitleConvertArgs(rawPath, fileName, link)
+	if err != nil {
+		return err
+	}
 	vtt, err := extractVTT(r.Context(), args)
 	if err != nil {
 		return err
@@ -306,6 +315,40 @@ func (h *Handler) cacheConvertedSubtitle(r *http.Request, link, cachePath string
 		return err
 	}
 	return nil
+}
+
+// subtitleDemuxers maps a downloaded subtitle's extension to the one ffmpeg
+// demuxer allowed to read it. The bytes come from a third party, and ffmpeg's
+// auto-detection would let them name any demuxer it has — including playlist
+// formats (hls, concat) that open further files and URLs.
+var subtitleDemuxers = map[string]string{
+	".srt": "srt",
+	".vtt": "webvtt",
+	".ass": "ass",
+	".ssa": "ass",
+}
+
+// subtitleConvertArgs is the ffmpeg argv converting a downloaded OpenSubtitles
+// file to WebVTT, with the input format pinned. The format comes from the file
+// name OpenSubtitles declared, else the link's path; with neither naming an
+// extension it is SRT, the API's delivery format. Any other extension is
+// refused.
+func subtitleConvertArgs(rawPath, fileName, link string) ([]string, error) {
+	ext := strings.ToLower(filepath.Ext(fileName))
+	if ext == "" {
+		if u, err := url.Parse(link); err == nil {
+			ext = strings.ToLower(path.Ext(u.Path))
+		}
+	}
+	demuxer := "srt"
+	if ext != "" {
+		d, ok := subtitleDemuxers[ext]
+		if !ok {
+			return nil, fmt.Errorf("unsupported subtitle format %q", ext)
+		}
+		demuxer = d
+	}
+	return []string{"-hide_banner", "-loglevel", "error", "-f", demuxer, "-i", rawPath, "-f", "webvtt", "pipe:1"}, nil
 }
 
 func (h *Handler) subtitleCachePath(osFileID int64, lang string) string {

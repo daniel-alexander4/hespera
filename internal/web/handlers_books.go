@@ -295,9 +295,19 @@ func (h *Handler) bookAsset(w http.ResponseWriter, r *http.Request) {
 	defer rc.Close()
 	w.Header().Set("Content-Type", bookAssetMIME(entry))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// A book's (X)HTML and SVG are active content served from Hespera's origin.
+	// The reader's iframe is already sandbox="allow-same-origin" (no scripts),
+	// but a direct navigation to this URL has no iframe around it, so the
+	// response carries the same sandbox itself: scripts, forms, popups and
+	// plugins off, same origin kept so the reader can still reach into the
+	// frame's document to paginate it (book_reader.js frameDoc/layout).
+	w.Header().Set("Content-Security-Policy", bookAssetCSP)
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	_, _ = io.Copy(w, rc)
 }
+
+// bookAssetCSP is the policy on every /book/asset response; see bookAsset.
+const bookAssetCSP = "sandbox allow-same-origin; script-src 'none'; object-src 'none'"
 
 func bookAssetMIME(name string) string {
 	ext := strings.ToLower(filepath.Ext(name))

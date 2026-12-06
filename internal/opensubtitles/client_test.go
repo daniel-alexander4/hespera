@@ -125,19 +125,23 @@ func TestDownloadReturnsLink(t *testing.T) {
 		if !strings.Contains(string(body), "\"file_id\":999") {
 			t.Errorf("body missing file_id: %s", body)
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"link": "https://www.opensubtitles.com/download/abc/sub.srt", "remaining": 99})
+		_ = json.NewEncoder(w).Encode(map[string]any{"link": "https://www.opensubtitles.com/download/abc/sub.srt", "file_name": "Show.S01E01.srt", "remaining": 99})
 	}))
 	defer srv.Close()
 
 	c := New("k", "")
 	c.baseURL = srv.URL
 
-	link, err := c.Download(context.Background(), 999)
+	link, fileName, err := c.Download(context.Background(), 999)
 	if err != nil {
 		t.Fatalf("Download: %v", err)
 	}
 	if link != "https://www.opensubtitles.com/download/abc/sub.srt" {
 		t.Fatalf("unexpected link: %s", link)
+	}
+	// The web layer pins ffmpeg's demuxer from this name's extension.
+	if fileName != "Show.S01E01.srt" {
+		t.Fatalf("file name: %q", fileName)
 	}
 }
 
@@ -146,7 +150,7 @@ func TestNilClientIsNoOp(t *testing.T) {
 	if res, err := c.Search(context.Background(), "1", 1, 1, "en"); res != nil || err != nil {
 		t.Errorf("nil Search should be a no-op, got %v / %v", res, err)
 	}
-	if _, err := c.Download(context.Background(), 1); err == nil {
+	if _, _, err := c.Download(context.Background(), 1); err == nil {
 		t.Error("nil Download should error (no key configured)")
 	}
 }

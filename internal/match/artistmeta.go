@@ -366,6 +366,11 @@ func extractP18(data []byte, qid string) string {
 // Production never reassigns it.
 var imageURLGuard = requirePublicHTTPS
 
+// CheckImageURL applies the image-download guard to rawURL: the same check
+// every provider image fetch here runs on its URL and on each redirect hop,
+// exported so the web layer's manual artist-image download applies it too.
+func CheckImageURL(rawURL string) error { return imageURLGuard(rawURL) }
+
 // requirePublicHTTPS guards image downloads driven by third-party API responses
 // (fanart.tv/TheAudioDB/Wikidata), which could otherwise point the server at an
 // internal address — SSRF. It requires https and rejects any host that resolves to

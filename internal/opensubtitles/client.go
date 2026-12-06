@@ -173,43 +173,44 @@ type downloadResponse struct {
 
 // Download requests a temporary download link for a subtitle file. This consumes
 // one unit of the daily download quota (100/day). The caller is responsible for
-// fetching the returned link (with its own SSRF host validation).
-func (c *OSClient) Download(ctx context.Context, fileID int64) (link string, err error) {
+// fetching the returned link (with its own SSRF host validation); fileName is
+// the name OpenSubtitles gives the file, whose extension names its format.
+func (c *OSClient) Download(ctx context.Context, fileID int64) (link, fileName string, err error) {
 	if c == nil {
-		return "", fmt.Errorf("opensubtitles: no API key configured")
+		return "", "", fmt.Errorf("opensubtitles: no API key configured")
 	}
 	if fileID <= 0 {
-		return "", fmt.Errorf("opensubtitles: invalid file id")
+		return "", "", fmt.Errorf("opensubtitles: invalid file id")
 	}
 	bodyBytes, _ := json.Marshal(map[string]int64{"file_id": fileID})
 
 	_ = c.limiter.Wait(ctx)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/download", bytes.NewReader(bodyBytes))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	c.setHeaders(req)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("opensubtitles download: status %d", resp.StatusCode)
+		return "", "", fmt.Errorf("opensubtitles download: status %d", resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	var dr downloadResponse
 	if err := json.Unmarshal(body, &dr); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if dr.Link == "" {
-		return "", fmt.Errorf("opensubtitles download: empty link in response")
+		return "", "", fmt.Errorf("opensubtitles download: empty link in response")
 	}
-	return dr.Link, nil
+	return dr.Link, dr.FileName, nil
 }
 
 func (c *OSClient) setHeaders(req *http.Request) {

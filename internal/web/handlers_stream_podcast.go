@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -145,7 +146,7 @@ func (h *Handler) streamPodcastEpisode(w http.ResponseWriter, r *http.Request) {
 
 	// Forward exactly the headers a media element needs to seek, and nothing
 	// else — no cookies, no Set-Cookie, no tracking headers travelling back.
-	for _, hdr := range []string{"Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag"} {
+	for _, hdr := range []string{"Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag"} {
 		if v := resp.Header.Get(hdr); v != "" {
 			w.Header().Set(hdr, v)
 		}
@@ -153,7 +154,14 @@ func (h *Handler) streamPodcastEpisode(w http.ResponseWriter, r *http.Request) {
 	if w.Header().Get("Accept-Ranges") == "" {
 		w.Header().Set("Accept-Ranges", "bytes")
 	}
+	// The bytes come from a host the feed named but are served from Hespera's
+	// origin, so a type the browser renders (text/html, image/svg+xml) would run
+	// that host's script here on a direct navigation to this URL. Only media
+	// types pass through; the sandbox CSP neuters a top-level load of anything
+	// else, and a media element ignores it.
+	w.Header().Set("Content-Type", podcastMediaType(resp.Header.Get("Content-Type")))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
 	w.WriteHeader(resp.StatusCode)
 	if r.Method == http.MethodHead {
 		return
@@ -164,6 +172,23 @@ func (h *Handler) streamPodcastEpisode(w http.ResponseWriter, r *http.Request) {
 		// normal and not worth a log line at anything above debug.
 		slog.Debug("podcast stream copy ended", "id", id, "err", err)
 	}
+}
+
+// podcastMediaType is the Content-Type the episode proxy serves: the upstream's
+// media type when it is audio, video or a generic binary type, otherwise
+// application/octet-stream — including for a missing or unparseable header,
+// which Go would otherwise fill by sniffing the body (and could call text/html).
+func podcastMediaType(upstream string) string {
+	const fallback = "application/octet-stream"
+	mt, _, err := mime.ParseMediaType(upstream)
+	if err != nil {
+		return fallback
+	}
+	if strings.HasPrefix(mt, "audio/") || strings.HasPrefix(mt, "video/") ||
+		mt == "application/ogg" || mt == fallback {
+		return mt
+	}
+	return fallback
 }
 
 // --- progress --------------------------------------------------------------
