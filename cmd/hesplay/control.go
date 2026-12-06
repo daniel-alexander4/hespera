@@ -33,6 +33,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -82,6 +83,20 @@ type controller struct {
 	// pause state and holds the stall guard's fire while it is set.
 	paused atomic.Bool
 
+	// slotMu makes "stop whatever holds the audio slot, then install the new
+	// session" ONE step. stop() releases mu before it waits on the old loop, so
+	// without this two overlapping starts (the reconciler, /api/play, /api/jump,
+	// /api/noise/start) could both find the slot empty and both install — the
+	// second overwriting the first's cancel/done and orphaning its engine on the
+	// audio device. Lock order is slotMu then mu, never the reverse; a session
+	// goroutine never takes slotMu (retire and setState take only mu), so stop()
+	// waiting on <-done under slotMu cannot deadlock.
+	slotMu sync.Mutex
+	// playFn and noiseFn run a session's body. Seams for tests (no engine is
+	// ever exec'd there); production is playQueue and runNoise.
+	playFn  func(ctx context.Context, c *client, e engine, q queue, shuffle bool, opts playOpts) error
+	noiseFn func(ctx context.Context, pl noisePlayer, p noisePreset, audioDev string, onStart func(*os.Process)) error
+
 	mu         sync.Mutex
 	c          *client            // upstream Hespera; swapped by PUT /api/server
 	actions    chan playAction    // the current session's action channel, nil when idle
@@ -116,7 +131,7 @@ type controller struct {
 }
 
 func newController(c *client, e engine) *controller {
-	return &controller{c: c, eng: e, browse: newBrowseIndex()}
+	return &controller{c: c, eng: e, browse: newBrowseIndex(), playFn: playQueue, noiseFn: runNoise}
 }
 
 func (ct *controller) upstream() *client {
@@ -212,6 +227,13 @@ func (ct *controller) retire(gen uint64) {
 // reaps it before returning, so by the time done closes there is no orphaned
 // mpv left behind to fight the next queue for the audio device.
 func (ct *controller) stop() {
+	ct.slotMu.Lock()
+	defer ct.slotMu.Unlock()
+	ct.stopLocked()
+}
+
+// stopLocked is stop for a caller already holding slotMu.
+func (ct *controller) stopLocked() {
 	ct.mu.Lock()
 	cancel, done := ct.cancel, ct.done
 	ct.cancel, ct.done, ct.actions = nil, nil, nil
@@ -252,7 +274,14 @@ func (ct *controller) stopByHuman(now time.Time) {
 // discipline as a queue — the previous session is cancelled AND reaped before
 // this one begins — which is what keeps two engines off the sound card.
 func (ct *controller) startNoise(parent context.Context, pl noisePlayer, p noisePreset, audioDev string, scheduled bool) {
-	ct.stop()
+	ct.slotMu.Lock()
+	defer ct.slotMu.Unlock()
+	ct.startNoiseLocked(parent, pl, p, audioDev, scheduled)
+}
+
+// startNoiseLocked is startNoise for a caller already holding slotMu.
+func (ct *controller) startNoiseLocked(parent context.Context, pl noisePlayer, p noisePreset, audioDev string, scheduled bool) {
+	ct.stopLocked()
 
 	ctx, cancel := context.WithCancel(parent)
 	done := make(chan struct{})
@@ -290,7 +319,7 @@ func (ct *controller) startNoise(parent context.Context, pl noisePlayer, p noise
 		defer close(done)
 		defer cancel()
 		defer ct.retire(gen)
-		if err := runNoise(ctx, pl, p, audioDev, onStart); err != nil && ctx.Err() == nil {
+		if err := ct.noiseFn(ctx, pl, p, audioDev, onStart); err != nil && ctx.Err() == nil {
 			fmt.Println("noise ended:", err)
 		}
 	}()
@@ -311,6 +340,11 @@ func (ct *controller) reconcileNoise(ctx context.Context, now time.Time) {
 	if err != nil {
 		return // a corrupt config must not take playback down with it
 	}
+	// Decide and act under slotMu: otherwise a human start landing between the
+	// runtime snapshot and the act would be preempted by a decision made about
+	// the idle slot it no longer is.
+	ct.slotMu.Lock()
+	defer ct.slotMu.Unlock()
 	action, w := decideNoise(cfg, now, ct.runtime())
 	switch action {
 	case noiseStartAction:
@@ -325,9 +359,9 @@ func (ct *controller) reconcileNoise(ctx context.Context, now time.Time) {
 		if err != nil {
 			return
 		}
-		ct.startNoise(ctx, pl, p, cfg.AudioDev, true)
+		ct.startNoiseLocked(ctx, pl, p, cfg.AudioDev, true)
 	case noiseStopAction:
-		ct.stop()
+		ct.stopLocked()
 	}
 }
 
@@ -366,9 +400,6 @@ func (ct *controller) send(a playAction) bool {
 	}
 }
 
-// start replaces whatever is playing with a new queue. The previous session is
-// stopped and reaped first — never concurrently — so two engines can never hold
-// the audio device at once.
 // jumpTo restarts the CURRENT queue at the 1-based position n, which is how a
 // tapped row plays. Deliberately a restart of the same track list rather than a
 // new transport action: the list is reused verbatim (no re-fetch, and
@@ -388,8 +419,13 @@ func (ct *controller) jumpTo(parent context.Context, n int) error {
 	return nil
 }
 
+// start replaces whatever is playing with a new queue. The previous session is
+// stopped and reaped first — never concurrently — so two engines can never hold
+// the audio device at once.
 func (ct *controller) start(parent context.Context, q queue, shuffle bool, startAt int) {
-	ct.stop()
+	ct.slotMu.Lock()
+	defer ct.slotMu.Unlock()
+	ct.stopLocked()
 
 	ctx, cancel := context.WithCancel(parent)
 	actions := make(chan playAction, 1)
@@ -409,7 +445,7 @@ func (ct *controller) start(parent context.Context, q queue, shuffle bool, start
 		defer close(done)
 		defer cancel()
 		defer ct.retire(gen)
-		if err := playQueue(ctx, c, ct.eng, q, shuffle, playOpts{
+		if err := ct.playFn(ctx, c, ct.eng, q, shuffle, playOpts{
 			actions: actions,
 			onState: ct.setState,
 			onQueue: ct.setTracks,
@@ -571,8 +607,58 @@ func (ct *controller) routes(a *auth) http.Handler {
 
 	// requireAuth nests INSIDE secureControl so a 401 still carries the CSP and
 	// the other hardening headers — secureControl sets them before delegating,
-	// so wrapping the other way would short-circuit past them.
-	return secureControl(requireAuth(a, sub, mux))
+	// so wrapping the other way would short-circuit past them. sameOriginWrites
+	// sits inside requireAuth so an unauthenticated caller still gets the 401 it
+	// always got, and covers the login POST that requireAuth passes through.
+	return secureControl(requireAuth(a, sub, sameOriginWrites(mux)))
+}
+
+var (
+	errCrossOrigin = errors.New("cross-origin request refused")
+	errNotJSON     = errors.New("Content-Type must be application/json")
+)
+
+// sameOriginWrites refuses a state-changing request that did not come from the
+// remote's own page. The session cookie is SameSite=Lax, which withholds it
+// from a cross-site POST in a modern browser — but that is one browser
+// default standing between any web page the phone visits and the speakers, and
+// the handlers decoded whatever body arrived. Three independent checks, each
+// enough on its own against a browser that sends it:
+//
+//   - Sec-Fetch-Site, when present, must be same-origin or none (none = typed
+//     or bookmarked, never a page).
+//   - Origin, when present, must name this host.
+//   - Content-Type must be application/json. A page can only send that
+//     cross-origin after a CORS preflight, which this server never answers —
+//     so this one holds even where the first two headers are absent.
+//
+// The remote's own fetches all send application/json (app.js api() and the
+// login call), on bodiless POSTs too, so nothing legitimate is refused.
+func sameOriginWrites(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			next.ServeHTTP(w, r)
+			return
+		}
+		if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+			writeErr(w, http.StatusForbidden, errCrossOrigin)
+			return
+		}
+		if origin := r.Header.Get("Origin"); origin != "" {
+			u, err := url.Parse(origin)
+			if err != nil || u.Host == "" || !strings.EqualFold(u.Host, r.Host) {
+				writeErr(w, http.StatusForbidden, errCrossOrigin)
+				return
+			}
+		}
+		mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil || mt != "application/json" {
+			writeErr(w, http.StatusUnsupportedMediaType, errNotJSON)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 const loginPath = "/api/login"

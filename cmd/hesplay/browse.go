@@ -148,8 +148,12 @@ func (bi *browseIndex) build(base string) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("reading the library: server said %s", resp.Status)
 	}
+	body, err := readUpstream(resp.Body)
+	if err != nil {
+		return fmt.Errorf("reading the library: %w", err)
+	}
 	var q queue
-	if err := json.NewDecoder(resp.Body).Decode(&q); err != nil {
+	if err := json.Unmarshal(body, &q); err != nil {
 		return fmt.Errorf("reading the library: %w", err)
 	}
 

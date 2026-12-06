@@ -227,7 +227,7 @@ func saveServer(s string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(p, []byte(s+"\n"), 0o644)
+	return writeFileAtomic(p, []byte(s+"\n"), 0o644)
 }
 
 // cmdServer shows, sets, or clears the saved default server. Setting probes
@@ -1171,6 +1171,29 @@ type httpError struct {
 
 func (e *httpError) Error() string { return e.msg }
 
+// maxUpstreamJSON bounds a JSON answer from the Hespera server. The largest
+// legitimate one is the whole-library queue (source=all, ~2 MB on a real
+// library), read both by `hesplay all` and by the browse index, so the cap is
+// generous: it exists because the upstream is repointable from the remote, not
+// to ration a real library. A var so tests can lower it.
+var maxUpstreamJSON int64 = 64 << 20
+
+// maxErrorText bounds the server text copied into an error string.
+const maxErrorText = 512
+
+// readUpstream reads a whole upstream body, refusing one past maxUpstreamJSON
+// outright rather than truncating it into a confusing decode error.
+func readUpstream(r io.Reader) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(r, maxUpstreamJSON+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > maxUpstreamJSON {
+		return nil, fmt.Errorf("response is larger than %d bytes", maxUpstreamJSON)
+	}
+	return b, nil
+}
+
 // getJSON issues a GET and decodes a 200 JSON body into out.
 func (c *client) getJSON(path string, query url.Values, out any) error {
 	u := c.base + path
@@ -1182,13 +1205,17 @@ func (c *client) getJSON(path string, query url.Values, out any) error {
 		return err
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorText))
 		msg := strings.TrimSpace(string(body))
 		if msg == "" {
 			msg = resp.Status
 		}
 		return &httpError{status: resp.StatusCode, msg: fmt.Sprintf("%s: %s", strings.TrimPrefix(path, "/"), msg)}
+	}
+	body, err := readUpstream(resp.Body)
+	if err != nil {
+		return fmt.Errorf("%s: %w", strings.TrimPrefix(path, "/"), err)
 	}
 	if err := json.Unmarshal(body, out); err != nil {
 		return fmt.Errorf("bad response from server: %w", err)

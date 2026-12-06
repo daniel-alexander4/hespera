@@ -5,10 +5,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // queueParams is the single owner of the /music/queue parameter shape, so its
@@ -74,6 +78,53 @@ func newTestRoutes() (http.Handler, *auth) {
 func signedIn(r *http.Request, a *auth) *http.Request {
 	r.AddCookie(&http.Cookie{Name: sessionCookieName, Value: a.token})
 	return r
+}
+
+// asJSON sets the Content-Type the remote's own fetches always send — which
+// sameOriginWrites requires of every state-changing request.
+func asJSON(r *http.Request) *http.Request {
+	r.Header.Set("Content-Type", "application/json")
+	return r
+}
+
+// TestStateChangingRequestsMustBeSameOrigin drives the PRODUCTION routes: a
+// signed-in cookie is not enough for a write — a page on another origin that
+// the phone happens to visit must not drive the speakers. Each refusal is a
+// separate header so each check is pinned on its own; the 200 rows are the
+// stimulus, without which a guard that refused everything would pass.
+func TestStateChangingRequestsMustBeSameOrigin(t *testing.T) {
+	h, a := newTestRoutes()
+	cases := []struct {
+		name, method, path string
+		hdr                map[string]string
+		want               int
+	}{
+		{"the remote's own call", http.MethodPost, "/api/stop", map[string]string{"Content-Type": "application/json"}, http.StatusOK},
+		{"json with a charset", http.MethodPost, "/api/stop", map[string]string{"Content-Type": "application/json; charset=utf-8"}, http.StatusOK},
+		{"same-origin Origin", http.MethodPost, "/api/stop", map[string]string{"Content-Type": "application/json", "Origin": "http://example.com"}, http.StatusOK},
+		{"same-origin fetch metadata", http.MethodPost, "/api/stop", map[string]string{"Content-Type": "application/json", "Sec-Fetch-Site": "same-origin"}, http.StatusOK},
+		{"foreign Origin", http.MethodPost, "/api/stop", map[string]string{"Content-Type": "application/json", "Origin": "http://evil.test"}, http.StatusForbidden},
+		{"opaque Origin", http.MethodPost, "/api/stop", map[string]string{"Content-Type": "application/json", "Origin": "null"}, http.StatusForbidden},
+		{"cross-site fetch metadata", http.MethodPost, "/api/stop", map[string]string{"Content-Type": "application/json", "Sec-Fetch-Site": "cross-site"}, http.StatusForbidden},
+		{"same-site is not same-origin", http.MethodPost, "/api/stop", map[string]string{"Content-Type": "application/json", "Sec-Fetch-Site": "same-site"}, http.StatusForbidden},
+		{"a form post", http.MethodPost, "/api/stop", map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, http.StatusUnsupportedMediaType},
+		{"text/plain (the no-preflight type)", http.MethodPost, "/api/play", map[string]string{"Content-Type": "text/plain"}, http.StatusUnsupportedMediaType},
+		{"no content type", http.MethodPost, "/api/stop", nil, http.StatusUnsupportedMediaType},
+		{"a PUT is a write too", http.MethodPut, "/api/server", map[string]string{"Content-Type": "application/json", "Origin": "http://evil.test"}, http.StatusForbidden},
+		{"the login POST is a write too", http.MethodPost, loginPath, map[string]string{"Content-Type": "text/plain"}, http.StatusUnsupportedMediaType},
+		{"a read is not refused", http.MethodGet, "/api/state", map[string]string{"Origin": "http://evil.test", "Sec-Fetch-Site": "cross-site"}, http.StatusOK},
+	}
+	for _, c := range cases {
+		r := signedIn(httptest.NewRequest(c.method, c.path, strings.NewReader(`{}`)), a)
+		for k, v := range c.hdr {
+			r.Header.Set(k, v)
+		}
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, r)
+		if rr.Code != c.want {
+			t.Errorf("%s: %s %s = %d, want %d (%s)", c.name, c.method, c.path, rr.Code, c.want, strings.TrimSpace(rr.Body.String()))
+		}
+	}
 }
 
 func TestSendAndStopAreSafeWhenIdle(t *testing.T) {
@@ -234,7 +285,7 @@ func TestHandlersRejectWrongMethods(t *testing.T) {
 	}
 	for _, c := range cases {
 		rr := httptest.NewRecorder()
-		h.ServeHTTP(rr, signedIn(httptest.NewRequest(c.method, c.path, nil), a))
+		h.ServeHTTP(rr, signedIn(asJSON(httptest.NewRequest(c.method, c.path, nil)), a))
 		if rr.Code != http.StatusMethodNotAllowed {
 			t.Fatalf("%s %s = %d, want 405", c.method, c.path, rr.Code)
 		}
@@ -245,7 +296,7 @@ func TestHandlersRejectWrongMethods(t *testing.T) {
 func TestPauseRefusedWhenIdle(t *testing.T) {
 	h, a := newTestRoutes()
 	rr := httptest.NewRecorder()
-	h.ServeHTTP(rr, signedIn(httptest.NewRequest(http.MethodPost, "/api/pause", strings.NewReader(`{"paused":true}`)), a))
+	h.ServeHTTP(rr, signedIn(asJSON(httptest.NewRequest(http.MethodPost, "/api/pause", strings.NewReader(`{"paused":true}`))), a))
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("POST /api/pause while idle = %d, want 409", rr.Code)
 	}
@@ -312,5 +363,68 @@ func TestShellIsServedWithSecurityHeaders(t *testing.T) {
 		if rr.Header().Get("X-Content-Type-Options") != "nosniff" {
 			t.Fatalf("GET %s: missing nosniff", path)
 		}
+	}
+}
+
+// TestOverlappingStartsLeaveOneSession is the audio-slot invariant: however the
+// starts interleave, exactly one session is live afterwards and stop() reaps it.
+// Before slotMu, stop() released the lock before the next start installed, so
+// two overlapping starts both found the slot empty — the later install
+// overwrote the earlier one's cancel, and that engine was orphaned on the sound
+// card where nothing could ever stop it.
+//
+// The fake bodies take 50ms to die after cancel (a real mpv/SoX reap is not
+// instant), which is the window the race needs: the first start is waiting on
+// the old session while the second slips in.
+func TestOverlappingStartsLeaveOneSession(t *testing.T) {
+	ct := newTestController()
+	var live, entered atomic.Int32
+	body := func(ctx context.Context) {
+		entered.Add(1)
+		live.Add(1)
+		<-ctx.Done()
+		time.Sleep(50 * time.Millisecond)
+		live.Add(-1)
+	}
+	ct.playFn = func(ctx context.Context, _ *client, _ engine, _ queue, _ bool, _ playOpts) error {
+		body(ctx)
+		return nil
+	}
+	ct.noiseFn = func(ctx context.Context, _ noisePlayer, _ noisePreset, _ string, _ func(*os.Process)) error {
+		body(ctx)
+		return nil
+	}
+	waitEntered := func(n int32) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for entered.Load() < n {
+			if time.Now().After(deadline) {
+				t.Fatalf("only %d sessions started, want %d", entered.Load(), n)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+
+	q := queue{Title: "q", Tracks: []queueTrack{{ID: 1, Title: "t"}}}
+	ct.start(context.Background(), q, false, 0)
+	waitEntered(1)
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); ct.start(context.Background(), q, false, 0) }()
+	go func() {
+		defer wg.Done()
+		ct.startNoise(context.Background(), noisePlayer{}, noisePreset{Name: "brown", Type: "brownnoise"}, "", false)
+	}()
+	wg.Wait()
+	waitEntered(3)
+	time.Sleep(150 * time.Millisecond) // let every superseded session finish dying
+
+	if n := live.Load(); n != 1 {
+		t.Fatalf("%d sessions live after overlapping starts, want exactly 1 — two engines on the audio device", n)
+	}
+	ct.stop()
+	if n := live.Load(); n != 0 {
+		t.Fatalf("%d sessions still live after stop() — an engine was orphaned, nothing can reap it", n)
 	}
 }

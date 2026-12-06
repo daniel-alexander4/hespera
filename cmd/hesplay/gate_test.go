@@ -178,7 +178,7 @@ func TestNonCanonicalPathsAreRefused(t *testing.T) {
 func TestLoginEndpoint(t *testing.T) {
 	post := func(h http.Handler, body string) *httptest.ResponseRecorder {
 		rr := httptest.NewRecorder()
-		h.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, loginPath, strings.NewReader(body)))
+		h.ServeHTTP(rr, asJSON(httptest.NewRequest(http.MethodPost, loginPath, strings.NewReader(body))))
 		return rr
 	}
 

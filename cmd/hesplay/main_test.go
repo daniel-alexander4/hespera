@@ -744,3 +744,39 @@ func TestWatchKeysWithoutTerminal(t *testing.T) {
 		t.Fatalf("no terminal should mean no key channel")
 	}
 }
+
+// saveServer replaces the file by rename rather than truncating it in place:
+// os.WriteFile opens with O_TRUNC, so a crash (or a concurrent savedServer read)
+// between the truncate and the write sees an EMPTY file, and the box forgets its
+// server. The observable of a rename is a new inode at the same path.
+func TestSaveServerReplacesAtomically(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := saveServer("http://a.invalid:8080"); err != nil {
+		t.Fatal(err)
+	}
+	p, err := serverConfigPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inode := func() uint64 {
+		t.Helper()
+		fi, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fi.Sys().(*syscall.Stat_t).Ino
+	}
+	before := inode()
+	if err := saveServer("http://b.invalid:8080"); err != nil {
+		t.Fatal(err)
+	}
+	if inode() == before {
+		t.Fatal("saveServer rewrote the file in place (same inode) — a crash mid-write leaves it empty")
+	}
+	if got := savedServer(); got != "http://b.invalid:8080" {
+		t.Fatalf("savedServer() = %q after a save, want the new value", got)
+	}
+	if fi, _ := os.Stat(p); fi.Mode().Perm() != 0o644 {
+		t.Fatalf("saved server file mode = %v, want 0644", fi.Mode().Perm())
+	}
+}

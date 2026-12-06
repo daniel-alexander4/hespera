@@ -35,6 +35,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -2153,15 +2154,31 @@ func runNoiseLayers(ctx context.Context, pl noisePlayer, p noisePreset, audioDev
 		}
 	}
 
-	var started []*exec.Cmd
+	// Every started process has exactly ONE Wait. A generator is waited on by
+	// its own goroutine (which is how an early exit gets noticed), so killAll
+	// reaps it through that goroutine's done channel rather than calling Wait a
+	// second time — two Waits on one Cmd race on its ProcessState.
+	type proc struct {
+		cmd  *exec.Cmd
+		done chan struct{} // non-nil: a goroutine owns the Wait; nil: killAll does
+	}
+	var started []proc
+	// killing marks the teardown as ours, so the generator goroutines do not
+	// report a process WE killed as a layer that "exited early".
+	var killing atomic.Bool
 	killAll := func() {
-		for _, c := range started {
-			if c.Process != nil {
-				_ = c.Process.Kill()
+		killing.Store(true)
+		for _, p := range started {
+			if p.cmd.Process != nil {
+				_ = p.cmd.Process.Kill()
 			}
 		}
-		for _, c := range started {
-			_ = c.Wait()
+		for _, p := range started {
+			if p.done != nil {
+				<-p.done
+			} else {
+				_ = p.cmd.Wait()
+			}
 		}
 	}
 
@@ -2197,14 +2214,16 @@ func runNoiseLayers(ctx context.Context, pl noisePlayer, p noisePreset, audioDev
 				genW.Close()
 				return nil, fmt.Errorf("%s: %w", filepath.Base(gen[0]), err)
 			}
-			started = append(started, g)
+			gdone := make(chan struct{})
+			started = append(started, proc{cmd: g, done: gdone})
 			// A generator that EXITS is silent: the mixer runs to its longest input
 			// (measured), so the stage simply goes quiet while the bed plays on and
 			// nothing else notices. Say so once, or a rain preset that lost its rain
 			// is indistinguishable from one that was always this quiet.
 			go func(name string) {
+				defer close(gdone)
 				_ = g.Wait()
-				if ctx.Err() == nil {
+				if ctx.Err() == nil && !killing.Load() {
 					fmt.Fprintf(os.Stderr, "warn: noise generator %s exited early — its layer is now silent\n", name)
 				}
 			}(filepath.Base(gen[0]))
@@ -2216,7 +2235,7 @@ func runNoiseLayers(ctx context.Context, pl noisePlayer, p noisePreset, audioDev
 			outW.Close()
 			return nil, fmt.Errorf("%s: %w", filepath.Base(pl.sox), err)
 		}
-		started = append(started, shape)
+		started = append(started, proc{cmd: shape})
 		outW.Close()
 		return outR, nil
 	}

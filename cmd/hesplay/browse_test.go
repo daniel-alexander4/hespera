@@ -118,7 +118,7 @@ func TestBrowseHandlersRejectWrongMethods(t *testing.T) {
 	h, a := newTestRoutes()
 	for _, path := range []string{"/api/letters", "/api/artists", "/api/artist", "/api/album"} {
 		rr := httptest.NewRecorder()
-		h.ServeHTTP(rr, signedIn(httptest.NewRequest(http.MethodPost, path, nil), a))
+		h.ServeHTTP(rr, signedIn(asJSON(httptest.NewRequest(http.MethodPost, path, nil)), a))
 		if rr.Code != http.StatusMethodNotAllowed {
 			t.Fatalf("POST %s = %d, want 405", path, rr.Code)
 		}
