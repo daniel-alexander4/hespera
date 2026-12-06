@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"hespera/internal/config"
 	"hespera/internal/openmovies"
@@ -62,8 +61,9 @@ func newOpenMoviesHandler(t *testing.T, withLibrary bool) (*Handler, *fakeLibriv
 	if err != nil {
 		t.Fatal(err)
 	}
+	// An add queues a library scan; Shutdown cancels it and waits for the
+	// job worker before the DB closes.
 	t.Cleanup(h.Shutdown)
-	t.Cleanup(func() { waitJobsDrained(t, h) })
 	<-h.displayBootDone
 	fake := &fakeLibrivox{bodies: map[string][]byte{}}
 	h.openMovieSrc = fake
@@ -77,20 +77,6 @@ func newOpenMoviesHandler(t *testing.T, withLibrary bool) (*Handler, *fakeLibriv
 		}
 	}
 	return h, fake, root
-}
-
-// waitJobsDrained waits out the library scan an add queues before Shutdown
-// and the DB closing (/pending 24).
-func waitJobsDrained(t *testing.T, h *Handler) {
-	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) {
-		var n int
-		if err := h.db.QueryRow(`SELECT COUNT(*) FROM scan_jobs WHERE status IN ('queued', 'running')`).Scan(&n); err != nil || n == 0 {
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Error("background jobs still running 20 s after the test")
 }
 
 func postMovieAdd(t *testing.T, h *Handler, ctx context.Context, id string) (int, addResult) {

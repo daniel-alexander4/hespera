@@ -334,8 +334,12 @@ func New(d Deps) (*Handler, error) {
 	return h, nil
 }
 
-// Shutdown releases background resources on a graceful exit — currently it
-// cancels in-flight job contexts so their rows are marked terminal promptly.
+// Shutdown releases background resources on a graceful exit: it cancels the
+// background context, waits for the Downloads watcher and free-collection
+// adds, then stops the job worker and waits for it (bounded — see
+// jobs.Service.Shutdown), so the caller may close the DB as soon as this
+// returns. Interrupted jobs are left for the next start's reconcile and
+// auto-resume.
 func (h *Handler) Shutdown() {
 	if h.bgCancel != nil {
 		h.bgCancel()

@@ -108,20 +108,9 @@ func newLibrivoxHandler(t *testing.T, withLibrary bool) (*Handler, *fakeLibrivox
 	if err != nil {
 		t.Fatal(err)
 	}
+	// An add queues a library scan that outlives the request; Shutdown
+	// cancels it and waits for the job worker before the DB closes.
 	t.Cleanup(h.Shutdown)
-	// An add queues a library scan that outlives the request: wait it out
-	// before Shutdown and the DB closing (/pending 24).
-	t.Cleanup(func() {
-		deadline := time.Now().Add(20 * time.Second)
-		for time.Now().Before(deadline) {
-			var n int
-			if err := h.db.QueryRow(`SELECT COUNT(*) FROM scan_jobs WHERE status IN ('queued', 'running')`).Scan(&n); err != nil || n == 0 {
-				return
-			}
-			time.Sleep(20 * time.Millisecond)
-		}
-		t.Error("background jobs still running 20 s after the test")
-	})
 	<-h.displayBootDone
 	fake := &fakeLibrivox{books: []librivox.Book{
 		{ID: "art_of_war_librivox", Title: "The Art of War", Author: "Sun Tzu", Runtime: "1:12:14"},

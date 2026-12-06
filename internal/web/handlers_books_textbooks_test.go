@@ -15,7 +15,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"hespera/internal/config"
 	"hespera/internal/textbooks"
@@ -109,22 +108,9 @@ func newTextbooksHandler(t *testing.T) (*Handler, *fakeTextbooks) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// An add queues a cover job that outlives the request; Shutdown cancels
+	// it and waits for the job worker before the DB closes.
 	t.Cleanup(h.Shutdown)
-	// An add queues a cover job that outlives the request, and Shutdown
-	// cancels jobs without waiting for them: wait them out (cleanups run
-	// last-first, so this runs before Shutdown and the DB closing), or one
-	// still writing the DB makes the temp folder's removal fail.
-	t.Cleanup(func() {
-		deadline := time.Now().Add(10 * time.Second)
-		for time.Now().Before(deadline) {
-			var n int
-			if err := h.db.QueryRow(`SELECT COUNT(*) FROM scan_jobs WHERE status IN ('queued', 'running')`).Scan(&n); err != nil || n == 0 {
-				return
-			}
-			time.Sleep(20 * time.Millisecond)
-		}
-		t.Error("background jobs still running 10 s after the test")
-	})
 	<-h.displayBootDone
 	fake := &fakeTextbooks{}
 	h.textbooksSrc = fake

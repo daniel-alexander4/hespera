@@ -320,6 +320,10 @@ func main() {
 	if watcher != nil {
 		_ = watcher.Close()
 	}
+	// Order matters: HTTP is stopped above, h.Shutdown cancels and waits out
+	// the job worker (bounded), and only then do the deferred dbConn.Close and
+	// dataLock.Close run — closing the DB under a running job logged an ERROR
+	// per interrupted job (/pending 49).
 	h.Shutdown()
 	slog.Info("shutdown complete")
 }

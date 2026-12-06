@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"hespera/internal/match"
 	"hespera/internal/video"
@@ -143,4 +144,20 @@ func TestIntroMarkerOnlyAfterFingerprints(t *testing.T) {
 	if !h.metaMarkerExists(ctx, marker) {
 		t.Fatal("season not marked after a detection that had fingerprints to cross-match")
 	}
+}
+
+// waitJobsDrained waits for every queued or running job to finish — a test
+// that asserts on a job's effects mid-test. Cleanup no longer needs it:
+// Handler.Shutdown stops and waits for the job worker (/pending 24).
+func waitJobsDrained(t *testing.T, h *Handler) {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		var n int
+		if err := h.db.QueryRow(`SELECT COUNT(*) FROM scan_jobs WHERE status IN ('queued', 'running')`).Scan(&n); err != nil || n == 0 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Error("background jobs still running 20 s after the test")
 }

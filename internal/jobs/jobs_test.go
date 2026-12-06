@@ -581,3 +581,106 @@ func TestEnqueueUniqueSkipsCancelRequestedQueued(t *testing.T) {
 		t.Fatalf("cancel-requested job A status = %q, want canceled", statusA)
 	}
 }
+
+func jobStatus(t *testing.T, conn *sql.DB, id int64) string {
+	t.Helper()
+	var st string
+	if err := conn.QueryRow("SELECT status FROM scan_jobs WHERE id=?", id).Scan(&st); err != nil {
+		t.Fatalf("status of job %d: %v", id, err)
+	}
+	return st
+}
+
+// Shutdown returns only after the running job's executor has returned, so the
+// caller may close the DB right after it (/pending 24, #49). The interrupted
+// row is left 'running' for the next start's reconcile + auto-resume — never
+// written 'failed' or 'canceled' by the stop.
+func TestShutdownWaitsForRunningJob(t *testing.T) {
+	svc, conn := newJobsService(t)
+	started := make(chan struct{})
+	var returned atomic.Bool
+	id, err := svc.Enqueue("music_scan", 1, "test", func(ctx context.Context, _, _ int64) error {
+		close(started)
+		<-ctx.Done()
+		time.Sleep(200 * time.Millisecond) // still working after the cancel
+		returned.Store(true)
+		return ctx.Err()
+	})
+	if err != nil {
+		t.Fatalf("Enqueue: %v", err)
+	}
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("job did not start")
+	}
+	svc.Shutdown()
+	if !returned.Load() {
+		t.Fatal("Shutdown returned while the job's executor was still running")
+	}
+	if st := jobStatus(t, conn, id); st != "running" {
+		t.Fatalf("interrupted job's row = %q, want it left 'running' for the boot reconcile", st)
+	}
+}
+
+// A job queued but not started when Shutdown is called never runs, and its row
+// stays 'queued' for the boot reconcile.
+func TestShutdownDropsQueuedJob(t *testing.T) {
+	svc, conn := newJobsService(t)
+	started := make(chan struct{})
+	if _, err := svc.Enqueue("music_scan", 1, "test", func(ctx context.Context, _, _ int64) error {
+		close(started)
+		<-ctx.Done()
+		return ctx.Err()
+	}); err != nil {
+		t.Fatalf("Enqueue: %v", err)
+	}
+	<-started
+	var ran atomic.Bool
+	id, err := svc.Enqueue("music_match", 1, "test", func(context.Context, int64, int64) error {
+		ran.Store(true)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Enqueue: %v", err)
+	}
+	svc.Shutdown()
+	time.Sleep(300 * time.Millisecond) // a worker still draining would run it now
+	if ran.Load() {
+		t.Fatal("a job queued at Shutdown ran its executor")
+	}
+	if st := jobStatus(t, conn, id); st != "queued" {
+		t.Fatalf("dropped job's row = %q, want 'queued'", st)
+	}
+}
+
+// A job that ignores its ctx cannot hold Shutdown past shutdownWait, and once
+// abandoned it writes nothing to the DB the caller is about to close.
+func TestShutdownBoundedForJobIgnoringCtx(t *testing.T) {
+	svc, conn := newJobsService(t)
+	svc.shutdownWait = 100 * time.Millisecond
+	started := make(chan struct{})
+	release := make(chan struct{})
+	id, err := svc.Enqueue("music_scan", 1, "test", func(context.Context, int64, int64) error {
+		close(started)
+		<-release // ignores ctx
+		panic("boom after abandonment")
+	})
+	if err != nil {
+		t.Fatalf("Enqueue: %v", err)
+	}
+	<-started
+	done := make(chan struct{})
+	go func() { svc.Shutdown(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		close(release)
+		t.Fatal("Shutdown did not return within its bound for a job ignoring ctx")
+	}
+	close(release)
+	<-svc.workerDone
+	if st := jobStatus(t, conn, id); st != "running" {
+		t.Fatalf("abandoned job wrote its row: %q, want 'running'", st)
+	}
+}

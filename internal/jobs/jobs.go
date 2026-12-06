@@ -9,6 +9,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -47,6 +48,21 @@ type Service struct {
 	cancels   map[int64]context.CancelFunc
 	enqueueMu sync.Mutex // serializes EnqueueUnique's check-then-insert
 
+	// Shutdown state. stopping is set (under mu, so registerCancel sees it) the
+	// moment Shutdown starts: from then on the worker starts nothing new and a
+	// job's outcome is not written (see runJob). stop wakes the worker's select;
+	// workerDone closes when the worker goroutine has returned, which is what
+	// Shutdown waits on — the DB must outlive the last job write. shutdownWait
+	// bounds that wait for a job that ignores its ctx; abandoned records that
+	// the bound expired, so the straggler writes nothing to a DB that is about
+	// to close.
+	stopping     atomic.Bool
+	abandoned    atomic.Bool
+	stop         chan struct{}
+	stopOnce     sync.Once
+	workerDone   chan struct{}
+	shutdownWait time.Duration
+
 	// interruptedLibs is the distinct set of library ids whose jobs
 	// reconcileStaleJobs marked "interrupted by restart" at startup — the input
 	// to the boot auto-resume (the web layer re-kicks each library's scan
@@ -61,11 +77,20 @@ type Service struct {
 // terminal rows have no operational value, so they're swept at startup.
 const jobRetention = 30 * 24 * time.Hour
 
+// defaultShutdownWait bounds how long Shutdown waits for the running job to
+// return after its ctx is cancelled. A ctx-aware job returns in milliseconds;
+// the bound is only for one that ignores ctx, which must not hold a stop (or a
+// test's cleanup) forever. Well inside systemd's 90 s stop timeout.
+const defaultShutdownWait = 5 * time.Second
+
 func New(db *sql.DB) *Service {
 	s := &Service{
-		db:      db,
-		queue:   make(chan JobRequest, 128),
-		cancels: make(map[int64]context.CancelFunc),
+		db:           db,
+		queue:        make(chan JobRequest, 128),
+		cancels:      make(map[int64]context.CancelFunc),
+		stop:         make(chan struct{}),
+		workerDone:   make(chan struct{}),
+		shutdownWait: defaultShutdownWait,
 	}
 	s.reconcileStaleJobs()
 	s.pruneOldJobs()
@@ -177,14 +202,35 @@ func (s *Service) HasQueuedInteractive() bool {
 	return err == nil && exists == 1
 }
 
-// Shutdown cancels any in-flight job contexts so a graceful exit lets the worker
-// mark them terminal promptly. Best-effort (the worker may not run before the
-// process exits) — reconcileStaleJobs on the next startup is the reliable backstop.
+// Shutdown stops the job worker and waits for it, so the caller can close the
+// DB afterwards without a job still writing to it. The running job's ctx is
+// cancelled; a job queued but not started never runs. Neither row is written:
+// both stay 'running'/'queued' for reconcileStaleJobs at the next start, which
+// marks them canceled "interrupted by restart" and records their library for
+// the boot auto-resume. Marking them canceled here instead would drop them
+// from that resume, and a graceful stop is the common way a job is interrupted.
+//
+// The wait is bounded by shutdownWait: a job that ignores its ctx is abandoned
+// (logged) rather than holding the stop forever. Safe to call more than once.
+// Must not be called from a job executor (it would wait on itself).
 func (s *Service) Shutdown() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, cancel := range s.cancels {
-		cancel()
+	s.stopOnce.Do(func() {
+		s.mu.Lock()
+		s.stopping.Store(true)
+		for _, cancel := range s.cancels {
+			cancel()
+		}
+		s.mu.Unlock()
+		close(s.stop)
+	})
+	timer := time.NewTimer(s.shutdownWait)
+	defer timer.Stop()
+	select {
+	case <-s.workerDone:
+	case <-timer.C:
+		s.abandoned.Store(true)
+		slog.Warn("jobs shutdown: the running job did not stop in time; the next start resumes it",
+			"waited", s.shutdownWait)
 	}
 }
 
@@ -308,9 +354,20 @@ func (s *Service) RequestCancel(jobID int64) error {
 }
 
 func (s *Service) worker() {
+	defer close(s.workerDone)
 	lowerWorkerPriority()
-	for req := range s.queue {
-		s.runJob(req)
+	for {
+		select {
+		case <-s.stop:
+			return
+		case req := <-s.queue:
+			// select picks at random when both are ready: a request taken
+			// after Shutdown began is dropped, its row left 'queued'.
+			if s.stopping.Load() {
+				return
+			}
+			s.runJob(req)
+		}
 	}
 }
 
@@ -351,11 +408,22 @@ func (s *Service) runJob(req JobRequest) {
 		if r := recover(); r != nil {
 			slog.Error("job executor panicked",
 				"job_id", req.JobID, "panic", r, "stack", string(debug.Stack()))
-			s.finishJob(req.JobID, statusFailed, fmt.Sprintf("panic: %v", r), startedAt)
+			if !s.abandoned.Load() {
+				s.finishJob(req.JobID, statusFailed, fmt.Sprintf("panic: %v", r), startedAt)
+			}
 		}
 	}()
 
 	err := req.Executor(ctx, req.JobID, req.LibraryID)
+	if s.stopping.Load() {
+		// Shutdown cut this job short (or it finished as the stop began — a
+		// nil return can't tell "done" from "stopped early on ctx"). Leave the
+		// row 'running' for the next start's reconcile + auto-resume, which
+		// fast-forwards over finished work; never 'failed', never an ERROR.
+		slog.Info("job interrupted by shutdown; the next start resumes it",
+			"job_id", req.JobID)
+		return
+	}
 	if err != nil {
 		if errors.Is(err, context.Canceled) || s.cancelRequested(req.JobID) {
 			s.finishJob(req.JobID, statusCanceled, "", startedAt)
@@ -425,6 +493,11 @@ func (s *Service) registerCancel(jobID int64, cancel context.CancelFunc) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.cancels[jobID] = cancel
+	// A job dequeued just before Shutdown registers after Shutdown cancelled
+	// every func it found; stopping is set under mu, so this catches it.
+	if s.stopping.Load() {
+		cancel()
+	}
 }
 
 func (s *Service) unregisterCancel(jobID int64) {

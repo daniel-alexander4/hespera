@@ -157,20 +157,10 @@ func newFreeShowsHandler(t *testing.T, withLibrary bool) (*Handler, *fakeOCW, *f
 	if err != nil {
 		t.Fatal(err)
 	}
+	// An add queues a library scan that outlives it. Shutdown cancels it,
+	// drops what is still queued and waits for the job worker, so the DB
+	// (closed by an earlier-registered cleanup, which runs later) outlives it.
 	t.Cleanup(h.Shutdown)
-	// An add queues a library scan that outlives it: wait it out before
-	// Shutdown and the DB closing (/pending 24).
-	t.Cleanup(func() {
-		deadline := time.Now().Add(20 * time.Second)
-		for time.Now().Before(deadline) {
-			var n int
-			if err := h.db.QueryRow(`SELECT COUNT(*) FROM scan_jobs WHERE status IN ('queued', 'running')`).Scan(&n); err != nil || n == 0 {
-				return
-			}
-			time.Sleep(20 * time.Millisecond)
-		}
-		t.Error("background jobs still running 20 s after the test")
-	})
 	<-h.displayBootDone
 	o := &fakeOCW{fakeArchive: &fakeArchive{files: map[string][]iarchive.File{}, bodies: map[string][]byte{}},
 		courses: []ocw.Course{{ID: course1806, Title: "MIT 18.06 Linear Algebra, Spring 2005", Year: "2005"}}}
