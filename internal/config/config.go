@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -42,6 +43,12 @@ type Config struct {
 	// the library — internal/incoming. "" turns that off: the zero value, so a
 	// Config built in a test never points at a real home directory.
 	DownloadsDir string
+	// AllowedHosts are extra Host names the web server answers to, on top of
+	// the ones that can never be an attacker's DNS name (IP literals,
+	// localhost, single-label and local-only names — see web.hostGuard).
+	// From HESPERA_ALLOWED_HOSTS, comma-separated, lowercased, ports and a
+	// trailing dot dropped; for a reverse proxy that passes a public name.
+	AllowedHosts []string
 }
 
 func FromEnv() Config {
@@ -87,6 +94,7 @@ func FromEnv() Config {
 			os.Getenv("HESPERA_TRICKPLAY_CACHE_MAX_BYTES"), 10<<30,
 		),
 		DownloadsDir: downloadsDir(),
+		AllowedHosts: ParseAllowedHosts(getenv("HESPERA_ALLOWED_HOSTS", "")),
 	}
 }
 
@@ -248,4 +256,32 @@ func parseDurationDefault(v string, def time.Duration) time.Duration {
 		return def
 	}
 	return d
+}
+
+// ParseAllowedHosts splits a comma-separated host list into normalized names:
+// trimmed, lowercased, port and brackets stripped, trailing dot dropped,
+// blanks skipped.
+func ParseAllowedHosts(v string) []string {
+	var out []string
+	for _, h := range strings.Split(v, ",") {
+		if n := NormalizeHost(h); n != "" {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// NormalizeHost reduces a Host header or a listen address to a bare,
+// comparable name: port, IPv6 brackets, trailing dot and case
+// removed. "" for an empty input.
+func NormalizeHost(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return ""
+	}
+	if host, _, err := net.SplitHostPort(v); err == nil {
+		v = host
+	}
+	v = strings.TrimPrefix(strings.TrimSuffix(v, "]"), "[")
+	return strings.ToLower(strings.TrimSuffix(v, "."))
 }

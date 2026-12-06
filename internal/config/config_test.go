@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -127,5 +128,14 @@ func TestValidate(t *testing.T) {
 				t.Fatalf("Validate() error=%v, wantErr=%v", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestAllowedHostsFromEnv(t *testing.T) {
+	t.Setenv("HESPERA_ALLOWED_HOSTS", " Media.Example.COM:443 , ,box.example.net., [::1]:8080")
+	got := FromEnv().AllowedHosts
+	want := []string{"media.example.com", "box.example.net", "::1"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("AllowedHosts = %q, want %q", got, want)
 	}
 }

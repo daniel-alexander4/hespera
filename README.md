@@ -933,8 +933,13 @@ integrity auto-repair (the one path that rewrites media files), Free books,
 Textbooks, Sheet music and Comics (download or upload new files into your
 Books library),
 settings, and shutdown. Watching the Downloads folder can only be switched on
-from the machine Hespera runs on. The built-in CSRF guard stops hostile web pages, not direct
-network peers. Hence the loopback default: exposing Hespera to a network is
+from the machine Hespera runs on. The built-in CSRF guard and Host check stop hostile web pages,
+not direct network peers. The Host check refuses any request addressed to a
+name that could belong to someone else's website (a DNS-rebinding attack): IP
+addresses, single-word names like `plex`, and names ending in `.local`, `.lan`,
+`.home.arpa`, `.internal` or `.localhost` always work. If you reach Hespera by
+a full domain name, for example through a reverse proxy, list it in
+`HESPERA_ALLOWED_HOSTS`. Hence the loopback default: exposing Hespera to a network is
 an explicit choice, and should only be made on a network you trust end to
 end. For anything beyond that (shared LAN, remote access), put a reverse
 proxy with authentication in front (Caddy `basic_auth`, nginx `auth_basic`,
@@ -1107,6 +1112,7 @@ the rest — all `HESPERA_`-prefixed:
 |----------|---------|---------|
 | `HESPERA_NO_BROWSER` | (unset) | Set → **server mode**: no app window, honors `HESPERA_LISTEN`. Unset → app mode (chromeless window on a random loopback port) |
 | `HESPERA_LISTEN` | `127.0.0.1:8080` | Server-mode listen address — loopback by default; LAN exposure is an explicit opt-in (`:8080`) |
+| `HESPERA_ALLOWED_HOSTS` | (unset) | Comma-separated extra host names Hespera answers to, e.g. a reverse proxy's public name. IP addresses, single-word names and `.local`/`.lan`/`.home.arpa`/`.internal`/`.localhost` names never need listing; any other name gets 421 |
 | `HESPERA_DATA_DIR` | per-user config dir | Database, caches, artwork |
 | `HESPERA_DB_PATH` | `<data dir>/hespera.sqlite` | Database path |
 | `HESPERA_MEDIA_ROOT` | home dir | Media root (the path-containment boundary; also settable in Settings → Libraries) |

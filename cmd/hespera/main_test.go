@@ -2,6 +2,8 @@ package main
 
 import (
 	"log/slog"
+	"os"
+	"strings"
 	"testing"
 )
 
@@ -66,5 +68,22 @@ func TestLaunchDecision(t *testing.T) {
 			t.Errorf("%s: launchDecision(%v,%v,%q) = %d, want %d",
 				c.name, c.appMode, c.replace, c.runningURL, got, c.want)
 		}
+	}
+}
+
+// TestServerServesTheHostGuardedHandler pins main to Handler.HTTPHandler.
+// Router() has no DNS-rebinding defence; serving it directly would drop the
+// Host check from every request without failing anything else.
+func TestServerServesTheHostGuardedHandler(t *testing.T) {
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(src)
+	if !strings.Contains(s, "h.HTTPHandler()") {
+		t.Fatal("main.go no longer serves h.HTTPHandler()")
+	}
+	if strings.Contains(s, ".Router()") {
+		t.Fatal("main.go serves .Router() directly, bypassing the Host guard")
 	}
 }

@@ -222,7 +222,7 @@ func main() {
 	boundAddr := ln.Addr().String()
 
 	srv := &http.Server{
-		Handler:           h.Router(),
+		Handler:           h.HTTPHandler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
