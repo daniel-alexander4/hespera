@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -151,5 +152,22 @@ func TestFreeMoviesListViewSortsTheWholeCatalog(t *testing.T) {
 	_, body = getPage(t, h, "/movies/free?view=cards")
 	if strings.Contains(body, `<table class="free-list">`) || !strings.Contains(body, "band-albums-grid") {
 		t.Fatal("?view=cards did not show the cards")
+	}
+}
+
+func TestFreeListCarriesOnlyAChosenOrder(t *testing.T) {
+	carry := func(target string) string {
+		r := httptest.NewRequest("GET", target, nil)
+		fl := newFreeList(httptest.NewRecorder(), r, testCols, "title")
+		return fl.carry(r, url.Values{"q": {"a"}}).Encode()
+	}
+	if got := carry("/x?sort=year"); got != "dir=desc&q=a&sort=year" {
+		t.Errorf("chosen order: %q", got)
+	}
+	if got := carry("/x"); got != "q=a" {
+		t.Errorf("the default order leaked into the links: %q", got)
+	}
+	if got := carry("/x?sort=bogus"); got != "q=a" {
+		t.Errorf("a refused key was carried: %q", got)
 	}
 }

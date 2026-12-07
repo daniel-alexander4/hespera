@@ -44,7 +44,13 @@ func pageParam(r *http.Request) int {
 // paginate clamps the requested page against the total row count and returns the
 // nav state plus the SQL OFFSET.
 func paginate(page, total int, basePath string) (nav pageNav, offset int) {
-	totalPages := (total + listPageSize - 1) / listPageSize
+	return paginateBy(page, total, listPageSize, basePath)
+}
+
+// paginateBy is paginate for pages of size rows (a free list view pages at
+// freeListRows where the cards page at listPageSize).
+func paginateBy(page, total, size int, basePath string) (nav pageNav, offset int) {
+	totalPages := (total + size - 1) / size
 	if totalPages < 1 {
 		totalPages = 1
 	}
@@ -62,5 +68,5 @@ func paginate(page, total int, basePath string) (nav pageNav, offset int) {
 		HasPrev:    page > 1,
 		HasNext:    page < totalPages,
 		BasePath:   basePath,
-	}, (page - 1) * listPageSize
+	}, (page - 1) * size
 }

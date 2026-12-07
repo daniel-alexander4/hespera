@@ -65,6 +65,10 @@ type librivoxCard struct {
 	AudiobookID                     int64
 }
 
+// DownloadsText is the download count with thousands marked, as Free shows
+// prints it.
+func (c librivoxCard) DownloadsText() string { return freeShowCount(c.Downloads) }
+
 // librivoxCols is LibriVox's list. The order is the archive's search, so it
 // covers every match, not just the rows on screen; only the archive's sort
 // fields sort. With no ?sort= the list is today's order, most downloaded
@@ -74,24 +78,11 @@ var librivoxCols = []listCol{
 	{Label: "Author", Key: "creator"},
 	{Label: "Language"},
 	{Label: "Length", Num: true},
-	{Label: "Year", Key: "year", Num: true, Desc: true},
+	// The archive's year for a LibriVox item is when the recording came
+	// out, not when the book was written, so the heading says so.
+	{Label: "Recorded", Key: "year", Num: true, Desc: true},
 	{Label: "Downloads", Key: "downloads", Num: true, Desc: true},
 	{},
-}
-
-// audiobookFreeOrder is the order a page's own links carry (pager, Add's back):
-// sort and dir when the request named a column, nothing for the default.
-func audiobookFreeOrder(r *http.Request, fl freeList) url.Values {
-	v := url.Values{}
-	if s := r.URL.Query().Get("sort"); s != "" && s == fl.Sort {
-		dir := "asc"
-		if fl.Desc {
-			dir = "desc"
-		}
-		v.Set("sort", s)
-		v.Set("dir", dir)
-	}
-	return v
 }
 
 func (h *Handler) audiobooksFree(w http.ResponseWriter, r *http.Request) {
@@ -117,7 +108,7 @@ func (h *Handler) audiobooksFree(w http.ResponseWriter, r *http.Request) {
 	} else {
 		fl = newFreeList(w, r, librivoxCols, "downloads")
 	}
-	order := audiobookFreeOrder(r, fl)
+	order := fl.carry(r, url.Values{})
 	back := r.URL.Path
 	if src == "yale" {
 		order.Set("src", "yale")
@@ -169,7 +160,7 @@ func (h *Handler) audiobooksFree(w http.ResponseWriter, r *http.Request) {
 	}
 	back = withPage(back, page)
 	data["Cards"] = h.librivoxCards(ctx, lib, books, back)
-	pq := audiobookFreeOrder(r, fl)
+	pq := fl.carry(r, url.Values{})
 	pq.Set("q", q)
 	data["Pager"] = archivePager(page, total, r.URL.Path, pq)
 	data["Back"] = back

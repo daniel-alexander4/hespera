@@ -694,6 +694,13 @@ that library. Every one of those pages sits under Free Resources in the
 breadcrumb, however you reached it, and its tabs are the Free Resources
 collections, so you can move from Textbooks to College courses in one press.
 
+Every collection can be shown as **Cards** (covers) or as a **List**, one line
+per title with its author, year and the other details the catalog has, such as
+length, size or licence. Click a column heading to sort the whole collection by
+it; click it again to reverse. The last column is the same Add, Read, Watch or
+Listen button the card has. Each device remembers its own choice, so a desk can
+use lists while the TV keeps covers.
+
 ### Free books from Project Gutenberg
 
 Books has two tabs: **My books** and **Free books**. Free books is Project

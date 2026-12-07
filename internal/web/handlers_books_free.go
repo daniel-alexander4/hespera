@@ -233,16 +233,6 @@ var freeBookCols = []listCol{
 	{},
 }
 
-// paginateRows is paginate for a page of size rows (the list view's
-// freeListRows) rather than listPageSize.
-func paginateRows(page, total, size int, basePath string) (pageNav, int) {
-	// paginate works in listPageSize pages; scaling total to the same page
-	// count reuses its clamping and prev/next.
-	pages := (total + size - 1) / size
-	nav, _ := paginate(page, pages*listPageSize, basePath)
-	return nav, (nav.Page - 1) * size
-}
-
 type freeFacet struct {
 	Label string
 	Count int
@@ -429,7 +419,7 @@ func (h *Handler) booksFree(w http.ResponseWriter, r *http.Request) {
 		h.render(w, "books_free.html", data)
 		return
 	}
-	nav, clamped := paginateRows(page, total, size, "/books/free")
+	nav, clamped := paginateBy(page, total, size, "/books/free")
 	if err == nil && clamped != offset {
 		cards, _, err = fetch(clamped)
 	}
@@ -438,11 +428,7 @@ func (h *Handler) booksFree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The pager's links carry the order, so page 2 continues the sort.
-	pv := q.values()
-	if r.URL.Query().Get("sort") == fl.Sort && fl.Sort != "" {
-		pv.Set("sort", fl.Sort)
-		pv.Set("dir", map[bool]string{true: "desc", false: "asc"}[fl.Desc])
-	}
+	pv := fl.carry(r, q.values())
 	nav.Query = template.URL(pv.Encode())
 	data["Page"] = nav
 	data["Total"] = total

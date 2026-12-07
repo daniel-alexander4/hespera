@@ -280,15 +280,7 @@ func (h *Handler) tvFree(w http.ResponseWriter, r *http.Request) {
 	data["FreeList"] = fl
 	order := iarchive.SortParam(fl.Sort, fl.Desc)
 	page := pageParam(r)
-	query := url.Values{"src": {src}, "q": {q}}
-	if fl.Sort != "" {
-		dir := "asc"
-		if fl.Desc {
-			dir = "desc"
-		}
-		query.Set("sort", fl.Sort)
-		query.Set("dir", dir)
-	}
+	query := fl.carry(r, url.Values{"src": {src}, "q": {q}})
 	back := withPage("/tv/free?"+encodeNonEmpty(query), page)
 	data["Back"] = back
 	sctx, cancel := context.WithTimeout(ctx, freeShowsSearchTimeout)

@@ -72,11 +72,11 @@ func TestFreeAudiobooksListViewSortsTheWholeSearch(t *testing.T) {
 			t.Errorf("the header lacks %s", head)
 		}
 	}
-	if !strings.Contains(body, `aria-sort="descending"><a href="/audiobooks/free?dir=asc&amp;sort=year">Year`) {
+	if !strings.Contains(body, `aria-sort="descending"><a href="/audiobooks/free?dir=asc&amp;sort=year">Recorded`) {
 		t.Error("the Year heading isn't marked descending with a link to flip it")
 	}
 	war := rowOf(body, "art_of_war_librivox")
-	for _, want := range []string{"The Art of War", "<td>Sun Tzu</td>", "English", "1h 12m", ">2009<", ">4321<",
+	for _, want := range []string{"The Art of War", "<td>Sun Tzu</td>", "English", "1h 12m", ">2009<", ">4,321<",
 		`<form method="post" action="/audiobooks/free/add" data-free-add data-free-done="Listen">`,
 		`name="back" value="/audiobooks/free?dir=desc&amp;sort=year"`, `<p class="form-error free-add-error" hidden>`} {
 		if !strings.Contains(war, want) {

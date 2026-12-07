@@ -126,7 +126,7 @@
     {{with .Language}}<td class="nw">{{.}}</td>{{else}}<td class="dim"></td>{{end}}
     {{with .Length}}<td class="num">{{.}}</td>{{else}}<td class="num dim"></td>{{end}}
     {{with .Year}}<td class="num">{{.}}</td>{{else}}<td class="num dim"></td>{{end}}
-    {{with .Downloads}}<td class="num">{{.}}</td>{{else}}<td class="num dim"></td>{{end}}
+    <td class="num{{if not .Downloads}} dim{{end}}">{{.DownloadsText}}</td>
     <td class="free-list-act">{{template "librivox-action" .}}</td>
   </tr>
   {{end}}

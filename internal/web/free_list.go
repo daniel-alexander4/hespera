@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -129,6 +131,21 @@ func newFreeList(w http.ResponseWriter, r *http.Request, cols []listCol, def str
 	return fl
 }
 
+// carry adds the order the visitor chose to v for the page's own links (the
+// pager, an Add's way back), so page 2 and a return continue the same sort.
+// The page's default order adds nothing, which keeps those links clean.
+func (fl freeList) carry(r *http.Request, v url.Values) url.Values {
+	if s := r.URL.Query().Get("sort"); s != "" && s == fl.Sort {
+		dir := "asc"
+		if fl.Desc {
+			dir = "desc"
+		}
+		v.Set("sort", fl.Sort)
+		v.Set("dir", dir)
+	}
+	return v
+}
+
 // freeListHref is r's own path and query with set applied. The page, the
 // grid-fragment flag and the add notices are dropped: a new order or view
 // starts at its first page.
@@ -181,4 +198,35 @@ func cmpNum[T int | int64 | float64](a, b T, desc bool) int {
 		return -c
 	}
 	return c
+}
+
+// headerSink is a ResponseWriter that keeps nothing: newFreeList's cookie
+// write lands here for a page's second table, whose view the first
+// newFreeList already read and remembered.
+type headerSink struct{ h http.Header }
+
+func (s *headerSink) Header() http.Header {
+	if s.h == nil {
+		s.h = http.Header{}
+	}
+	return s.h
+}
+func (*headerSink) Write(b []byte) (int, error) { return len(b), nil }
+func (*headerSink) WriteHeader(int)             {}
+
+// subFreeList is the headings and order of a second table on a free page
+// (search results from another site under the page's own collection). Its
+// sort keys must differ from the first table's, so one ?sort= orders one
+// table and leaves the other in its own order.
+func subFreeList(r *http.Request, cols []listCol, def string) freeList {
+	return newFreeList(&headerSink{}, r, cols, def)
+}
+
+var fourDigits = regexp.MustCompile(`\d{4}`)
+
+// firstYear is the first four-digit number in a free-text date ("c. 1720",
+// "1890-1891", "1952-03-01"); 0 when there is none, which sorts last.
+func firstYear(s string) int {
+	n, _ := strconv.Atoi(fourDigits.FindString(s))
+	return n
 }

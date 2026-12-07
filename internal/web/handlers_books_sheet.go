@@ -270,18 +270,11 @@ func (h *Handler) booksSheet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pieces, total := fetch((page - 1) * per)
-	nav, clamped := pageRows(page, total, per, "/books/sheet")
+	nav, clamped := paginateBy(page, total, per, "/books/sheet")
 	if clamped != (page-1)*per {
 		pieces, _ = fetch(clamped)
 	}
-	carry := q.values()
-	if fl.Sort != "" {
-		carry.Set("sort", fl.Sort)
-		carry.Set("dir", "asc")
-		if fl.Desc {
-			carry.Set("dir", "desc")
-		}
-	}
+	carry := fl.carry(r, q.values())
 	nav.Query = template.URL(carry.Encode())
 	data["Page"] = nav
 	data["Total"] = total
