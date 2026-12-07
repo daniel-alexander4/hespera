@@ -106,7 +106,10 @@ type Handler struct {
 	// openMovieSrc for Movies → Free movies; fields so tests stub them. nil →
 	// the real client. freeAdds marks the
 	// books being added, so a second Add waits its turn.
-	librivoxSrc  librivoxFetcher
+	librivoxSrc librivoxFetcher
+	// radioSrc reaches archive.org for Podcasts → Old-time radio; nil → the
+	// real client.
+	radioSrc     radioFetcher
 	openMovieSrc archiveDownloader
 	freeAddMu    sync.Mutex
 	freeAdds     map[string]bool
@@ -235,6 +238,7 @@ func New(d Deps) (*Handler, error) {
 		"podcasts_home.html",
 		"podcast_show.html",
 		"podcast_player.html",
+		"podcasts_radio.html",
 		"movies_home.html",
 		"movie_detail.html",
 		"movie_match_review.html",

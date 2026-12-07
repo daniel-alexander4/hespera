@@ -263,6 +263,14 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
+// Clean is clean for a show built from somewhere other than a feed (the
+// Internet Archive's old-time radio sets), so its text reads the same.
+func Clean(s string) string { return clean(s) }
+
+// ParseDuration is parseDuration for the same callers: "1785.68", "29:45" or
+// "1:02:03" in seconds, 0 when unreadable.
+func ParseDuration(s string) int { return parseDuration(s) }
+
 // clean normalizes a text field for display: unescape entities the parser left
 // (feeds double-escape constantly), drop any HTML, and collapse whitespace.
 // Templates escape on output, so this is about legibility, not safety.

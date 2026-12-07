@@ -1,6 +1,10 @@
 {{define "content"}}
 <h2 class="section-title">{{if .Explore}}Find podcasts{{else}}Podcasts{{end}}</h2>
 
+{{/* Old-time radio: the Internet Archive's radio series, followed like a
+     podcast (handlers_podcasts_radio.go). */}}
+<p><a class="btn" href="/podcasts/radio">{{template "icon-radio"}} Old-time radio</a></p>
+
 {{/* Directory search. A GET, so a search is linkable and survives a reload —
      it changes nothing here. Apple's index is keyless, which is why it is the
      one that works on a fresh install with nothing configured. */}}

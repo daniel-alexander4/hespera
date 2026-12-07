@@ -1,0 +1,87 @@
+{
+ "metadata": {
+  "identifier": "OTRR_Boston_Blackie_Singles",
+  "title": "Boston Blackie - Single Episodes",
+  "creator": "Old Time Radio Researchers Group",
+  "licenseurl": "http://creativecommons.org/licenses/by-nc-sa/3.0/",
+  "description": "<blockquote>\n<p align=\"center\"><i><u><b><font size=\"4\">BOSTON BLACKIE</font></b></u></i></p>\n\n<i>Boston Blackie</i> is a fictional character who has been on both sides of the law.  As originally created by author Jack Boyle, he was a safecracker -- a hardened criminal who had served time in a California prison. Prowling the underworld as a detective in adaptations for films, radio, and television,"
+ },
+ "files": [
+  {
+   "name": "BostonBlackie49-01-19210ABoatInTheStreet.mp3",
+   "source": "original",
+   "format": "VBR MP3",
+   "title": "Boston Blackie 49-01-19 (210) A Boat In The Street",
+   "track": "177",
+   "album": "01/19/49, episode 210",
+   "length": "1531.47",
+   "size": "12251802"
+  },
+  {
+   "name": "BostonBlackie49-01-26211JohnFrawleyReadsThatHeIsDead.mp3",
+   "source": "original",
+   "format": "VBR MP3",
+   "title": "Boston Blackie 49-01-26 (211) John Frawley Reads That He Is Dead",
+   "track": "178",
+   "album": "01/26/49, episode 211",
+   "length": "1552.68",
+   "size": "12421493"
+  },
+  {
+   "name": "BostonBlackie49-02-02212MurderInThePianoRoom.mp3",
+   "source": "original",
+   "format": "VBR MP3",
+   "title": "Boston Blackie 49-02-02 (212) Murder in the Piano Room",
+   "track": "179",
+   "album": "02/02/49, episode 212",
+   "length": "1759.25",
+   "size": "14074014"
+  },
+  {
+   "name": "BostonBlackie49-02-0921350000DollarsInBondsToBeDivided.mp3",
+   "source": "original",
+   "format": "VBR MP3",
+   "title": "Boston Blackie 49-02-09 (213) 50,000 Dollars in Bonds to Be Divided",
+   "track": "180",
+   "album": "02/09/49, episode 213",
+   "length": "3618",
+   "size": "7204419"
+  },
+  {
+   "name": "BostonBlackie49-02-16214FredPalmersDockRacket.mp3",
+   "source": "original",
+   "format": "VBR MP3",
+   "title": "Boston Blackie 49-02-16 (214) Fred Palmer's Dock Racket",
+   "track": "181",
+   "album": "02/16/49, episode 214",
+   "length": "1742.16",
+   "size": "27874587"
+  },
+  {
+   "name": "BostonBlackie49-02-23215ArchieGrantsClub77.mp3",
+   "source": "original",
+   "format": "VBR MP3",
+   "title": "Boston Blackie 49-02-23 (215) Archie Grant's Club 77",
+   "track": "182",
+   "album": "02/23/49, episode 215",
+   "length": "1808.53",
+   "size": "14401792"
+  },
+  {
+   "name": "BostonBlackie49-03-02216FakeAccidentRacket.mp3",
+   "source": "original",
+   "format": "VBR MP3",
+   "title": "Boston Blackie 49-03-02 (216) Fake Accident Racket",
+   "track": "183",
+   "album": "03/02/49, episode 216",
+   "length": "1838.74",
+   "size": "14641408"
+  },
+  {
+   "name": "Chester Morris bio.txt",
+   "source": "original",
+   "format": "Text",
+   "size": "1378"
+  }
+ ]
+}

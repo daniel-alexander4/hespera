@@ -98,10 +98,21 @@ type Doc struct {
 // sent and "derivative" for one the archive made from it; Original is, for a
 // derivative, the name of the file it was made from (itself possibly a
 // derivative); SHA1 is the archive's checksum of the file, so a download can
-// be checked against it.
+// be checked against it. Track, Album and Length are an audio file's tags as
+// the archive read them ("01" or "3/12", "06/23/44, episode 1", "1785.68"
+// seconds or "29:45"), "" when it has none.
 type File struct {
 	Name, Format, Source, Title, Original, SHA1 string
+	Track, Album, Length                        string
 	Size                                        int64
+}
+
+// Item is an item's own description and its files, from its metadata.
+// Description is the uploader's text, often HTML; LicenseURL is the licence
+// the uploader named, "" when none.
+type Item struct {
+	Title, Creator, Description, LicenseURL string
+	Files                                   []File
 }
 
 // Client talks to archive.org and nothing else.
@@ -319,10 +330,26 @@ func wordClauses(terms string) string {
 
 // Files lists an item's files, as its metadata names them.
 func (c *Client) Files(ctx context.Context, id string) ([]File, error) {
+	it, err := c.Item(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return it.Files, nil
+}
+
+// Item reads an item's metadata: its title, creator, description and licence,
+// and its files. A file whose name holds ".." or starts with "/" is dropped.
+func (c *Client) Item(ctx context.Context, id string) (Item, error) {
 	if !ValidID(id) {
-		return nil, errors.New("not an Internet Archive identifier")
+		return Item{}, errors.New("not an Internet Archive identifier")
 	}
 	var out struct {
+		Metadata struct {
+			Title       json.RawMessage `json:"title"`
+			Creator     json.RawMessage `json:"creator"`
+			Description json.RawMessage `json:"description"`
+			LicenseURL  json.RawMessage `json:"licenseurl"`
+		} `json:"metadata"`
 		Files []struct {
 			Name     string          `json:"name"`
 			Format   string          `json:"format"`
@@ -331,21 +358,48 @@ func (c *Client) Files(ctx context.Context, id string) ([]File, error) {
 			Original json.RawMessage `json:"original"`
 			SHA1     string          `json:"sha1"`
 			Size     json.RawMessage `json:"size"`
+			Track    json.RawMessage `json:"track"`
+			Album    json.RawMessage `json:"album"`
+			Length   json.RawMessage `json:"length"`
 		} `json:"files"`
 	}
 	if err := c.getJSON(ctx, c.base+"/metadata/"+url.PathEscape(id), &out); err != nil {
-		return nil, err
+		return Item{}, err
 	}
-	files := make([]File, 0, len(out.Files))
+	m := out.Metadata
+	it := Item{Title: FirstString(m.Title), Creator: FirstString(m.Creator),
+		Description: FirstString(m.Description), LicenseURL: FirstString(m.LicenseURL)}
+	it.Files = make([]File, 0, len(out.Files))
 	for _, f := range out.Files {
 		if f.Name == "" || strings.Contains(f.Name, "..") || strings.HasPrefix(f.Name, "/") {
 			continue
 		}
-		file := File{Name: f.Name, Format: f.Format, Source: f.Source, Title: FirstString(f.Title), Original: FirstString(f.Original), SHA1: strings.ToLower(f.SHA1)}
+		file := File{Name: f.Name, Format: f.Format, Source: f.Source, Title: FirstString(f.Title),
+			Original: FirstString(f.Original), SHA1: strings.ToLower(f.SHA1),
+			Track: FirstString(f.Track), Album: FirstString(f.Album), Length: FirstString(f.Length)}
 		fmt.Sscan(FirstString(f.Size), &file.Size)
-		files = append(files, file)
+		it.Files = append(it.Files, file)
 	}
-	return files, nil
+	return it, nil
+}
+
+// FileURL is the https address of one of item id's files, each path segment
+// escaped ("#", "?" and "&" occur in real names), "" for an identifier or a
+// name Download would refuse. The address answers with a redirect to the
+// storage server that holds the file.
+func FileURL(id, name string) string {
+	if !ValidID(id) || name == "" || strings.Contains(name, "..") || strings.HasPrefix(name, "/") {
+		return ""
+	}
+	return "https://" + Host + "/download/" + url.PathEscape(id) + "/" + escapePath(name)
+}
+
+func escapePath(name string) string {
+	segs := strings.Split(name, "/")
+	for i, s := range segs {
+		segs[i] = url.PathEscape(s)
+	}
+	return strings.Join(segs, "/")
 }
 
 // Download copies one of item id's files into w, refusing more than max bytes.
@@ -354,11 +408,7 @@ func (c *Client) Download(ctx context.Context, id, name string, w io.Writer, max
 	if !ValidID(id) || name == "" || strings.Contains(name, "..") {
 		return errors.New("not an Internet Archive file")
 	}
-	segs := strings.Split(name, "/")
-	for i, s := range segs {
-		segs[i] = url.PathEscape(s)
-	}
-	resp, err := c.get(ctx, c.base+"/download/"+url.PathEscape(id)+"/"+strings.Join(segs, "/"))
+	resp, err := c.get(ctx, c.base+"/download/"+url.PathEscape(id)+"/"+escapePath(name))
 	if err != nil {
 		return err
 	}

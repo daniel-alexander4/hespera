@@ -23,6 +23,7 @@ func TestFreeResourcesLinksEveryFreeTab(t *testing.T) {
 		t.Fatalf("New (embedded templates): %v", err)
 	}
 	defer h.Shutdown()
+	h.radioSrc = &fakeRadio{} // Old-time radio searches on render; never live
 	get := func(path string) string {
 		t.Helper()
 		rr := httptest.NewRecorder()

@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"hespera/internal/oldradio"
 	"hespera/internal/podcast"
 	"hespera/internal/safego"
 )
@@ -32,6 +33,24 @@ import (
 // take minutes and a show page unrenderable, and nobody scrolls to 2013.
 // Newest-first, so the cap drops the tail.
 const podcastEpisodeCap = 300
+
+// The podcasts.source values. An archive show is an Internet Archive old-time
+// radio set (handlers_podcasts_radio.go): its feed_url is the set's
+// archive.org page, never fetched as a feed.
+const (
+	podcastSourceRSS     = "rss"
+	podcastSourceArchive = "archive"
+)
+
+// episodeLimit is how many episodes a show of source keeps: a feed's newest
+// podcastEpisodeCap, every episode of a radio set (a series is heard from its
+// first broadcast, and The Lone Ranger has 2,221).
+func episodeLimit(source string) int {
+	if source == podcastSourceArchive {
+		return oldradio.MaxEpisodes
+	}
+	return podcastEpisodeCap
+}
 
 // podcastFetcher is the seam between the handlers and the one place that talks
 // to a host the user chose. A field on Handler rather than a direct
@@ -235,17 +254,23 @@ func (h *Handler) subscribeFeed(ctx context.Context, feedURL string) (int64, err
 	if len(feed.Episodes) == 0 {
 		return 0, errors.New("that feed has no playable episodes")
 	}
+	return h.saveShow(ctx, feedURL, podcastSourceRSS, feed)
+}
 
+// saveShow stores a show and its episodes under feedURL, whatever the source
+// read them from.
+func (h *Handler) saveShow(ctx context.Context, feedURL, source string, feed *podcast.Feed) (int64, error) {
 	// Idempotent: re-subscribing to a feed already held refreshes it in place
 	// rather than failing on the UNIQUE or creating a second copy.
 	if _, err := h.db.ExecContext(ctx, `
-INSERT INTO podcasts (feed_url, title, description, author, link, image_url, last_fetched_at, last_error)
-VALUES (?, ?, ?, ?, ?, ?, ?, '')
+INSERT INTO podcasts (feed_url, source, title, description, author, link, image_url, last_fetched_at, last_error)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, '')
 ON CONFLICT(feed_url) DO UPDATE SET
+  source=excluded.source,
   title=excluded.title, description=excluded.description, author=excluded.author,
   link=excluded.link, image_url=excluded.image_url,
   last_fetched_at=excluded.last_fetched_at, last_error=''`,
-		feedURL, feed.Title, feed.Description, feed.Author, feed.Link, feed.ImageURL, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		feedURL, source, feed.Title, feed.Description, feed.Author, feed.Link, feed.ImageURL, time.Now().UTC().Format(time.RFC3339)); err != nil {
 		return 0, err
 	}
 	// Deliberately NOT LastInsertId. When the upsert takes its DO UPDATE branch
@@ -258,19 +283,20 @@ ON CONFLICT(feed_url) DO UPDATE SET
 	if err := h.db.QueryRowContext(ctx, "SELECT id FROM podcasts WHERE feed_url=?", feedURL).Scan(&id); err != nil {
 		return 0, err
 	}
-	if err := h.storeEpisodes(ctx, id, feed); err != nil {
+	if err := h.storeEpisodes(ctx, id, feed, episodeLimit(source)); err != nil {
 		return 0, err
 	}
 	return id, nil
 }
 
-// storeEpisodes upserts a feed's items. Existing rows keep their id — which is
-// what preserves playback progress across a refresh, since progress hangs off
-// episode_id.
-func (h *Handler) storeEpisodes(ctx context.Context, podcastID int64, feed *podcast.Feed) error {
+// storeEpisodes upserts a feed's first limit items. Existing rows keep their
+// id — which is what preserves playback progress across a refresh, since
+// progress hangs off episode_id.
+func (h *Handler) storeEpisodes(ctx context.Context, podcastID int64, feed *podcast.Feed, limit int) error {
 	eps := feed.Episodes
-	if len(eps) > podcastEpisodeCap {
-		eps = eps[:podcastEpisodeCap]
+	if len(eps) > limit {
+		slog.Warn("podcast episodes over the cap", "podcast", podcastID, "episodes", len(eps), "kept", limit)
+		eps = eps[:limit]
 	}
 	tx, err := h.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -315,10 +341,10 @@ func (h *Handler) podcastShow(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var p podcastRow
-	var desc, link, feedURL string
+	var desc, link, feedURL, source string
 	if err := h.db.QueryRowContext(r.Context(),
-		"SELECT id, title, author, image_url, description, link, feed_url, last_error FROM podcasts WHERE id=?", id,
-	).Scan(&p.ID, &p.Title, &p.Author, &p.ImageURL, &desc, &link, &feedURL, &p.LastErr); err != nil {
+		"SELECT id, title, author, image_url, description, link, feed_url, last_error, source FROM podcasts WHERE id=?", id,
+	).Scan(&p.ID, &p.Title, &p.Author, &p.ImageURL, &desc, &link, &feedURL, &p.LastErr, &source); err != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -335,19 +361,24 @@ func (h *Handler) podcastShow(w http.ResponseWriter, r *http.Request) {
 		"Link":        link,
 		"FeedURL":     feedURL,
 		"Episodes":    eps,
+		"Archive":     source == podcastSourceArchive,
 	})
 }
 
 func (h *Handler) loadEpisodes(ctx context.Context, podcastID int64) ([]episodeRow, error) {
-	// Undated episodes sort last rather than first: published_at is empty for
-	// them, and empty sorts below any RFC3339 stamp under DESC.
+	// A feed lists newest first. Undated episodes sort last rather than first:
+	// published_at is empty for them, and empty sorts below any RFC3339 stamp
+	// under DESC. A radio set lists in broadcast order, first episode first
+	// (episode_no, numbered by internal/oldradio); for a feed that CASE is
+	// NULL on every row and decides nothing.
 	rows, err := h.db.QueryContext(ctx, `
 SELECT e.id, e.title, e.description, e.duration_seconds, e.published_at, e.image_url,
        COALESCE(pr.position_seconds,0), COALESCE(pr.duration_seconds,0), COALESCE(pr.completed,0)
 FROM podcast_episodes e
+JOIN podcasts p ON p.id = e.podcast_id
 LEFT JOIN podcast_playback_progress pr ON pr.episode_id = e.id
 WHERE e.podcast_id = ?
-ORDER BY e.published_at DESC, e.id DESC`, podcastID)
+ORDER BY CASE WHEN p.source = 'archive' THEN e.episode_no END ASC, e.published_at DESC, e.id DESC`, podcastID)
 	if err != nil {
 		return nil, err
 	}
@@ -405,12 +436,12 @@ func (h *Handler) podcastRefresh(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid id", http.StatusBadRequest)
 		return
 	}
-	var feedURL string
-	if err := h.db.QueryRowContext(r.Context(), "SELECT feed_url FROM podcasts WHERE id=?", id).Scan(&feedURL); err != nil {
+	var feedURL, source string
+	if err := h.db.QueryRowContext(r.Context(), "SELECT feed_url, source FROM podcasts WHERE id=?", id).Scan(&feedURL, &source); err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	h.enqueuePodcastRefresh(id, feedURL)
+	h.enqueuePodcastRefresh(id, feedURL, source)
 	http.Redirect(w, r, fmt.Sprintf("/podcasts/show?id=%d", id), http.StatusSeeOther)
 }
 
@@ -420,7 +451,7 @@ func (h *Handler) podcastRefresh(w http.ResponseWriter, r *http.Request) {
 // so Shutdown cancels it and waits on freeWG) and goes through safego, because
 // the feed it parses is untrusted input and a panic there must not end the
 // server. metaFetch keeps one refresh per show in flight.
-func (h *Handler) enqueuePodcastRefresh(id int64, feedURL string) {
+func (h *Handler) enqueuePodcastRefresh(id int64, feedURL, source string) {
 	key := fmt.Sprintf("podcast-refresh:%d", id)
 	if _, busy := h.metaFetch.LoadOrStore(key, true); busy {
 		return
@@ -432,7 +463,7 @@ func (h *Handler) enqueuePodcastRefresh(id int64, feedURL string) {
 		ctx, cancel := context.WithTimeout(h.bgCtx, 2*time.Minute)
 		defer cancel()
 
-		feed, err := h.podcastClient().FetchFeed(ctx, feedURL)
+		feed, err := h.fetchShow(ctx, feedURL, source)
 		if err != nil {
 			// Recorded on the row rather than only logged: a feed that has gone
 			// away should say so on its own page, not require reading a journal.
@@ -441,7 +472,7 @@ func (h *Handler) enqueuePodcastRefresh(id int64, feedURL string) {
 			slog.Warn("podcast refresh", "id", id, "err", err)
 			return
 		}
-		if err := h.storeEpisodes(ctx, id, feed); err != nil {
+		if err := h.storeEpisodes(ctx, id, feed, episodeLimit(source)); err != nil {
 			slog.Warn("podcast store episodes", "id", id, "err", err)
 			return
 		}
@@ -449,6 +480,21 @@ func (h *Handler) enqueuePodcastRefresh(id int64, feedURL string) {
 UPDATE podcasts SET title=?, description=?, author=?, link=?, image_url=?, last_fetched_at=?, last_error='' WHERE id=?`,
 			feed.Title, feed.Description, feed.Author, feed.Link, feed.ImageURL, time.Now().UTC().Format(time.RFC3339), id)
 	})
+}
+
+// fetchShow re-reads a show from where it came from: a feed from its URL, a
+// radio set from the Internet Archive (its feed_url is the set's page, which
+// is not a feed; fetching it would only ever record an error).
+func (h *Handler) fetchShow(ctx context.Context, feedURL, source string) (*podcast.Feed, error) {
+	if source != podcastSourceArchive {
+		return h.podcastClient().FetchFeed(ctx, feedURL)
+	}
+	setID, ok := oldradio.IDFromFeedURL(feedURL)
+	if !ok {
+		return nil, errors.New("this show's Internet Archive address is not one Hespera wrote")
+	}
+	feed, _, err := h.radioClient().Feed(ctx, setID)
+	return feed, err
 }
 
 // podcastUnsubscribe drops a show. The episode and progress rows go with it via

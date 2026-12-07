@@ -5,8 +5,10 @@
      controller the other four verticals use. The <video> element renders no
      frames; the show art sits behind the overlay as the visual.
 
-     No prev/next file: an episode list is not a queue, and |< restarts in
-     place the way it does for a standalone audiobook. */}}
+     Prev/next file only for an old-time radio show, which is a series in
+     broadcast order (radioNeighbours); a feed's episode list is not a queue,
+     so there both are 0 and |< restarts in place the way it does for a
+     standalone audiobook. */}}
 <div class="tv-player-page">
   <div class="tv-player-header">
     <h1><a href="/podcasts/show?id={{.PodcastID}}" class="btn btn-head" data-couch-parent>{{.Episode}}</a></h1>
@@ -24,8 +26,8 @@
     <video id="tvVideo" class="tv-video" autoplay
            data-media-kind="podcast"
            data-file-id="{{.EpisodeID}}"
-           data-prev-file="0"
-           data-next-file="0">
+           data-prev-file="{{.PrevFile}}"
+           data-next-file="{{.NextFile}}">
       Your browser does not support audio playback.
     </video>
     <div class="media-overlay" id="mediaOverlay">

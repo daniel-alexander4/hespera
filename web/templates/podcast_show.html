@@ -17,7 +17,9 @@
         <input type="hidden" name="id" value="{{.Podcast.ID}}" />
         <button type="submit" class="btn">Unsubscribe</button>
       </form>
-      {{if .Link}}<a class="btn" href="{{.Link}}" target="_blank" rel="noopener noreferrer">Show website</a>{{end}}
+      {{/* An old-time radio show's page is its set on the Internet Archive,
+           which names the set's licence. */}}
+      {{if .Link}}<a class="btn" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{if .Archive}}On the Internet Archive &#8599;{{else}}Show website{{end}}</a>{{end}}
     </div>
     {{if .Podcast.LastErr}}
     <p class="podcast-stale">Last refresh failed: {{.Podcast.LastErr}}</p>

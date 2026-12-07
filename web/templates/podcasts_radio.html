@@ -1,0 +1,81 @@
+{{define "content"}}
+{{template "free-tabs" "radio"}}
+{{/* Podcasts → Old-time radio: the Old Time Radio Researchers Group's
+     single-episode sets on the Internet Archive. Follow stores a set as a
+     podcast show; its episodes stream from archive.org through Hespera and
+     nothing is downloaded. Rules: internal/oldradio/CLAUDE.md. */}}
+<form method="get" action="/podcasts/radio" class="free-search" role="search">
+  <input type="search" name="q" class="input free-q" value="{{.Q}}"
+         placeholder="Search by show name" aria-label="Search old-time radio" autocomplete="off" />
+  <button type="submit" class="btn btn-primary">{{template "icon-search"}} Search</button>
+</form>
+
+<p class="form-help">Radio series from the 1930s to the 1960s, one show per series, every episode in the order it was broadcast. Collected and published by the Old Time Radio Researchers Group. Episodes play from the Internet Archive; nothing is downloaded.</p>
+
+{{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+
+<div class="free-list-bar">
+  <h2 class="section-title">{{if .Searching}}Old-time radio <span class="free-count">for &ldquo;{{.Q}}&rdquo;</span>{{else}}Old-time radio <span class="free-count">most listened to · Old Time Radio Researchers</span>{{end}}</h2>
+  {{template "free-view-switch" .FreeList}}
+</div>
+{{if .SearchError}}
+<p class="form-help">{{.SearchError}}</p>
+{{else if not .Cards}}
+<p class="form-help">No show matches &ldquo;{{.Q}}&rdquo;.</p>
+{{end}}
+
+{{if .Cards}}
+{{if .FreeList.List}}
+<div class="free-list-wrap">
+<table class="free-list">
+  {{template "free-list-head" .FreeList}}
+  <tbody>
+  {{range .Cards}}
+  <tr>
+    <td class="free-list-title">{{if .ShowID}}<a href="/podcasts/show?id={{.ShowID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
+    <td class="num{{if not .Downloads}} dim{{end}}">{{.DownloadsText}}</td>
+    <td class="free-list-act">{{template "radio-action" .}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<div class="band-albums-grid audiobook-grid">
+  {{range .Cards}}
+  <div class="band-album-card free-card audiobook-free-card">
+    <div class="band-album-art">
+      {{/* Hotlinked with no referrer, as podcast art is. */}}
+      {{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />{{end}}
+      <div class="album-art-ph"{{if .Cover}} hidden{{end}}>{{template "icon-radio"}}</div>
+    </div>
+    <div class="band-album-meta">
+      <div class="artist-card-name" title="{{.Title}}">{{.Title}}</div>
+      {{if .Downloads}}<div class="artist-card-stats">{{.DownloadsText}} downloads</div>{{end}}
+      {{template "radio-action" .}}
+    </div>
+  </div>
+  {{end}}
+</div>
+{{end}}
+{{template "pagination" .Pager}}
+{{end}}
+
+{{/* The collection on archive.org. Not on the TV: the remote cannot come
+     back from another site (couch.js, leavesHespera). */}}
+<p class="not-tv"><a class="btn btn-sm" href="{{.ArchiveURL}}" target="_blank" rel="noopener noreferrer">The collection on the Internet Archive &#8599;</a></p>
+{{end}}
+
+{{/* A set's action, the same on its card and its list row. Follow reads the
+     set's episode list (a few seconds for the longest) and opens the show. */}}
+{{define "radio-action"}}
+{{if .ShowID}}
+<a class="btn free-add is-done" href="/podcasts/show?id={{.ShowID}}">{{template "icon-check"}} Following</a>
+{{else}}
+<form method="post" action="/podcasts/radio/add">
+  <input type="hidden" name="id" value="{{.ID}}" />
+  <input type="hidden" name="back" value="{{.Back}}" />
+  <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Follow</button>
+</form>
+{{end}}
+{{end}}

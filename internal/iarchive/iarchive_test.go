@@ -240,3 +240,49 @@ func TestSearchSortedOrdersByAKnownFieldOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestItemReadsMetadataAndAudioTags(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/metadata/OTRR_Escape_Singles" {
+			t.Errorf("path = %s", r.URL.Path)
+		}
+		w.Write([]byte(`{"metadata":{"title":"Escape - Single Episodes","creator":["Old Time Radio Researchers Group","x"],
+		  "description":"<p>Tales of high adventure</p>","licenseurl":"http://creativecommons.org/licenses/by-nc-nd/3.0/us/"},
+		 "files":[
+		  {"name":"Escape_47-07-07_-001-_Trees.mp3","source":"original","title":"Trees","track":"02","album":"07/07/47, episode 1","length":"1785.68","size":"2000"},
+		  {"name":"../x.mp3","source":"original"},
+		  {"name":"b.mp3","source":"original","track":3,"length":"29:45"}
+		 ]}`))
+	})
+	it, err := c.Item(context.Background(), "OTRR_Escape_Singles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if it.Title != "Escape - Single Episodes" || it.Creator != "Old Time Radio Researchers Group" ||
+		it.Description != "<p>Tales of high adventure</p>" || it.LicenseURL != "http://creativecommons.org/licenses/by-nc-nd/3.0/us/" {
+		t.Fatalf("item = %+v", it)
+	}
+	want := File{Name: "Escape_47-07-07_-001-_Trees.mp3", Source: "original", Title: "Trees", Track: "02",
+		Album: "07/07/47, episode 1", Length: "1785.68", Size: 2000}
+	if len(it.Files) != 2 || it.Files[0] != want || it.Files[1].Track != "3" || it.Files[1].Length != "29:45" {
+		t.Fatalf("files = %+v", it.Files)
+	}
+	if _, err := c.Item(context.Background(), "a/b"); err == nil {
+		t.Fatal("a bad identifier was fetched")
+	}
+}
+
+func TestFileURLEscapesEachSegment(t *testing.T) {
+	for _, tc := range []struct{ id, name, want string }{
+		{"OTRR_X", "Ep #1 & 2?.mp3", "https://archive.org/download/OTRR_X/Ep%20%231%20&%202%3F.mp3"},
+		{"OTRR_X", "dir/a b.mp3", "https://archive.org/download/OTRR_X/dir/a%20b.mp3"},
+		{"OTRR_X", "../etc/passwd", ""},
+		{"OTRR_X", "/abs.mp3", ""},
+		{"OTRR_X", "", ""},
+		{"a/b", "x.mp3", ""},
+	} {
+		if got := FileURL(tc.id, tc.name); got != tc.want {
+			t.Errorf("FileURL(%q, %q) = %q, want %q", tc.id, tc.name, got, tc.want)
+		}
+	}
+}

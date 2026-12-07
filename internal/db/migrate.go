@@ -608,6 +608,13 @@ func Migrate(db *sql.DB) error {
 	if err := ensureColumn(db, "people", "filmography_json", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
+	// Where a show's episodes come from: 'rss' for a feed, 'archive' for an
+	// Internet Archive old-time radio set (internal/oldradio), whose feed_url
+	// is the set's archive.org page and is never fetched as a feed. Refresh,
+	// episode order and the episode cap all follow it.
+	if err := ensureColumn(db, "podcasts", "source", "TEXT NOT NULL DEFAULT 'rss'"); err != nil {
+		return err
+	}
 	// Local extras: files inside a title's Extras/Featurettes/Trailers/… dir are
 	// ingested as playable bonus content (is_extra=1) with a filename-derived
 	// display title + a dir-derived category chip. They never enter matching

@@ -65,7 +65,9 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
 - **Podcasts** — search Apple's directory or paste any RSS feed, then stream
   episodes with variable speed and resume to the second. The only part of
   Hespera that is not about files you own — nothing is downloaded and no audio
-  is stored.
+  is stored. **Old-time radio** follows the Internet Archive's radio series
+  (Dragnet, Escape, The Lone Ranger and about 200 more) the same way, every
+  episode in broadcast order.
 - **Music in every room (`hesplay`)** — a separate small client that turns any
   box with speakers (a headless Raspberry Pi, say) into a player for your
   library: playlists, albums, artists, instant mixes and the popular/all
@@ -661,6 +663,20 @@ recorded on the show rather than buried in a log. Cover art is displayed
 straight from the show's own host and never copied, so there is nothing to clean
 up when you unfollow — which also removes every episode and your place in them.
 
+#### Old-time radio
+
+**Old-time radio** (a button on the Podcasts page, and a tile under Free
+Resources) lists the Old Time Radio Researchers Group's single-episode
+collections on the Internet Archive: about 210 radio series from the 1930s to
+the 1960s, most listened to first, searchable by name. **Follow** makes the
+series a show in Podcasts with every episode, oldest first (The Lone Ranger has
+2,221), each dated by its broadcast. Episodes stream from the Internet Archive
+through Hespera like any podcast episode, so nothing is downloaded, and in the
+player `|<`, `>|` and Up Next step to the previous and next broadcast. **Check
+for new episodes** re-reads the series from the archive. The show's **On the
+Internet Archive** button opens the collection's page there, which names its
+licence (mostly Creative Commons, non-commercial).
+
 ### Reading and marking up PDFs
 
 PDFs open in Hespera's own reader, built on the same pdf.js that
@@ -687,10 +703,11 @@ the Open Textbook Library), college courses (MIT OpenCourseWare, Open Yale Cours
 Stanford Engineering Everywhere), sheet music
 (Mutopia, IMSLP and CPDL) and archive films (the Prelinger Archives). **Read and
 listen** has Project Gutenberg's books, LibriVox's audiobooks, Open Yale's
-lectures as audio and free comics.
+lectures as audio, free comics and old-time radio.
 **Watch** has the Blender Foundation's open movies. Each one opens the same page
 as its tab under Books, Audiobooks, Movies or TV, and anything you add lands in
-that library. Every one of those pages sits under Free Resources in the
+that library (old-time radio opens under Podcasts, and a series you follow
+becomes a show there). Every one of those pages sits under Free Resources in the
 breadcrumb, however you reached it, and its tabs are the Free Resources
 collections, so you can move from Textbooks to College courses in one press.
 

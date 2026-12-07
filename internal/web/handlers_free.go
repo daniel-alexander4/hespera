@@ -32,6 +32,7 @@ var freeSections = []freeSection{
 		{Key: "books", Name: "Free books", Source: "Project Gutenberg", Href: "/books/free"},
 		{Key: "audiobooks", Name: "Free audiobooks", Source: "LibriVox and Open Yale Courses", Href: "/audiobooks/free"},
 		{Key: "comics", Name: "Comics", Source: "Pepper&Carrot, the Internet Archive and more", Href: "/books/comics"},
+		{Key: "radio", Name: "Old-time radio", Source: "The Old Time Radio Researchers on the Internet Archive", Href: "/podcasts/radio"},
 	}},
 	{Title: "Watch", Items: []freeCollection{
 		{Key: "movies", Name: "Open movies", Source: "The Blender Foundation", Href: "/movies/free"},

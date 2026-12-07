@@ -261,14 +261,19 @@ func (h *Handler) podcastPlayer(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	var epTitle, showTitle, image string
+	var epTitle, showTitle, image, source string
 	var podcastID int64
+	var episodeNo int
 	if err := h.db.QueryRowContext(r.Context(), `
-SELECT e.title, p.title, p.id, COALESCE(NULLIF(e.image_url,''), p.image_url)
+SELECT e.title, p.title, p.id, COALESCE(NULLIF(e.image_url,''), p.image_url), p.source, e.episode_no
 FROM podcast_episodes e JOIN podcasts p ON p.id = e.podcast_id
-WHERE e.id = ?`, id).Scan(&epTitle, &showTitle, &podcastID, &image); err != nil {
+WHERE e.id = ?`, id).Scan(&epTitle, &showTitle, &podcastID, &image, &source, &episodeNo); err != nil {
 		http.NotFound(w, r)
 		return
+	}
+	var prev, next int64
+	if source == podcastSourceArchive {
+		prev, next = h.radioNeighbours(r.Context(), podcastID, episodeNo)
 	}
 	h.render(w, "podcast_player.html", map[string]any{
 		"Title":     epTitle,
@@ -277,5 +282,21 @@ WHERE e.id = ?`, id).Scan(&epTitle, &showTitle, &podcastID, &image); err != nil 
 		"Show":      showTitle,
 		"PodcastID": podcastID,
 		"ImageURL":  image,
+		"PrevFile":  prev,
+		"NextFile":  next,
 	})
+}
+
+// radioNeighbours is the episodes before and after episodeNo in a radio
+// show's broadcast order (0 at either end), so |< and >| and Up Next walk the
+// series. A feed's episodes have none: its list is newest first and not a
+// queue.
+func (h *Handler) radioNeighbours(ctx context.Context, podcastID int64, episodeNo int) (prev, next int64) {
+	_ = h.db.QueryRowContext(ctx,
+		"SELECT id FROM podcast_episodes WHERE podcast_id=? AND episode_no<? ORDER BY episode_no DESC LIMIT 1",
+		podcastID, episodeNo).Scan(&prev)
+	_ = h.db.QueryRowContext(ctx,
+		"SELECT id FROM podcast_episodes WHERE podcast_id=? AND episode_no>? ORDER BY episode_no ASC LIMIT 1",
+		podcastID, episodeNo).Scan(&next)
+	return prev, next
 }
