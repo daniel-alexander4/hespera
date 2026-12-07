@@ -40,12 +40,34 @@
 
 {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
 
-<h2 class="section-title">Open Yale Courses <span class="free-count">{{len .YaleCourses}} courses · lectures as audio · Creative Commons BY-NC-SA 3.0</span></h2>
+<div class="free-list-bar">
+  <h2 class="section-title">Open Yale Courses <span class="free-count">{{len .YaleCourses}} courses · lectures as audio · Creative Commons BY-NC-SA 3.0</span></h2>
+  {{template "free-view-switch" .FreeList}}
+</div>
 {{/* The whole list, from the binary: no search and no request to render it.
      Add downloads every lecture of the course (1–2 GB) and joins them into
      one book with a chapter per lecture. It runs in the background; while
      it does, book_catalog.js polls the first card's status and reloads the
      page when it ends. */}}
+{{if .FreeList.List}}
+<div class="free-list-wrap">
+<table class="free-list">
+  {{template "free-list-head" .FreeList}}
+  <tbody>
+  {{range .YaleCourses}}
+  <tr data-free-card="{{.ID}}">
+    <td class="free-list-title">{{if .AudiobookID}}<a href="/audiobook/player?file={{.AudiobookID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
+    {{with .Lecturer}}<td>{{.}}</td>{{else}}<td class="dim"></td>{{end}}
+    <td class="num">{{len .Lectures}}</td>
+    {{with .RuntimeText}}<td class="num">{{.}}</td>{{else}}<td class="num dim"></td>{{end}}
+    <td class="num">{{humanBytes .Size}}</td>
+    <td class="free-list-act">{{template "yale-audio-action" .}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
 <div class="band-albums-grid audiobook-grid">
   {{range .YaleCourses}}
   <div class="band-album-card band-album-card--poster free-card audiobook-free-card" data-free-card="{{.ID}}">
@@ -56,24 +78,12 @@
     <div class="band-album-meta">
       <div class="artist-card-name" title="{{.Title}}">{{.Title}}</div>
       <div class="artist-card-stats">{{len .Lectures}} lectures{{with .RuntimeText}} · {{.}}{{end}} · {{humanBytes .Size}}</div>
-      {{if .AudiobookID}}
-      <a class="btn free-add is-done" href="/audiobook/player?file={{.AudiobookID}}">{{template "icon-check"}} Listen</a>
-      {{else if .InLibrary}}
-      <span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
-      {{else if .Adding}}
-      <span class="btn free-add" aria-disabled="true" data-free-pending="/audiobooks/free/yale/status?id={{.ID}}"><span class="free-spinner" aria-hidden="true"></span> <span data-free-progress>{{.Progress}}</span></span>
-      {{else}}
-      <form method="post" action="/audiobooks/free/yale/add">
-        <input type="hidden" name="id" value="{{.ID}}" />
-        <input type="hidden" name="back" value="{{$.Back}}" />
-        <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} {{if .Err}}Try again{{else}}Add{{end}}</button>
-      </form>
-      {{if .Err}}<p class="form-error free-add-error" role="alert">{{.Err}}</p>{{end}}
-      {{end}}
+      {{template "yale-audio-action" .}}
     </div>
   </div>
   {{end}}
 </div>
+{{end}}
 <p class="not-tv"><a class="btn btn-sm" href="https://oyc.yale.edu/" target="_blank" rel="noopener noreferrer">Open Yale Courses &#8599;</a></p>
 
 {{else}}
@@ -90,7 +100,10 @@
 
 {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
 
-<h2 class="section-title">{{if .Searching}}LibriVox <span class="free-count">for &ldquo;{{.Q}}&rdquo;</span>{{else}}LibriVox <span class="free-count">most listened to · read by volunteers · public domain in the USA</span>{{end}}</h2>
+<div class="free-list-bar">
+  <h2 class="section-title">{{if .Searching}}LibriVox <span class="free-count">for &ldquo;{{.Q}}&rdquo;</span>{{else}}LibriVox <span class="free-count">most listened to · read by volunteers · public domain in the USA</span>{{end}}</h2>
+  {{template "free-view-switch" .FreeList}}
+</div>
 {{if .SearchError}}
 <p class="form-help">{{.SearchError}}</p>
 {{else if not .Cards}}
@@ -101,6 +114,26 @@
 {{/* Each card's Add downloads the recording's m4b file(s) from the Internet
      Archive and joins them into one book. A long book can take some minutes;
      the add carries on if the page is left (book_catalog.js shows Adding…). */}}
+{{if .FreeList.List}}
+<div class="free-list-wrap">
+<table class="free-list">
+  {{template "free-list-head" .FreeList}}
+  <tbody>
+  {{range .Cards}}
+  <tr data-free-card="{{.ID}}">
+    <td class="free-list-title">{{if .AudiobookID}}<a href="/audiobook/player?file={{.AudiobookID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
+    {{with .Author}}<td>{{.}}</td>{{else}}<td class="dim"></td>{{end}}
+    {{with .Language}}<td class="nw">{{.}}</td>{{else}}<td class="dim"></td>{{end}}
+    {{with .Length}}<td class="num">{{.}}</td>{{else}}<td class="num dim"></td>{{end}}
+    {{with .Year}}<td class="num">{{.}}</td>{{else}}<td class="num dim"></td>{{end}}
+    {{with .Downloads}}<td class="num">{{.}}</td>{{else}}<td class="num dim"></td>{{end}}
+    <td class="free-list-act">{{template "librivox-action" .}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
 <div class="band-albums-grid audiobook-grid">
   {{range .Cards}}
   <div class="band-album-card band-album-card--poster free-card audiobook-free-card" data-free-card="{{.ID}}">
@@ -111,24 +144,12 @@
     <div class="band-album-meta">
       <div class="artist-card-name" title="{{.Title}}">{{.Title}}</div>
       <div class="artist-card-stats" title="{{.Author}}{{if .Stats}} · {{.Stats}}{{end}}">{{.Author}}{{if and .Author .Stats}} · {{end}}{{.Stats}}</div>
-      {{if .AudiobookID}}
-      <a class="btn free-add is-done" href="/audiobook/player?file={{.AudiobookID}}">{{template "icon-check"}} Listen</a>
-      {{else if .InLibrary}}
-      <span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
-      {{else if .Downloading}}
-      <span class="btn free-add" aria-disabled="true"><span class="free-spinner" aria-hidden="true"></span> Adding…</span>
-      {{else}}
-      <form method="post" action="/audiobooks/free/add" data-free-add data-free-done="Listen">
-        <input type="hidden" name="id" value="{{.ID}}" />
-        <input type="hidden" name="back" value="{{$.Back}}" />
-        <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
-      </form>
-      <p class="form-error free-add-error" hidden></p>
-      {{end}}
+      {{template "librivox-action" .}}
     </div>
   </div>
   {{end}}
 </div>
+{{end}}
 {{template "pagination" .Pager}}
 {{end}}
 
@@ -136,5 +157,42 @@
      the remote cannot come back from another site (couch.js,
      leavesHespera). */}}
 <p class="not-tv"><a class="btn btn-sm" href="{{.ArchiveSearchURL}}" target="_blank" rel="noopener noreferrer">More on the Internet Archive &#8599;</a></p>
+{{end}}
+{{end}}
+
+{{/* A book's action, the same on its card and its list row. */}}
+{{define "librivox-action"}}
+{{if .AudiobookID}}
+<a class="btn free-add is-done" href="/audiobook/player?file={{.AudiobookID}}">{{template "icon-check"}} Listen</a>
+{{else if .InLibrary}}
+<span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
+{{else if .Downloading}}
+<span class="btn free-add" aria-disabled="true"><span class="free-spinner" aria-hidden="true"></span> Adding…</span>
+{{else}}
+<form method="post" action="/audiobooks/free/add" data-free-add data-free-done="Listen">
+  <input type="hidden" name="id" value="{{.ID}}" />
+  <input type="hidden" name="back" value="{{.Back}}" />
+  <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
+</form>
+<p class="form-error free-add-error" hidden></p>
+{{end}}
+{{end}}
+
+{{/* An Open Yale course's action, the same on its card and its list row.
+     While an add runs, book_catalog.js polls the first data-free-pending. */}}
+{{define "yale-audio-action"}}
+{{if .AudiobookID}}
+<a class="btn free-add is-done" href="/audiobook/player?file={{.AudiobookID}}">{{template "icon-check"}} Listen</a>
+{{else if .InLibrary}}
+<span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
+{{else if .Adding}}
+<span class="btn free-add" aria-disabled="true" data-free-pending="/audiobooks/free/yale/status?id={{.ID}}"><span class="free-spinner" aria-hidden="true"></span> <span data-free-progress>{{.Progress}}</span></span>
+{{else}}
+<form method="post" action="/audiobooks/free/yale/add">
+  <input type="hidden" name="id" value="{{.ID}}" />
+  <input type="hidden" name="back" value="{{.Back}}" />
+  <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} {{if .Err}}Try again{{else}}Add{{end}}</button>
+</form>
+{{if .Err}}<p class="form-error free-add-error" role="alert">{{.Err}}</p>{{end}}
 {{end}}
 {{end}}

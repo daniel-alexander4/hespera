@@ -86,6 +86,45 @@ func TestBookText(t *testing.T) {
 	}
 }
 
+// The list view's order reaches the archive's sort[], and the year and
+// download count the archive returns survive into the Book.
+func TestSearchSortsTheWholeResultAndKeepsTheYear(t *testing.T) {
+	var sorts [][]string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sorts = append(sorts, r.URL.Query()["sort[]"])
+		w.Write([]byte(`{"response":{"numFound":1,"docs":[{"identifier":"faust_librivox","title":"Faust","creator":"Goethe","year":"2009","downloads":4321}]}}`))
+	}))
+	defer srv.Close()
+	ia := iarchive.NewClientAt(srv.URL, "Hespera/test")
+	ia.Transport(srv.Client().Transport)
+	c := &Client{IA: ia}
+
+	books, _, err := c.Search(context.Background(), "", iarchive.SortParam("year", false), 5, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(sorts[0], "|"); got != "year asc|downloads desc" {
+		t.Fatalf("sort[] = %q", got)
+	}
+	if len(books) != 1 || books[0].Year != "2009" || books[0].Downloads != 4321 {
+		t.Fatalf("books = %+v", books)
+	}
+	if _, _, err := c.Search(context.Background(), "", "", 5, 1); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(sorts[1], "|"); got != "downloads desc" {
+		t.Fatalf("no order: sort[] = %q", got)
+	}
+}
+
+func TestLanguageTextNamesEnglishToo(t *testing.T) {
+	for code, want := range map[string]string{"eng": "English", " EN ": "English", "": "", "ger": "German", "xyz": "xyz"} {
+		if got := (Book{Language: code}).LanguageText(); got != want {
+			t.Errorf("LanguageText(%q) = %q, want %q", code, got, want)
+		}
+	}
+}
+
 func TestFilterIsLibriVoxsOwnAudioUploads(t *testing.T) {
 	// Each clause keeps out something real (Dec 2026): other people's bundles
 	// in the collection, and LibriVox's own image items of covers.
@@ -112,7 +151,7 @@ func TestSearchAndLookupStayInsideLibriVoxUploads(t *testing.T) {
 	ia.Transport(srv.Client().Transport)
 	c := &Client{IA: ia}
 
-	if _, _, err := c.Search(context.Background(), `war" OR *`, 5, 1); err != nil {
+	if _, _, err := c.Search(context.Background(), `war" OR *`, "", 5, 1); err != nil {
 		t.Fatal(err)
 	}
 	if want := "(title:(war) OR creator:(war)) AND (title:(or) OR creator:(or)) AND " + Filter; queries[0] != want {

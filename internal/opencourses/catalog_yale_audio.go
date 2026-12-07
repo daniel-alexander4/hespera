@@ -6,8 +6,9 @@ package opencourses
 var yaleAudioCourses = []AudioCourse{
 	{
 		ID: "oyc_African_American_History", Title: "African American History",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "b3a6d185df2d1f50b6e503910f0bb97820b87915", Size: 5307},
-		Seconds: 70138,
+		Lecturer: "Jonathan Holloway",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "b3a6d185df2d1f50b6e503910f0bb97820b87915", Size: 5307},
+		Seconds:  70138,
 		Lectures: []Lecture{
 			{N: 1, Title: "Dawn of Freedom", File: "01 - Dawn of Freedom.mp3", SHA1: "667885955acf999cdbf811287a0dcbc9cd82ca33", Size: 33338602},
 			{N: 2, Title: "Dawn of Freedom (cont.)", File: "02 - Dawn of Freedom (cont.).mp3", SHA1: "accf41d14e4239dc9ceacd1c1c41820376c0f362", Size: 39301626},
@@ -38,8 +39,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Capitalism_Success__Crisis_and_Reform", Title: "Capitalism Success, Crisis and Reform",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "652d905338e1d7cccef7d7a59be4f6347bf8eea4", Size: 2670},
-		Seconds: 66582,
+		Lecturer: "Douglas W. Rae",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "652d905338e1d7cccef7d7a59be4f6347bf8eea4", Size: 2670},
+		Seconds:  66582,
 		Lectures: []Lecture{
 			{N: 1, Title: "Exploding Worlds and Course Introduction", File: "01 - Exploding Worlds and Course Introduction.mp3", SHA1: "d48d04214b67aa9cd6d8fc2457a632b221d23636", Size: 44337616},
 			{N: 2, Title: "Thomas Malthus and Inevitable Poverty", File: "02 - Thomas Malthus and Inevitable Poverty.mp3", SHA1: "a841c5f91328e41c40bbc273954b7d8a7b0e79f8", Size: 47411288},
@@ -68,8 +70,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Cervantes_Don_Quixote", Title: "Cervantes' Don Quixote",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "944d766e7abe3cdf8f64cafcae57afd9324e5339", Size: 3311},
-		Seconds: 85513,
+		Lecturer: "Roberto González Echevarría",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "944d766e7abe3cdf8f64cafcae57afd9324e5339", Size: 3311},
+		Seconds:  85513,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction", File: "01 - Introduction.mp3", SHA1: "2ed41ecfb07d905a3e8c410af228deaf99ec2e1c", Size: 56158756},
 			{N: 2, Title: "Don Quixote, Part I: Front Matter and Chapters I-X", File: "02 - Don Quixote, Part I_ Front Matter and Chapters I-X.mp3", SHA1: "71cde9b3e6f536305277180d54588b12bb55f917", Size: 54940405},
@@ -99,8 +102,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Dante_in_Translation", Title: "Dante in Translation",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "4763f3a2314517ac934c568bda543cd68a032995", Size: 3251},
-		Seconds: 101199,
+		Lecturer: "Giuseppe Mazzotta",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "4763f3a2314517ac934c568bda543cd68a032995", Size: 3251},
+		Seconds:  101199,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction", File: "01 - Introduction.mp3", SHA1: "a62d725b0d9a46ea3f72c98b30bc9df953b6ead7", Size: 18005769},
 			{N: 2, Title: "Vita Nuova", File: "02 - Vita Nuova.mp3", SHA1: "a27a1e3003ffee029e8136e3bbc38d5db446b6a7", Size: 66409624},
@@ -130,8 +134,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Death", Title: "Death",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "089e5a3d7ae80b12042c3ffd9a10b2078710d75b", Size: 2437},
-		Seconds: 74702,
+		Lecturer: "Shelly Kagan",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "089e5a3d7ae80b12042c3ffd9a10b2078710d75b", Size: 2437},
+		Seconds:  74702,
 		Lectures: []Lecture{
 			{N: 1, Title: "Course introduction", File: "01 - Course introduction.mp3", SHA1: "263edaa5196df4f52ea9afade0e2a8e010123824", Size: 44212229},
 			{N: 2, Title: "The nature of persons: dualism vs. physicalism", File: "02 - The nature of persons_ dualism vs. physicalism.mp3", SHA1: "e917845c79a4fa3c436a6501cce59a452f21419b", Size: 39967435},
@@ -163,8 +168,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Early_Modern_England", Title: "Early Modern England",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "906bcdb13e2dc99dae334d948e123ad65fc6755f", Size: 2739},
-		Seconds: 68492,
+		Lecturer: "Keith E. Wrightson",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "906bcdb13e2dc99dae334d948e123ad65fc6755f", Size: 2739},
+		Seconds:  68492,
 		Lectures: []Lecture{
 			{N: 1, Title: "General Introduction", File: "01 - General Introduction.mp3", SHA1: "d51a163dceb9b6acb202a024e27aa8ea08833f59", Size: 34704075},
 			{N: 2, Title: "The Tree of Commonwealth: The Social Order in the Sixteenth Century", File: "02 - The Tree of Commonwealth.mp3", SHA1: "f47f09beeea308634e0f4dd0d4d6d2db48542777", Size: 41861626},
@@ -195,8 +201,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Environmental_Politics_and_Law", Title: "Environmental Politics and Law",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "7a8ba22502594c2ee48baf737bd00696e6fc2998", Size: 2663},
-		Seconds: 68474,
+		Lecturer: "John Wargo",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "7a8ba22502594c2ee48baf737bd00696e6fc2998", Size: 2663},
+		Seconds:  68474,
 		Lectures: []Lecture{
 			{N: 1, Title: "Course Overview: Science & Law", File: "01 - Course Overview_ Science & Law.mp3", SHA1: "e2c7bf9e010d162c72e00d00da0e3db2923db753", Size: 43224173},
 			{N: 2, Title: "Principles & Strategies in Environmental Law", File: "02 - Principles & Strategies in Environmental Law.mp3", SHA1: "c23ba5f08877e92b27b78d68bf0d60931e95bb59", Size: 48334142},
@@ -226,8 +233,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Epidemics_in_Western_Society_Since_1600", Title: "Epidemics in Western Society Since 1600",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "fcb62c4114be9ebf6c07d2aafc1588711e628a47", Size: 2788},
-		Seconds: 75045,
+		Lecturer: "Frank Snowden",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "fcb62c4114be9ebf6c07d2aafc1588711e628a47", Size: 2788},
+		Seconds:  75045,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction to the Course", File: "01 - Introduction to the Course.mp3", SHA1: "436affb9078803a39402f28079d0316b523dffbd", Size: 27569929},
 			{N: 2, Title: "Classical Views of Disease: Hippocrates, Galen, and Humoralism", File: "02 - Classical Views of Disease_ Hippocrates, Galen, and Humoralism.mp3", SHA1: "3d1196aac74f446c0bad35ad9041916dc8237866", Size: 46266080},
@@ -259,8 +267,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_European_Civilization__1648-1945", Title: "European Civilization, 1648-1945",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "c4245383881c3a32a55629cddda7e287861e1365", Size: 3110},
-		Seconds: 67742,
+		Lecturer: "John Merriman",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "c4245383881c3a32a55629cddda7e287861e1365", Size: 3110},
+		Seconds:  67742,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction", File: "01 - Introduction.mp3", SHA1: "2547d4ecbe080b8beb9edfc8e6ed6f7e1e559576", Size: 34852450},
 			{N: 2, Title: "Absolutism and the State", File: "02 - Absolutism and the State.mp3", SHA1: "45fee036a4595d025e392becc80a26ab8de9eb20", Size: 43392611},
@@ -290,8 +299,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Financial_Markets_2008", Title: "Financial Markets (2008)",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "3c2a6702fa9d0c6b0e7486c82241b68d59549fb9", Size: 3079},
-		Seconds: 111802,
+		Lecturer: "Robert J. Shiller",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "3c2a6702fa9d0c6b0e7486c82241b68d59549fb9", Size: 3079},
+		Seconds:  111802,
 		Lectures: []Lecture{
 			{N: 1, Title: "Finance and Insurance as Powerful Forces in Our Economy and Society", File: "01 - Finance and Insurance as Powerful Forces in Our Economy and Society.mp3", SHA1: "9987afd446f4878d725259ac34782838ea0e9e9f", Size: 71103305},
 			{N: 2, Title: "The Universal Principle of Risk Management: Pooling and the Hedging of Risks", File: "02 - The Universal Principle of Risk Management_ Pooling and the Hedging of Risks.mp3", SHA1: "119b05ea91df895879b2b43e85121819401ac4f9", Size: 66361140},
@@ -323,8 +333,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Financial_Markets_2011", Title: "Financial Markets (2011)",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "3298e0cdc648a79a675a790c66c5929ea958ab3c", Size: 2786},
-		Seconds: 100264,
+		Lecturer: "Robert J. Shiller",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "3298e0cdc648a79a675a790c66c5929ea958ab3c", Size: 2786},
+		Seconds:  100264,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction and What this Course Will Do for You and Your Purposes", File: "01 - Introduction and What this Course Will Do for You and Your Purposes.mp3", SHA1: "313025a6f3085f84995f08ff622db724f9161c75", Size: 71229111},
 			{N: 2, Title: "Risk and Financial Crises", File: "02 - Risk and Financial Crises.mp3", SHA1: "b61ff60c5cc13245f6ad425ae79cd65597fe2e7d", Size: 66945029},
@@ -353,8 +364,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Financial_Theory", Title: "Financial Theory",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "97a3e3919d48a6ef714fee02faa159082b5531be", Size: 2390},
-		Seconds: 115012,
+		Lecturer: "John Geanakoplos",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "97a3e3919d48a6ef714fee02faa159082b5531be", Size: 2390},
+		Seconds:  115012,
 		Lectures: []Lecture{
 			{N: 1, Title: "Why Finance?", File: "01 - Why Finance_.mp3", SHA1: "55cce4c1f7a1af6399853e61f193af99dadc6341", Size: 71303508},
 			{N: 2, Title: "Utilities, Endowments, and Equilibrium", File: "02 - Utilities, Endowments, and Equilibrium.mp3", SHA1: "b22a290be7e1c899195be1885aea631191c5a3bd", Size: 69388001},
@@ -386,8 +398,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Foundations_of_Modern_Social_Theory", Title: "Foundations of Modern Social Theory",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "d3b8b615effe315268bdad6047aa5b9fa21407e3", Size: 3289},
-		Seconds: 71038,
+		Lecturer: "Iván Szelényi",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "d3b8b615effe315268bdad6047aa5b9fa21407e3", Size: 3289},
+		Seconds:  71038,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction", File: "01 - Introduction.mp3", SHA1: "01c0d692d955dd7d31351d178740f4e7f6b94c48", Size: 44019131},
 			{N: 2, Title: "Hobbes: Authority, Human Rights and Social Order", File: "02 - Hobbes_ Authority, Human Rights and Social Order.mp3", SHA1: "3ccd4fc866f5947a4f8a36f06a21e5639dd169d6", Size: 41208774},
@@ -418,8 +431,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_France_Since_1871", Title: "France Since 1871",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "456ad2dc32a8ea8467593cb858de9a478a8165f5", Size: 3177},
-		Seconds: 68115,
+		Lecturer: "John Merriman",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "456ad2dc32a8ea8467593cb858de9a478a8165f5", Size: 3177},
+		Seconds:  68115,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction", File: "01 - Introduction.mp3", SHA1: "7fbd9103bf18d1e685dd2effa02742cd3dd3f95c", Size: 40896558},
 			{N: 2, Title: "The Paris Commune and Its Legacy", File: "02 - The Paris Commune and Its Legacy.mp3", SHA1: "e14e68c9428049f724e24fc376504398d92a3407", Size: 43003491},
@@ -449,8 +463,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Freshman_Organic_Chemistry_I", Title: "Freshman Organic Chemistry I",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "1a95487f608dd965c100909b2e801381e3f1a56a", Size: 2529},
-		Seconds: 108259,
+		Lecturer: "J. Michael McBride",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "1a95487f608dd965c100909b2e801381e3f1a56a", Size: 2529},
+		Seconds:  108259,
 		Lectures: []Lecture{
 			{N: 1, Title: "How Do You Know?", File: "01 - How Do You Know_.mp3", SHA1: "9d881c0f5a098dd3fbb898bd6aa575f169250bb7", Size: 44804895},
 			{N: 2, Title: "Force Laws, Lewis Structures and Resonance", File: "02 - Force Laws, Lewis Structures and Resonance.mp3", SHA1: "8001daaf3381c7c7e2633e2ffc1d0b59a0ef444b", Size: 48196634},
@@ -493,8 +508,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Freshman_Organic_Chemistry_II", Title: "Freshman Organic Chemistry II",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "3b971c76d96036fb23e1540458020d40f0b3bc5c", Size: 2419},
-		Seconds: 112840,
+		Lecturer: "J. Michael McBride",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "3b971c76d96036fb23e1540458020d40f0b3bc5c", Size: 2419},
+		Seconds:  112840,
 		Lectures: []Lecture{
 			{N: 1, Title: "Mechanism: How Energies and Kinetic Order Influence Reaction Rates", File: "01 - Mechanism_ How Energies and Kinetic Order Influence Reaction Rates.mp3", SHA1: "92ce663682b72b0f05cb1b32e46a7dc40e2b69e9", Size: 47039723},
 			{N: 2, Title: "Peculiar Rate Laws, Bond Dissociation Energies, and Relative Reactivities", File: "02 - Peculiar Rate Laws, Bond Dissociation Energies, and Relative Reactivities.mp3", SHA1: "2deb24d7fa042a82fc183f17184e86681551b4c3", Size: 46292829},
@@ -538,8 +554,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Frontiers_and_Controversies_in_Astrophysics", Title: "Frontiers and Controversies in Astrophysics",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "d08070b9d1da38c26f4335d50ad88451a4cca227", Size: 3340},
-		Seconds: 68738,
+		Lecturer: "Charles Bailyn",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "d08070b9d1da38c26f4335d50ad88451a4cca227", Size: 3340},
+		Seconds:  68738,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction", File: "01 - Introduction.mp3", SHA1: "0250f6ba788673e55f3e9617bbb6023b4afe7807", Size: 44794028},
 			{N: 2, Title: "Planetary Orbits", File: "02 - Planetary Orbits.mp3", SHA1: "9b85622629dd843c978f4e0e15a0fac80070678b", Size: 49327631},
@@ -569,8 +586,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Frontiers_of_Biomedical_Engineering", Title: "Frontiers of Biomedical Engineering",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "3c5d8ce5c3b988d244673b89f018818f0486724e", Size: 3208},
-		Seconds: 71358,
+		Lecturer: "W. Mark Saltzman",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "3c5d8ce5c3b988d244673b89f018818f0486724e", Size: 3208},
+		Seconds:  71358,
 		Lectures: []Lecture{
 			{N: 1, Title: "What is Biomedical Engineering?", File: "01 - What is Biomedical Engineering_.mp3", SHA1: "6bee3870c25c0893acd5c804d6638871cea5e7ef", Size: 40607331},
 			{N: 2, Title: "What is Biomedical Engineering? (cont.)", File: "02 - What is Biomedical Engineering_ (cont.).mp3", SHA1: "c8386bb27c30822e600acf2ea95c54e8a0f7c69b", Size: 41844490},
@@ -601,8 +619,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Fundamentals_of_Physics_I", Title: "Fundamentals of Physics I",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "a23c1a753a55159731b371bd73f9714cb9216647", Size: 3183},
-		Seconds: 103465,
+		Lecturer: "Ramamurti Shankar",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "a23c1a753a55159731b371bd73f9714cb9216647", Size: 3183},
+		Seconds:  103465,
 		Lectures: []Lecture{
 			{N: 1, Title: "Course Introduction and Newtonian Mechanics", File: "01 - Course Introduction and Newtonian Mechanics.mp3", SHA1: "fc99d16f005a81b97c3cbeb137802291dda886ba", Size: 70417434},
 			{N: 2, Title: "Vectors in Multiple Dimensions", File: "02 - Vectors in Multiple Dimensions.mp3", SHA1: "6ae622d933d5ca3ac374495fdb31a1babfd975ca", Size: 64137179},
@@ -632,8 +651,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Fundamentals_of_Physics_II", Title: "Fundamentals of Physics II",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "4be12ca8d162144f727c085770bad5789c30704d", Size: 3234},
-		Seconds: 99643,
+		Lecturer: "Ramamurti Shankar",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "4be12ca8d162144f727c085770bad5789c30704d", Size: 3234},
+		Seconds:  99643,
 		Lectures: []Lecture{
 			{N: 1, Title: "Electrostatics", File: "01 - Electrostatics.mp3", SHA1: "afd55aea48562b9d3f9044ad5de8e2a73d030dd7", Size: 63386943},
 			{N: 2, Title: "Electric fields", File: "02 - Electric fields.mp3", SHA1: "d8f0985505ffbeeaee6a94c449771f5b74ab2909", Size: 70128207},
@@ -662,8 +682,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Game_Theory", Title: "Game Theory",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "6c60ad5fef8fb0a308997da3cdb4695dcc333ca0", Size: 2772},
-		Seconds: 102691,
+		Lecturer: "Ben Polak",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "6c60ad5fef8fb0a308997da3cdb4695dcc333ca0", Size: 2772},
+		Seconds:  102691,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction: five first lessons", File: "01 - Introduction_ five first lessons.mp3", SHA1: "a3edce52eefbddd2458e872de33811833bac5886", Size: 65805673},
 			{N: 2, Title: "Putting yourselves into other people's shoes", File: "02 - Putting yourselves into other people's shoes.mp3", SHA1: "4ccfd6e29729fb1920076ba0cd3937d025e6d638", Size: 66059792},
@@ -693,8 +714,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Global_Problems_of_Population_Growth", Title: "Global Problems of Population Growth",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "ad07909f801a53c907a735a9392576e577d3f5fa", Size: 2611},
-		Seconds: 97958,
+		Lecturer: "Robert Wyman",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "ad07909f801a53c907a735a9392576e577d3f5fa", Size: 2611},
+		Seconds:  97958,
 		Lectures: []Lecture{
 			{N: 1, Title: "Evolution of Sex and Reproductive Strategies", File: "01 - Evolution of Sex and Reproductive Strategies.mp3", SHA1: "c79c59b233b09c945b6cb9634eacd357b57b9a2d", Size: 63821620},
 			{N: 2, Title: "Sex and Violence Among the Apes", File: "02 - Sex and Violence Among the Apes.mp3", SHA1: "1a1cfa2b240c1ce3721e80fec7d2e7f013384c8e", Size: 69979413},
@@ -724,8 +746,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Hemingway__Fitzgerald__Faulkner", Title: "Hemingway, Fitzgerald, Faulkner",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "20992738eb10e7a6e95842d269b03fd427923525", Size: 3196},
-		Seconds: 73105,
+		Lecturer: "Wai Chee Dimock",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "20992738eb10e7a6e95842d269b03fd427923525", Size: 3196},
+		Seconds:  73105,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction", File: "01 - Introduction.mp3", SHA1: "2e28a89be5b73dc7cd072e2fd60e7657536a6c51", Size: 41419425},
 			{N: 2, Title: "Hemingway's In Our Time", File: "02 - Hemingway's In Our Time.mp3", SHA1: "8d0ca957171e189e6cc876fdb8760f9a13e94c36", Size: 47919527},
@@ -756,8 +779,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Introduction_to_Ancient_Greek_History", Title: "Introduction to Ancient Greek History",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "2c0624a14aa51bffd62b9110f902e70113d3431a", Size: 2935},
-		Seconds: 102562,
+		Lecturer: "Donald Kagan",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "2c0624a14aa51bffd62b9110f902e70113d3431a", Size: 2935},
+		Seconds:  102562,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction", File: "01 - Introduction.mp3", SHA1: "24640beaf6a3a04b4f7a513accdd80bf00a23c83", Size: 31723608},
 			{N: 2, Title: "The Dark Ages", File: "02 - The Dark Ages.mp3", SHA1: "3e4f0f735e94dcbe687c2e5e092a9de195d33bbf", Size: 65455841},
@@ -787,8 +811,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Introduction_to_Political_Philosophy", Title: "Introduction to Political Philosophy",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "e953a418222d7de9739b14694da244b41422290d", Size: 2526},
-		Seconds: 63343,
+		Lecturer: "Steven B. Smith",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "e953a418222d7de9739b14694da244b41422290d", Size: 2526},
+		Seconds:  63343,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction: What is Political Philosophy?", File: "01 - Introduction_ What is Political Philosophy_.mp3", SHA1: "6cfff6b07a5dedaf3eb377b205bc9c79e53d3d22", Size: 35606449},
 			{N: 2, Title: "Socratic Citizenship: Plato, Apology", File: "02 - Socratic Citizenship_ Plato, Apology.mp3", SHA1: "172d38e06898b1ad5d8a93b7ef28d3dc2cb7aed6", Size: 43758325},
@@ -818,8 +843,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Introduction_to_Psychology", Title: "Introduction to Psychology",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "1b7eb4edf701cbac8070d19967d4e40f0e11f69d", Size: 2429},
-		Seconds: 67186,
+		Lecturer: "Paul Bloom",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "1b7eb4edf701cbac8070d19967d4e40f0e11f69d", Size: 2429},
+		Seconds:  67186,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction", File: "01 - Introduction.mp3", SHA1: "8637cee84a4e73ca722004098bf823f960141db2", Size: 28249949},
 			{N: 2, Title: "Foundations: This Is Your Brain", File: "02 - Foundations_ This Is Your Brain.mp3", SHA1: "ca4e240e450e238e5abe235b9f54d65c19de83c3", Size: 50989855},
@@ -845,8 +871,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Introduction_to_the_New_Testament_History_and_Literature", Title: "Introduction to the New Testament History and Literature",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "a257f446118d3f1faa88fe803d76b1bd2fed3a31", Size: 2973},
-		Seconds: 74549,
+		Lecturer: "Dale B. Martin",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "a257f446118d3f1faa88fe803d76b1bd2fed3a31", Size: 2973},
+		Seconds:  74549,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction: Why Study the New Testament?", File: "01 - Introduction_ Why Study the New Testament_.mp3", SHA1: "53f77a164bab38292ebb5d9bf7b3c0fa964758a9", Size: 38589006},
 			{N: 2, Title: "From Stories to Canon", File: "02 - From Stories to Canon.mp3", SHA1: "90cc85f985fbb3dcd05db37a4f35872d232a43c1", Size: 46941502},
@@ -878,8 +905,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Introduction_to_the_Old_Testament_Hebrew_Bible", Title: "Introduction to the Old Testament (Hebrew Bible)",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "37d7cf825c11048ca0adfba0200c0ae5721229bf", Size: 2509},
-		Seconds: 68997,
+		Lecturer: "Christine Hayes",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "37d7cf825c11048ca0adfba0200c0ae5721229bf", Size: 2509},
+		Seconds:  68997,
 		Lectures: []Lecture{
 			{N: 1, Title: "The Parts of the Whole", File: "01 - The Parts of the Whole.mp3", SHA1: "e7efee65e6f1a474212ad6e45292ef61097c7266", Size: 43931778},
 			{N: 2, Title: "The Hebrew Bible in its Ancient Near Eastern Setting: Biblical Religion in Context", File: "02 - The Hebrew Bible in its Ancient Near Eastern Setting_  Biblical Religion in Context.mp3", SHA1: "16563b4b9291204a0e2c335d1dcb49c95e5fa7f1", Size: 44347229},
@@ -909,8 +937,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Introduction_to_Theory_of_Literature", Title: "Introduction to Theory of Literature",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "64c0773f93839b9183a7930c8f3216cccad49e60", Size: 2684},
-		Seconds: 78990,
+		Lecturer: "Paul H. Fry",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "64c0773f93839b9183a7930c8f3216cccad49e60", Size: 2684},
+		Seconds:  78990,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction", File: "01 - Introduction.mp3", SHA1: "a274768bf58b79c19588d31d3b52bf782a276725", Size: 37901463},
 			{N: 2, Title: "Introduction (cont.)", File: "02 - Introduction (cont.).mp3", SHA1: "8b32cda8688187c38444b3a78615069cf1f4bd4f", Size: 44645234},
@@ -942,8 +971,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Listening_to_Music", Title: "Listening to Music",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "c6203349844961c05def7ba95556e3ccfe79ba6a", Size: 2869},
-		Seconds: 68797,
+		Lecturer: "Craig Wright",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "c6203349844961c05def7ba95556e3ccfe79ba6a", Size: 2869},
+		Seconds:  68797,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction", File: "01 - Introduction.mp3", SHA1: "7865fe46afdf7b4dad98c63aacff289a2b0e2838", Size: 47690485},
 			{N: 2, Title: "Introduction to Instruments and Musical Genres", File: "02 - Introduction to Instruments and Musical Genres.mp3", SHA1: "e9a18e9862223948cc0dcc40a5f631c1d0ac690a", Size: 44976258},
@@ -972,8 +1002,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Milton", Title: "Milton",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "30dca43c1dbeec4b3ea6e31fc34ccdcb35538e75", Size: 2973},
-		Seconds: 70318,
+		Lecturer: "John Rogers",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "30dca43c1dbeec4b3ea6e31fc34ccdcb35538e75", Size: 2973},
+		Seconds:  70318,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction: Milton, Power, and the Power of Milton", File: "01 - Introduction_ Milton, Power, and the Power of Milton.mp3", SHA1: "86b373d63462fdd49ecc061385053b445fe2079c", Size: 42511971},
 			{N: 2, Title: "The Infant Cry of God", File: "02 - The Infant Cry of God.mp3", SHA1: "1946891770b9aefc487f1a89c169924eedc6d0e1", Size: 45819700},
@@ -1003,8 +1034,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Modern_Poetry", Title: "Modern Poetry",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "c1d8bf3f82150d261b83b4dbcb6d977592a0a648", Size: 1742},
-		Seconds: 71668,
+		Lecturer: "Langdon Hammer",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "c1d8bf3f82150d261b83b4dbcb6d977592a0a648", Size: 1742},
+		Seconds:  71668,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction", File: "01 - Introduction.mp3", SHA1: "7348b03804a68aafed0190cd98998a1a5ddb9b90", Size: 45378335},
 			{N: 2, Title: "Robert Frost", File: "02 - Robert Frost .mp3", SHA1: "905f18964ea7a0f9f7f28f3843c69bc064fa6978", Size: 44079318},
@@ -1035,8 +1067,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Philosophy_and_the_Science_of_Human_Nature", Title: "Philosophy and the Science of Human Nature",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "f139d76fd7ef02f3e0ac7bbf62c7da0a0a7b5328", Size: 3352},
-		Seconds: 70796,
+		Lecturer: "Tamar Gendler",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "f139d76fd7ef02f3e0ac7bbf62c7da0a0a7b5328", Size: 3352},
+		Seconds:  70796,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction", File: "01 - Introduction.mp3", SHA1: "d1a02ad3083ea4b1fb0f9e18c9d80f7161e60a48", Size: 41133541},
 			{N: 2, Title: "The Ring of Gyges: Morality and Hypocrisy", File: "02 - The Ring of Gyges_ Morality and Hypocrisy.mp3", SHA1: "9bb260620b66fd1bb54cb68e88642a444fd07cce", Size: 40799174},
@@ -1068,8 +1101,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Principles_of_Evolution__Ecology_and_Behavior", Title: "Principles of Evolution, Ecology and Behavior",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "cbbc8e716b7154b6f7c0e8e3214b23335e50fe23", Size: 2816},
-		Seconds: 98913,
+		Lecturer: "Stephen C. Stearns",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "cbbc8e716b7154b6f7c0e8e3214b23335e50fe23", Size: 2816},
+		Seconds:  98913,
 		Lectures: []Lecture{
 			{N: 1, Title: "The Nature of Evolution: Selection, Inheritance, and History", File: "01 - The Nature of Evolution_ Selection, Inheritance, and History.mp3", SHA1: "101833de59e8e856841650dee731892b28a449fc", Size: 41368434},
 			{N: 2, Title: "Basic Transmission Genetics", File: "02 - Basic Transmission Genetics.mp3", SHA1: "06daa4f1d64cd76196eda37cb8667eb02a048c8d", Size: 42806214},
@@ -1111,8 +1145,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_Roman_Architecture", Title: "Roman Architecture",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "49ae65ef771774985a72933769ef311074d544c3", Size: 2946},
-		Seconds: 103536,
+		Lecturer: "Diana E. E. Kleiner",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "49ae65ef771774985a72933769ef311074d544c3", Size: 2946},
+		Seconds:  103536,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction to Roman Architecture", File: "01 - Introduction to Roman Architecture.mp3", SHA1: "2f1712bb35cee9f1445f82d36a257db072788b47", Size: 40814638},
 			{N: 2, Title: "It Takes a City: The Founding of Rome and the Beginnings of Urbanism in Italy", File: "02 - It Takes a City_ The Founding of Rome and the Beginnings of Urbanism in Italy.mp3", SHA1: "1915425758ab0aa4b8aeec6d9b14b384f484dca1", Size: 71467348},
@@ -1142,8 +1177,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_The_American_Novel_Since_1945", Title: "The American Novel Since 1945",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "f477737f88a5a8a67ed726eb68598a1162a09801", Size: 2714},
-		Seconds: 75081,
+		Lecturer: "Amy Hungerford",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "f477737f88a5a8a67ed726eb68598a1162a09801", Size: 2714},
+		Seconds:  75081,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introductions", File: "01 - Introductions.mp3", SHA1: "5e18d6eb3bb5f909d35f0db0e1d53403fbe53616", Size: 57110028},
 			{N: 2, Title: "Richard Wright, Black Boy", File: "02 - Richard Wright, Black Boy.mp3", SHA1: "63c27441f74edb6a76f249ba64a515ff0c63d5ba", Size: 60594763},
@@ -1175,8 +1211,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_The_American_Revolution", Title: "The American Revolution",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "76c24859a49a2e80d9c221dd7e0ed717d864e16d", Size: 2851},
-		Seconds: 63810,
+		Lecturer: "Joanne Freeman",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "76c24859a49a2e80d9c221dd7e0ed717d864e16d", Size: 2851},
+		Seconds:  63810,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction – Freeman’s Top Five Tips for Studying the American Revolution", File: "01 - Introduction – Freeman’s Top Five Tips for Studying the American Revolution.mp3", SHA1: "150815481b9b61fe76ea24f01ff2a9ab8328ea53", Size: 38768310},
 			{N: 2, Title: "Being A British American", File: "02 - Being A British American.mp3", SHA1: "33379216e4e92f40d7ef151891bb1a29e77efd01", Size: 38631637},
@@ -1206,8 +1243,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_The_Atmosphere__the_Ocean__and_Environmental_Change", Title: "The Atmosphere, the Ocean, and Environmental Change",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "df99c1cef57d305f1c923679ffc2386322f73c0f", Size: 2310},
-		Seconds: 97622,
+		Lecturer: "Ronald B. Smith",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "df99c1cef57d305f1c923679ffc2386322f73c0f", Size: 2310},
+		Seconds:  97622,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction to Atmospheres", File: "01 - Introduction to Atmospheres.mp3", SHA1: "9fda1ae39762734e732a821ffdd66b099699322c", Size: 45357437},
 			{N: 2, Title: "Retaining an Atmosphere", File: "02 - Retaining an Atmosphere.mp3", SHA1: "e83ac35e3a765f4a18f267f3d7dcfb6c0e3fa504", Size: 44473453},
@@ -1248,8 +1286,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_The_Civil_War_and_Reconstruction_Era", Title: "The Civil War and Reconstruction Era",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "5669d94c543b9f0409e2d2641c1f6a57c4501882", Size: 2884},
-		Seconds: 81690,
+		Lecturer: "David W. Blight",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "5669d94c543b9f0409e2d2641c1f6a57c4501882", Size: 2884},
+		Seconds:  81690,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introductions: Why Does the Civil War era have a hold on American Historical Imagination?", File: "01 - Introductions_ Why Does the Civil War era have a hold on American Historical Imagination_.mp3", SHA1: "6606db139a6bcba9aabf5aed6fa91023548f1d47", Size: 41383899},
 			{N: 2, Title: "Southern Society: Slavery, King Cotton, and Antebellum America's \"Peculiar\" Region", File: "02 - Southern Society_ Slavery, King Cotton, and Antebellum America's _Peculiar_ Region.mp3", SHA1: "462a4195a5cef2811f98d86ed86b3f57e1088065", Size: 49839631},
@@ -1282,8 +1321,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_The_Early_Middle_Ages", Title: "The Early Middle Ages",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "da2c2121898a1b5e2b82fb4091c59dbaa0ec8ea1", Size: 3283},
-		Seconds: 61597,
+		Lecturer: "Paul Freedman",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "da2c2121898a1b5e2b82fb4091c59dbaa0ec8ea1", Size: 3283},
+		Seconds:  61597,
 		Lectures: []Lecture{
 			{N: 1, Title: "Course Introduction: Rome’s Greatness and First Crises", File: "01 - Course Introduction_ Rome’s Greatness and First Crises.mp3", SHA1: "a4507d3b4cb64f7a4a329671aec37797a06326db", Size: 38891190},
 			{N: 2, Title: "The Crisis of the Third Century and the Diocletianic Reforms", File: "02 - The Crisis of the Third Century and the Diocletianic Reforms.mp3", SHA1: "9382ec1540d674b4509439d963989d808d140bd8", Size: 46671918},
@@ -1311,8 +1351,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_The_Moral_Foundations_of_Politics", Title: "The Moral Foundations of Politics",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "76a1c760a10a33a7c5dd5a36b5bc206a7cdf270e", Size: 3084},
-		Seconds: 71242,
+		Lecturer: "Ian Shapiro",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "76a1c760a10a33a7c5dd5a36b5bc206a7cdf270e", Size: 3084},
+		Seconds:  71242,
 		Lectures: []Lecture{
 			{N: 1, Title: "Informational and Housekeeping Session", File: "01 - Informational and Housekeeping Session.mp3", SHA1: "13eeaff54fd3027443d27e507f0c1d0c6882180c", Size: 33844333},
 			{N: 2, Title: "Introductory Lecture", File: "02 - Introductory Lecture.mp3", SHA1: "90165ad2113310fb603c06c4643f85d351bb8ad7", Size: 46304532},
@@ -1343,8 +1384,9 @@ var yaleAudioCourses = []AudioCourse{
 	},
 	{
 		ID: "oyc_The_Psychology__Biology_and_Politics_of_Food", Title: "The Psychology, Biology and Politics of Food",
-		Cover:   CoverFile{Name: "__ia_thumb.jpg", SHA1: "95b5efc2169c9b7784b7bbbbd6694efa0cf03073", Size: 3211},
-		Seconds: 95120,
+		Lecturer: "Kelly D. Brownell",
+		Cover:    CoverFile{Name: "__ia_thumb.jpg", SHA1: "95b5efc2169c9b7784b7bbbbd6694efa0cf03073", Size: 3211},
+		Seconds:  95120,
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction: What We Eat, Why We Eat and the Key Role of Food in Modern Life", File: "01 - Introduction_ What We Eat, Why We Eat and the Key Role of Food in Modern Life.mp3", SHA1: "bbbfa9b73c6e8efbdc199ea4be1f667fd0c8958e", Size: 57890361},
 			{N: 2, Title: "Food Then, Food Now: Modern Food Conditions and Their Mismatch with Evolution", File: "02 - Food Then, Food Now_ Modern Food Conditions and Their Mismatch with Evolution.mp3", SHA1: "ef9b7dca267582b58ff56a7a4afd93b34b177589", Size: 70916060},

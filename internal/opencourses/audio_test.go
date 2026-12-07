@@ -46,6 +46,19 @@ func TestYaleAudioListIsPinned(t *testing.T) {
 	}
 }
 
+// Every course names its professor (from Open Yale's own list, since the
+// archive's items name none), and the book is filed under them.
+func TestYaleAudioCoursesNameTheirLecturer(t *testing.T) {
+	for _, c := range YaleAudio {
+		if strings.TrimSpace(c.Lecturer) == "" || c.Author() != c.Lecturer {
+			t.Errorf("%s: lecturer %q, author %q", c.ID, c.Lecturer, c.Author())
+		}
+	}
+	if c, _ := AudioByID("oyc_Game_Theory"); c.Lecturer != "Ben Polak" {
+		t.Errorf("Game Theory's lecturer = %q", c.Lecturer)
+	}
+}
+
 func TestAudioCourseCardText(t *testing.T) {
 	c := AudioCourse{Seconds: 32*3600 + 5*60 + 59, Lectures: []Lecture{{Size: 2}, {Size: 3}}}
 	if c.RuntimeText() != "32h 5m" || c.Size() != 5 || c.Author() != AudioAuthor {

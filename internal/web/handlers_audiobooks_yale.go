@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"hespera/internal/gutenberg"
@@ -49,18 +50,46 @@ func freeAudiobookSource(r *http.Request) string {
 // apart from TV's course adds.
 func yaleAudioStateKey(id string) string { return "yale-audio:" + id }
 
-// yaleAudioCard is one course on the page.
+// yaleAudioCard is one course on the page; Back is the page the Add
+// returns to.
 type yaleAudioCard struct {
 	opencourses.AudioCourse
-	InLibrary, Adding bool
-	AudiobookID       int64
-	Progress, Err     string
+	InLibrary, Adding   bool
+	AudiobookID         int64
+	Progress, Err, Back string
 }
 
-func (h *Handler) yaleAudioCards(ctx context.Context, lib bookLibrary) []yaleAudioCard {
+// yaleAudioCols is the Open Yale list, sorted in Go over every course; by
+// title until a heading says otherwise.
+var yaleAudioCols = []listCol{
+	{Label: "Course", Key: "title"},
+	{Label: "Lecturer", Key: "lecturer"},
+	{Label: "Lectures", Num: true},
+	{Label: "Length", Key: "length", Num: true},
+	{Label: "Size", Key: "size", Num: true, Desc: true},
+	{},
+}
+
+func sortYaleAudio(cards []yaleAudioCard, key string, desc bool) {
+	slices.SortStableFunc(cards, func(a, b yaleAudioCard) int {
+		switch key {
+		case "title":
+			return cmpText(a.Title, b.Title, desc)
+		case "lecturer":
+			return cmpText(a.Lecturer, b.Lecturer, desc)
+		case "length":
+			return cmpNum(a.Seconds, b.Seconds, desc)
+		case "size":
+			return cmpNum(a.Size(), b.Size(), desc)
+		}
+		return 0
+	})
+}
+
+func (h *Handler) yaleAudioCards(ctx context.Context, lib bookLibrary, back string) []yaleAudioCard {
 	out := make([]yaleAudioCard, 0, len(opencourses.YaleAudio))
 	for _, c := range opencourses.YaleAudio {
-		card := yaleAudioCard{AudioCourse: c}
+		card := yaleAudioCard{AudioCourse: c, Back: back}
 		state := h.courseState(yaleAudioStateKey(c.ID))
 		if dst, err := yaleAudioDestination(lib, c); err == nil {
 			if _, err := os.Stat(dst); err == nil {

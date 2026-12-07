@@ -47,9 +47,11 @@ const (
 // ErrNoM4B reports an item with no m4b file to add.
 var ErrNoM4B = errors.New("this recording has no m4b file to add")
 
-// Book is one LibriVox recording.
+// Book is one LibriVox recording. Year and Downloads are the archive's own
+// fields for the item ("" and 0 when it gives none).
 type Book struct {
-	ID, Title, Author, Language, Runtime string
+	ID, Title, Author, Language, Runtime, Year string
+	Downloads                                  int64
 }
 
 // Cover is archive.org's picture for the book.
@@ -109,6 +111,18 @@ func (b Book) LanguageName() string {
 	return b.Language
 }
 
+// LanguageText is the book's language for the list view: English named
+// too, "" only when the archive gives none.
+func (b Book) LanguageText() string {
+	switch strings.ToLower(strings.TrimSpace(b.Language)) {
+	case "":
+		return ""
+	case "eng", "en", "english":
+		return "English"
+	}
+	return b.LanguageName()
+}
+
 // fromDoc reads one search result. LibriVox titles often end ", by <author>";
 // the card shows the author on its own line, so that tail goes.
 func fromDoc(d iarchive.Doc) Book {
@@ -116,7 +130,8 @@ func fromDoc(d iarchive.Doc) Book {
 	if d.Creator != "" {
 		title = strings.TrimSuffix(title, ", by "+d.Creator)
 	}
-	return Book{ID: d.ID, Title: strings.TrimSpace(title), Author: d.Creator, Language: d.Language, Runtime: d.Runtime}
+	return Book{ID: d.ID, Title: strings.TrimSpace(title), Author: d.Creator, Language: d.Language, Runtime: d.Runtime,
+		Year: strings.TrimSpace(d.Year), Downloads: d.Downloads}
 }
 
 // Client finds LibriVox books on the Internet Archive and fetches their files.
@@ -129,9 +144,11 @@ func NewClient(userAgent string) *Client { return &Client{IA: iarchive.NewClient
 
 // Search is page page (from 1) of the most downloaded books whose title or
 // author holds q's words, or of the most downloaded books of all when q has
-// none, n to a page, with how many books match in all.
-func (c *Client) Search(ctx context.Context, q string, n, page int) ([]Book, int, error) {
-	docs, total, err := c.IA.SearchPage(ctx, Filter, iarchive.Terms(q), n, page)
+// none, n to a page, with how many books match in all. order is an
+// iarchive.SortParam value ordering the whole result ("" is most downloaded
+// first).
+func (c *Client) Search(ctx context.Context, q, order string, n, page int) ([]Book, int, error) {
+	docs, total, err := c.IA.SearchSorted(ctx, Filter, iarchive.Terms(q), order, n, page)
 	if err != nil {
 		return nil, 0, err
 	}

@@ -19,8 +19,9 @@ const (
 	MaxAudioCoverBytes int64 = 4 << 20
 	// AudioFolder is where the courses go in the Audiobooks library.
 	AudioFolder = "Open Yale Courses"
-	// AudioAuthor is the book's author when the archive names no lecturer
-	// (none of the 42 items does).
+	// AudioAuthor is the book's author when no lecturer is known. The
+	// archive's items name none; the generator fills them from Open Yale's
+	// own course list.
 	AudioAuthor = "Yale University"
 )
 
@@ -35,7 +36,9 @@ type AudioCourse struct {
 	// ID is the archive item; Title the course's name without the
 	// "Open Yale Courses: " every item title starts with.
 	ID, Title string
-	// Lecturer is the item's creator, "" when it names none.
+	// Lecturer is the item's creator or, when it names none (all 42 items),
+	// the professor Open Yale's site gives (gen/yale_audio.py's LECTURERS);
+	// "" when neither does.
 	Lecturer string
 	// Cover is the item tile, Name "" when the item has none.
 	Cover CoverFile

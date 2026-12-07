@@ -33,6 +33,7 @@ type fakeLibrivox struct {
 	files     map[string][]iarchive.File
 	bodies    map[string][]byte // file name → bytes
 	searches  []string
+	sorts     []string // the order each search asked for
 	pages     []int
 	total     int // the search's match count; 0 means len(books)
 	lookups   []string
@@ -42,10 +43,11 @@ type fakeLibrivox struct {
 	gate      chan struct{} // when set, downloads wait for it
 }
 
-func (f *fakeLibrivox) Search(ctx context.Context, q string, n, page int) ([]librivox.Book, int, error) {
+func (f *fakeLibrivox) Search(ctx context.Context, q, order string, n, page int) ([]librivox.Book, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.searches = append(f.searches, q)
+	f.sorts = append(f.sorts, order)
 	f.pages = append(f.pages, page)
 	total := f.total
 	if total == 0 {

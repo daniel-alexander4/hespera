@@ -43,7 +43,7 @@ const (
 // librivoxFetcher is the seam between the handlers and archive.org. A Handler
 // field so no test makes a live request.
 type librivoxFetcher interface {
-	Search(ctx context.Context, q string, n, page int) ([]librivox.Book, int, error)
+	Search(ctx context.Context, q, order string, n, page int) ([]librivox.Book, int, error)
 	Lookup(ctx context.Context, id string) (librivox.Book, bool, error)
 	Files(ctx context.Context, id string) ([]iarchive.File, error)
 	Download(ctx context.Context, id, name string, w io.Writer, max int64) error
@@ -56,11 +56,42 @@ func (h *Handler) librivoxClient() librivoxFetcher {
 	return librivox.NewClient("Hespera/" + h.version + " (+" + projectURL + ")")
 }
 
-// librivoxCard is one book on the page.
+// librivoxCard is one book on the page; Back is the page the Add returns to.
 type librivoxCard struct {
 	ID, Title, Author, Stats, Cover string
+	Language, Length, Year, Back    string
+	Downloads                       int64
 	InLibrary, Downloading          bool
 	AudiobookID                     int64
+}
+
+// librivoxCols is LibriVox's list. The order is the archive's search, so it
+// covers every match, not just the rows on screen; only the archive's sort
+// fields sort. With no ?sort= the list is today's order, most downloaded
+// first, and the Downloads heading says so.
+var librivoxCols = []listCol{
+	{Label: "Title", Key: "title"},
+	{Label: "Author", Key: "creator"},
+	{Label: "Language"},
+	{Label: "Length", Num: true},
+	{Label: "Year", Key: "year", Num: true, Desc: true},
+	{Label: "Downloads", Key: "downloads", Num: true, Desc: true},
+	{},
+}
+
+// audiobookFreeOrder is the order a page's own links carry (pager, Add's back):
+// sort and dir when the request named a column, nothing for the default.
+func audiobookFreeOrder(r *http.Request, fl freeList) url.Values {
+	v := url.Values{}
+	if s := r.URL.Query().Get("sort"); s != "" && s == fl.Sort {
+		dir := "asc"
+		if fl.Desc {
+			dir = "desc"
+		}
+		v.Set("sort", s)
+		v.Set("dir", dir)
+	}
+	return v
 }
 
 func (h *Handler) audiobooksFree(w http.ResponseWriter, r *http.Request) {
@@ -80,12 +111,21 @@ func (h *Handler) audiobooksFree(w http.ResponseWriter, r *http.Request) {
 	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	src := freeAudiobookSource(r)
+	var fl freeList
+	if src == "yale" {
+		fl = newFreeList(w, r, yaleAudioCols, "title")
+	} else {
+		fl = newFreeList(w, r, librivoxCols, "downloads")
+	}
+	order := audiobookFreeOrder(r, fl)
 	back := r.URL.Path
-	switch {
-	case src == "yale":
-		back = yaleAudioPage
-	case q != "":
-		back += "?q=" + url.QueryEscape(q)
+	if src == "yale" {
+		order.Set("src", "yale")
+	} else if q != "" {
+		order.Set("q", q)
+	}
+	if len(order) > 0 {
+		back += "?" + order.Encode()
 	}
 	data := map[string]any{
 		"Breadcrumb": []crumb{bcHome, bcFree},
@@ -95,6 +135,7 @@ func (h *Handler) audiobooksFree(w http.ResponseWriter, r *http.Request) {
 		"Back":       back,
 		"Src":        src,
 		"Sources":    audiobookSourceTabs,
+		"FreeList":   fl,
 	}
 	if len(libs) == 0 {
 		data["NeedsSetup"] = true
@@ -107,7 +148,9 @@ func (h *Handler) audiobooksFree(w http.ResponseWriter, r *http.Request) {
 	data["Library"] = lib
 	if src == "yale" {
 		// A fixed list: every course, from the binary, with no request.
-		data["YaleCourses"] = h.yaleAudioCards(ctx, lib)
+		cards := h.yaleAudioCards(ctx, lib, back)
+		sortYaleAudio(cards, fl.Sort, fl.Desc)
+		data["YaleCourses"] = cards
 		h.render(w, "audiobooks_free.html", data)
 		return
 	}
@@ -118,20 +161,23 @@ func (h *Handler) audiobooksFree(w http.ResponseWriter, r *http.Request) {
 	}
 	page := pageParam(r)
 	sctx, cancel := context.WithTimeout(ctx, librivoxSearchTimeout)
-	books, total, err := h.librivoxClient().Search(sctx, q, listPageSize, page)
+	books, total, err := h.librivoxClient().Search(sctx, q, iarchive.SortParam(fl.Sort, fl.Desc), listPageSize, page)
 	cancel()
 	if err != nil {
 		slog.Warn("librivox search failed", "err", err)
 		data["SearchError"] = "The Internet Archive didn't answer. Try again in a moment."
 	}
-	data["Cards"] = h.librivoxCards(ctx, lib, books)
-	data["Pager"] = archivePager(page, total, r.URL.Path, url.Values{"q": {q}})
-	data["Back"] = withPage(back, page)
+	back = withPage(back, page)
+	data["Cards"] = h.librivoxCards(ctx, lib, books, back)
+	pq := audiobookFreeOrder(r, fl)
+	pq.Set("q", q)
+	data["Pager"] = archivePager(page, total, r.URL.Path, pq)
+	data["Back"] = back
 	data["ArchiveSearchURL"] = "https://" + iarchive.Host + "/search?" + url.Values{"query": {q}, "and[]": {`collection:"librivoxaudio"`}}.Encode()
 	h.render(w, "audiobooks_free.html", data)
 }
 
-func (h *Handler) librivoxCards(ctx context.Context, lib bookLibrary, books []librivox.Book) []librivoxCard {
+func (h *Handler) librivoxCards(ctx context.Context, lib bookLibrary, books []librivox.Book, back string) []librivoxCard {
 	out := make([]librivoxCard, 0, len(books))
 	for _, b := range books {
 		var stats []string
@@ -140,7 +186,10 @@ func (h *Handler) librivoxCards(ctx context.Context, lib bookLibrary, books []li
 				stats = append(stats, s)
 			}
 		}
-		c := librivoxCard{ID: b.ID, Title: b.Title, Author: b.Author, Stats: strings.Join(stats, " · "), Cover: b.Cover()}
+		c := librivoxCard{
+			ID: b.ID, Title: b.Title, Author: b.Author, Stats: strings.Join(stats, " · "), Cover: b.Cover(),
+			Language: b.LanguageText(), Length: b.RuntimeText(), Year: b.Year, Downloads: b.Downloads, Back: back,
+		}
 		if dst, err := librivoxDestination(lib, b); err == nil {
 			if _, err := os.Stat(dst); err == nil {
 				c.InLibrary = true
