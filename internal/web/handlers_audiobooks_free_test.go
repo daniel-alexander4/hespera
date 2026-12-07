@@ -347,7 +347,7 @@ func TestFreeAudiobooksPagesThroughTheSearch(t *testing.T) {
 	}
 	// 21,999 matches, but the archive serves only its first 10,000:
 	// 166 pages of 60.
-	if !strings.Contains(body, "Page 2 of 166") {
+	if !strings.Contains(body, `max="166" value="2"`) || !strings.Contains(body, `aria-current="page">2</span>`) {
 		t.Fatalf("pager missing or wrong: %s", body)
 	}
 	if !strings.Contains(body, `href="/audiobooks/free?q=war&page=1"`) || !strings.Contains(body, `href="/audiobooks/free?q=war&page=3"`) {

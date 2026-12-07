@@ -288,7 +288,7 @@ func TestFreeShowsSearchesEachSourceAndPages(t *testing.T) {
 	if len(p.searches) != 1 || p.searches[0] != "doctor" || p.pages[0] != 2 {
 		t.Fatalf("prelinger asked %v pages %v", p.searches, p.pages)
 	}
-	if !strings.Contains(body, "Page 2 of 32") || !strings.Contains(body, `href="/tv/free?q=doctor&amp;src=prelinger&page=3"`) {
+	if !strings.Contains(body, `max="32" value="2"`) || !strings.Contains(body, `href="/tv/free?q=doctor&amp;src=prelinger&page=3"`) {
 		t.Fatalf("pager wrong")
 	}
 	if !strings.Contains(body, `name="back" value="/tv/free?q=doctor&amp;src=prelinger&amp;page=2"`) {
