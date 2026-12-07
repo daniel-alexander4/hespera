@@ -26,9 +26,12 @@ import (
 // collaborators, and listing them as authors put "Howard Chandler Christy" among
 // the Howards with 25 books he only drew for.
 type Book struct {
-	ID         int
-	Title      string
-	Language   string
+	ID       int
+	Title    string
+	Language string
+	// Issued is the date the book joined Gutenberg ("1998-06-01") as the
+	// catalog writes it; "" when the row has none.
+	Issued     string
 	Authors    []string
 	Subjects   []string
 	Categories []string
@@ -95,6 +98,7 @@ func ParseCatalog(gz io.Reader, fn func(Book) error) (skipped int, err error) {
 			ID:       id,
 			Title:    strings.TrimSpace(rec[3]),
 			Language: strings.TrimSpace(rec[4]),
+			Issued:   strings.TrimSpace(rec[2]),
 		}
 		for _, a := range splitList(rec[5]) {
 			if !strings.Contains(a, "[") {
@@ -173,6 +177,66 @@ func DisplayName(author string) string {
 	default:
 		return parts[1] + " " + parts[0]
 	}
+}
+
+// lifeRe is the dates part of a catalog author: "1775-1817", "1800?-1870",
+// "?-1850", "1950-", "428? BCE-348? BCE". Each side is a year (a trailing ?
+// marks it uncertain, BCE puts it before year 1) or a bare "?"; either side
+// may be missing.
+var lifeRe = regexp.MustCompile(`^(\d{1,4}\??(?: ?BCE)?|\?)? ?- ?(\d{1,4}\??(?: ?BCE)?|\?)?$`)
+
+// Lifespan reads an author's years from a catalog author string ("Austen,
+// Jane, 1775-1817"). text is how a list shows them ("1775–1817"); born is the
+// birth year (negative before the common era) and hasBorn says the catalog
+// gives one. A name with no dates, or dates in any other shape ("active 12th
+// century"), gives text "": an unknown span is shown as unknown, never guessed.
+func Lifespan(author string) (text string, born int, hasBorn bool) {
+	parts := strings.Split(parenRe.ReplaceAllString(author, ""), ",")
+	if len(parts) < 2 {
+		return "", 0, false
+	}
+	m := lifeRe.FindStringSubmatch(strings.TrimSpace(parts[len(parts)-1]))
+	if m == nil || !strings.ContainsAny(m[0], "0123456789") {
+		return "", 0, false
+	}
+	from, to := spaceBCE(m[1]), spaceBCE(m[2])
+	if strings.HasSuffix(from, " BCE") && strings.HasSuffix(to, " BCE") {
+		// "428? BCE-348? BCE" reads once as "428?–348? BCE".
+		from = strings.TrimSuffix(from, " BCE")
+	}
+	text = from + "–" + to
+	if n, err := strconv.Atoi(strings.TrimRight(m[1], "? BCE")); err == nil && n > 0 {
+		born, hasBorn = n, true
+		if strings.HasSuffix(m[1], "BCE") {
+			born = -n
+		}
+	}
+	return text, born, hasBorn
+}
+
+// spaceBCE writes "428?BCE" as "428? BCE".
+func spaceBCE(s string) string {
+	if t, cut := strings.CutSuffix(s, "BCE"); cut {
+		return strings.TrimSpace(t) + " BCE"
+	}
+	return s
+}
+
+// IssuedYear is the year of a catalog Issued date ("1998-06-01" → "1998"),
+// "" when the date is missing or not in that shape.
+func IssuedYear(issued string) string {
+	if len(issued) < 4 {
+		return ""
+	}
+	for _, c := range issued[:4] {
+		if c < '0' || c > '9' {
+			return ""
+		}
+	}
+	if len(issued) > 4 && issued[4] != '-' {
+		return ""
+	}
+	return issued[:4]
 }
 
 // maxNameBytes keeps each path component well inside every filesystem's

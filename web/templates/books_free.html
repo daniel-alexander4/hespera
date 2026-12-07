@@ -79,6 +79,7 @@
 <div class="free-heading">
   <h2 class="section-title">{{.Heading}} <span class="free-count">{{.Total}} {{if eq .Total 1}}book{{else}}books{{end}}</span></h2>
   {{if .AddAll}}<button type="button" class="btn btn-primary" data-free-add-all>Add all {{.Total}}</button>{{end}}
+  {{if .Cards}}{{template "free-view-switch" .FreeList}}{{end}}
 </div>
 {{end}}
 
@@ -95,7 +96,12 @@
     {{range .Subjects}}<a class="btn free-facet" href="{{.Href}}">{{.Label}} <span class="free-count">{{.Count}}</span></a>{{end}}
   </div>
   {{end}}
-  {{if .Cards}}<h3 class="section-title">Books</h3>{{end}}
+  {{if .Cards}}
+  <div class="free-list-bar">
+    <h3 class="section-title">Books</h3>
+    {{template "free-view-switch" .FreeList}}
+  </div>
+  {{end}}
   {{if not (or .Authors .Subjects .Cards)}}
   <div class="empty-state"><p>Nothing found for &ldquo;{{.Query.Q}}&rdquo;.</p></div>
   {{end}}
@@ -106,6 +112,29 @@
 <div class="band-albums-grid free-categories">
   {{range .Categories}}<a class="free-category" href="{{.Href}}"><span class="free-category-name">{{.Label}}</span> <span class="free-count">{{.Count}}</span></a>{{end}}
 </div>
+{{else if and .Cards .FreeList.List}}
+{{/* The list view: one row per book, the card's own action last. Sorting
+     and paging run over the whole result in SQL (gutenberg.Order), so the
+     plain pager carries the order to the next page. */}}
+<div class="free-list-wrap">
+<table class="free-list">
+  {{template "free-list-head" .FreeList}}
+  <tbody>
+  {{range .Cards}}
+  <tr data-free-card="{{.ID}}">
+    <td class="free-list-title">{{if .BookID}}<a href="/book/reader?id={{.BookID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
+    <td>{{if .Author}}{{.Author}}{{else}}<span class="dim">—</span>{{end}}</td>
+    <td class="num">{{if .Lived}}{{.Lived}}{{else}}<span class="dim">—</span>{{end}}</td>
+    <td class="nw">{{if .Language}}{{.Language}}{{else}}<span class="dim">—</span>{{end}}</td>
+    <td>{{if .Subject}}{{.Subject}}{{else}}<span class="dim">—</span>{{end}}</td>
+    <td class="num">{{if .Released}}{{.Released}}{{else}}<span class="dim">—</span>{{end}}</td>
+    <td class="free-list-act">{{template "free-book-action" .}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{template "pagination" .Page}}
 {{else if .Cards}}
 <div class="band-albums-grid book-grid" data-grid-pager data-page="{{.Page.Page}}" data-total-pages="{{.Page.TotalPages}}">
   {{template "free-cards" .}}
@@ -138,19 +167,25 @@
   <div class="band-album-meta">
     <div class="artist-card-name" title="{{.Title}}">{{.Title}}</div>
     {{if .Author}}<div class="artist-card-stats">{{.Author}}</div>{{end}}
-    {{if .BookID}}
-    <a class="btn free-add is-done" href="/book/reader?id={{.BookID}}">{{template "icon-check"}} Read</a>
-    {{else if .InLibrary}}
-    <span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
-    {{else}}
-    <form method="post" action="/books/free/add" data-free-add>
-      <input type="hidden" name="id" value="{{.ID}}" />
-      <input type="hidden" name="back" value="{{$.Back}}" />
-      <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
-    </form>
-    <p class="form-error free-add-error" hidden></p>
-    {{end}}
+    {{template "free-book-action" .}}
   </div>
 </div>
+{{end}}
+{{end}}
+
+{{/* A book's action, the same on its card and its list row: Read once it is
+     scanned, In library before that, else Add. */}}
+{{define "free-book-action"}}
+{{if .BookID}}
+<a class="btn free-add is-done" href="/book/reader?id={{.BookID}}">{{template "icon-check"}} Read</a>
+{{else if .InLibrary}}
+<span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
+{{else}}
+<form method="post" action="/books/free/add" data-free-add>
+  <input type="hidden" name="id" value="{{.ID}}" />
+  <input type="hidden" name="back" value="{{.Back}}" />
+  <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
+</form>
+<p class="form-error free-add-error" hidden></p>
 {{end}}
 {{end}}

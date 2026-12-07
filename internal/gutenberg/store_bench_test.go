@@ -60,7 +60,7 @@ func benchSearch(b *testing.B, q, lang string) {
 		if _, err := s.MatchFacets(ctx, KindSubject, q, lang, 6); err != nil {
 			b.Fatal(err)
 		}
-		if _, _, err := s.SearchTitles(ctx, q, lang, 60, 0); err != nil {
+		if _, _, err := s.SearchTitles(ctx, q, lang, Order{}, 60, 0); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -76,7 +76,7 @@ func benchList(b *testing.B, kind, value string, offset int) {
 	ctx := context.Background()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, _, err := s.ListFacet(ctx, kind, value, "en", 60, offset); err != nil {
+		if _, _, err := s.ListFacet(ctx, kind, value, "en", Order{}, 60, offset); err != nil {
 			b.Fatal(err)
 		}
 	}

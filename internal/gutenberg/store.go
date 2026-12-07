@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"strings"
 	"sync"
@@ -32,7 +33,10 @@ type Store struct {
 	// category counts are the browse page's landing view and a full-table
 	// aggregate, fixed for a given catalog, so they are computed once per
 	// generation and language rather than on every visit.
-	gen   int
+	gen int
+	// stale: the open file predates the current schema (catalogSchema), so
+	// the columns added since are empty until the next Replace refills them.
+	stale bool
 	catMu sync.Mutex
 	cats  map[string]catEntry
 }
@@ -42,13 +46,90 @@ type catEntry struct {
 	facets []Facet
 }
 
-// OpenStore opens the catalog at path if one has been built.
+// OpenStore opens the catalog at path if one has been built. A catalog built
+// before the current schema gets the missing columns added (empty) so every
+// query reads it unchanged, and NeedsRefill reports it until a Replace
+// rebuilds it. One that cannot be upgraded is not opened: the page then
+// offers Set up again, which rebuilds it, rather than failing every query.
 func OpenStore(path string) *Store {
 	s := &Store{path: path}
 	if _, err := os.Stat(path); err == nil {
+		stale, err := upgradeSchema(path)
+		if err != nil {
+			slog.Warn("gutenberg: cannot upgrade the catalog; it will be rebuilt", "path", path, "err", err)
+			return s
+		}
 		s.db, _ = openRead(path)
+		s.stale = stale
 	}
 	return s
+}
+
+// catalogSchema is the catalog file's PRAGMA user_version. 2 added issued,
+// born and subject (the list view's Released, Lived and Subject columns);
+// files built before it carry 0.
+const catalogSchema = 2
+
+// laterColumns are the books columns added after the first schema, with
+// the definitions ALTER TABLE gives an older file.
+var laterColumns = []struct{ name, def string }{
+	{"issued", "TEXT NOT NULL DEFAULT ''"},
+	{"born", "INTEGER"},
+	{"subject", "TEXT NOT NULL DEFAULT ''"},
+}
+
+// upgradeSchema adds any missing laterColumns to an older catalog file and
+// reports whether it is older (stale) than catalogSchema. The rows are left
+// as they are: only a fresh import can fill the new columns.
+func upgradeSchema(path string) (stale bool, err error) {
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		return false, err
+	}
+	defer db.Close()
+	var version int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return false, err
+	}
+	if version >= catalogSchema {
+		return false, nil
+	}
+	have := map[string]bool{}
+	rows, err := db.Query("SELECT name FROM pragma_table_info('books')")
+	if err != nil {
+		return false, err
+	}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			rows.Close()
+			return false, err
+		}
+		have[name] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	if len(have) == 0 {
+		return false, errors.New("no books table")
+	}
+	for _, c := range laterColumns {
+		if !have[c.name] {
+			if _, err := db.Exec("ALTER TABLE books ADD COLUMN " + c.name + " " + c.def); err != nil {
+				return false, err
+			}
+		}
+	}
+	return true, nil
+}
+
+// NeedsRefill reports whether the open catalog was built before the current
+// schema, so its newer columns are empty and a refresh should rebuild it.
+func (s *Store) NeedsRefill() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.db != nil && s.stale
 }
 
 func openRead(path string) (*sql.DB, error) {
@@ -97,13 +178,17 @@ CREATE TABLE books (
   id INTEGER PRIMARY KEY,
   title TEXT NOT NULL,
   author TEXT NOT NULL,
-  language TEXT NOT NULL
+  language TEXT NOT NULL,
+  issued TEXT NOT NULL DEFAULT '',
+  born INTEGER,
+  subject TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE facets (
   kind TEXT NOT NULL,
   value TEXT NOT NULL,
   book_id INTEGER NOT NULL
-);`
+);
+PRAGMA user_version = 2;`
 
 // Facet kinds.
 const (
@@ -133,7 +218,7 @@ func (s *Store) Replace(ctx context.Context, gz io.Reader) (books, skipped int, 
 		return 0, 0, err
 	}
 	defer tx.Rollback()
-	insBook, err := tx.PrepareContext(ctx, "INSERT OR IGNORE INTO books (id, title, author, language) VALUES (?, ?, ?, ?)")
+	insBook, err := tx.PrepareContext(ctx, "INSERT OR IGNORE INTO books (id, title, author, language, issued, born, subject) VALUES (?, ?, ?, ?, ?, ?, ?)")
 	if err != nil {
 		return 0, 0, err
 	}
@@ -150,7 +235,15 @@ func (s *Store) Replace(ctx context.Context, gz io.Reader) (books, skipped int, 
 			author = b.Authors[0]
 		}
 		lang := strings.ReplaceAll(b.Language, " ", "")
-		if _, err := insBook.ExecContext(ctx, b.ID, b.Title, author, lang); err != nil {
+		var born any // NULL: the catalog gives no birth year
+		if _, y, ok := Lifespan(author); ok {
+			born = y
+		}
+		subject := ""
+		if len(b.Subjects) > 0 {
+			subject = b.Subjects[0]
+		}
+		if _, err := insBook.ExecContext(ctx, b.ID, b.Title, author, lang, b.Issued, born, subject); err != nil {
 			return err
 		}
 		for kind, values := range map[string][]string{KindAuthor: b.Authors, KindSubject: b.Subjects, KindCategory: b.Categories} {
@@ -191,6 +284,7 @@ func (s *Store) Replace(ctx context.Context, gz io.Reader) (books, skipped int, 
 		return 0, skipped, err
 	}
 	s.db, err = openRead(s.path)
+	s.stale = false
 	s.gen++
 	return books, skipped, err
 }
@@ -201,6 +295,40 @@ type Card struct {
 	Title    string
 	Author   string
 	Language string
+	// Issued is the date the book joined Gutenberg, Subject its first
+	// subject heading; both "" when the catalog has none (or the file
+	// predates them and has not been refilled).
+	Issued  string
+	Subject string
+}
+
+// Order is how a list of cards is sorted: Key is one of the list view's
+// sortable columns — "title", "author", "lived" (birth year), "released"
+// (Issued) — or "" for the list's own order. Whatever the direction, rows
+// with no value for the key come last.
+type Order struct {
+	Key  string
+	Desc bool
+}
+
+// clause is o's ORDER BY, or def (and false) when o names no column.
+func (o Order) clause(def string) (string, bool) {
+	dir := " ASC"
+	if o.Desc {
+		dir = " DESC"
+	}
+	title := TitleSort("b.title")
+	switch o.Key {
+	case "title":
+		return "ORDER BY (b.title = ''), " + title + dir + ", b.id", true
+	case "author":
+		return "ORDER BY (b.author = ''), " + TitleSort("b.author") + dir + ", " + title + ", b.id", true
+	case "lived":
+		return "ORDER BY (b.born IS NULL), b.born" + dir + ", (b.author = ''), " + TitleSort("b.author") + ", " + title + ", b.id", true
+	case "released":
+		return "ORDER BY (b.issued = ''), b.issued" + dir + ", " + title + ", b.id", true
+	}
+	return def, false
 }
 
 // Facet is an author, subject or category with how many books it holds.
@@ -329,27 +457,32 @@ func TitleSortKey(title string) string {
 	return string(t)
 }
 
-// SearchTitles pages through books whose title contains q, titles that start
-// with q first.
-func (s *Store) SearchTitles(ctx context.Context, q, lang string, limit, offset int) ([]Card, int, error) {
+// SearchTitles pages through books whose title contains q, in order o; its
+// own order is titles that start with q first.
+func (s *Store) SearchTitles(ctx context.Context, q, lang string, o Order, limit, offset int) ([]Card, int, error) {
 	where, args := langClause(lang)
 	like := likeArg(q)
 	prefix := strings.TrimSuffix(like, "%")[1:] + "%" // "q%", same escaping
+	order, sorted := o.clause("ORDER BY (b.title LIKE ? ESCAPE '\\') DESC, " + TitleSort("b.title") + ", b.id")
+	var orderArgs []any
+	if !sorted {
+		orderArgs = []any{prefix}
+	}
 	return s.cards(ctx,
 		"FROM books b WHERE b.title LIKE ? ESCAPE '\\' AND "+where,
 		append([]any{like}, args...),
-		"ORDER BY (b.title LIKE ? ESCAPE '\\') DESC, "+TitleSort("b.title")+", b.id",
-		[]any{prefix}, limit, offset)
+		order, orderArgs, limit, offset)
 }
 
 // ListFacet pages through the books carrying one exact author, subject or
-// category, by title.
-func (s *Store) ListFacet(ctx context.Context, kind, value, lang string, limit, offset int) ([]Card, int, error) {
+// category, in order o; its own order is by title.
+func (s *Store) ListFacet(ctx context.Context, kind, value, lang string, o Order, limit, offset int) ([]Card, int, error) {
 	where, args := langClause(lang)
+	order, _ := o.clause("ORDER BY " + TitleSort("b.title") + ", b.id")
 	return s.cards(ctx,
 		"FROM facets f JOIN books b ON b.id = f.book_id WHERE f.kind = ? AND f.value = ? AND "+where,
 		append([]any{kind, value}, args...),
-		"ORDER BY "+TitleSort("b.title")+", b.id", nil, limit, offset)
+		order, nil, limit, offset)
 }
 
 func (s *Store) cards(ctx context.Context, from string, args []any, order string, orderArgs []any, limit, offset int) ([]Card, int, error) {
@@ -359,7 +492,7 @@ func (s *Store) cards(ctx context.Context, from string, args []any, order string
 		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) "+from, args...).Scan(&total); err != nil {
 			return err
 		}
-		q := "SELECT b.id, b.title, b.author, b.language " + from + " " + order + " LIMIT ? OFFSET ?"
+		q := "SELECT b.id, b.title, b.author, b.language, b.issued, b.subject " + from + " " + order + " LIMIT ? OFFSET ?"
 		all := append(append(append([]any{}, args...), orderArgs...), limit, offset)
 		rows, err := db.QueryContext(ctx, q, all...)
 		if err != nil {
@@ -368,7 +501,7 @@ func (s *Store) cards(ctx context.Context, from string, args []any, order string
 		defer rows.Close()
 		for rows.Next() {
 			var c Card
-			if err := rows.Scan(&c.ID, &c.Title, &c.Author, &c.Language); err != nil {
+			if err := rows.Scan(&c.ID, &c.Title, &c.Author, &c.Language, &c.Issued, &c.Subject); err != nil {
 				return err
 			}
 			out = append(out, c)
@@ -383,8 +516,8 @@ func (s *Store) cards(ctx context.Context, from string, args []any, order string
 func (s *Store) Book(ctx context.Context, id int) (Card, error) {
 	var c Card
 	err := s.read(func(db *sql.DB) error {
-		return db.QueryRowContext(ctx, "SELECT id, title, author, language FROM books WHERE id = ?", id).
-			Scan(&c.ID, &c.Title, &c.Author, &c.Language)
+		return db.QueryRowContext(ctx, "SELECT id, title, author, language, issued, subject FROM books WHERE id = ?", id).
+			Scan(&c.ID, &c.Title, &c.Author, &c.Language, &c.Issued, &c.Subject)
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, fmt.Errorf("ebook %d is not in the Project Gutenberg catalog", id)

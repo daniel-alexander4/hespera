@@ -54,20 +54,20 @@ func TestStoreQueries(t *testing.T) {
 		t.Fatalf("MatchFacets(subject) = %+v", subjects)
 	}
 
-	cards, total, err := s.ListFacet(ctx, KindAuthor, authors[0].Value, "en", 60, 0)
+	cards, total, err := s.ListFacet(ctx, KindAuthor, authors[0].Value, "en", Order{}, 60, 0)
 	if err != nil || total != 2 || cards[0].Title != "Queen of the Black Coast" || cards[1].Title != "Red Nails" {
 		t.Fatalf("ListFacet = %+v total %d, %v (by title)", cards, total, err)
 	}
 
-	titles, total, _ := s.SearchTitles(ctx, "red", "en", 60, 0)
+	titles, total, _ := s.SearchTitles(ctx, "red", "en", Order{}, 60, 0)
 	if total != 1 || titles[0].ID != 32759 {
 		t.Fatalf("SearchTitles(red) = %+v", titles)
 	}
 	// A typed % or _ is a character, not a wildcard.
-	if _, total, _ := s.SearchTitles(ctx, "%", "", 60, 0); total != 1 {
+	if _, total, _ := s.SearchTitles(ctx, "%", "", Order{}, 60, 0); total != 1 {
 		t.Fatalf("SearchTitles(%%) matched %d, want only the title containing %%", total)
 	}
-	if _, total, _ := s.SearchTitles(ctx, "n_", "", 60, 0); total != 0 {
+	if _, total, _ := s.SearchTitles(ctx, "n_", "", Order{}, 60, 0); total != 0 {
 		t.Fatalf("SearchTitles(n_) matched %d, want 0 (_ is literal; as a wildcard it matches \"Queen of\")", total)
 	}
 
@@ -139,7 +139,7 @@ func TestStoreTitleSortSkipsLeadingPunctuation(t *testing.T) {
 	if _, _, err := s.Replace(context.Background(), gz(t, csv)); err != nil {
 		t.Fatal(err)
 	}
-	got, _, err := s.ListFacet(context.Background(), KindCategory, "Mix", "", 60, 0)
+	got, _, err := s.ListFacet(context.Background(), KindCategory, "Mix", "", Order{}, 60, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestStoreTitleSortSkipsLeadingPunctuation(t *testing.T) {
 		t.Fatalf("order =\n %q\nwant\n %q", titles, want)
 	}
 	// Search orders the same way within its prefix-match tier.
-	got, _, err = s.SearchTitles(context.Background(), "e", "", 60, 0)
+	got, _, err = s.SearchTitles(context.Background(), "e", "", Order{}, 60, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

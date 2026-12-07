@@ -209,6 +209,38 @@ type freeCard struct {
 	// button a Read link.
 	InLibrary bool
 	BookID    int64
+	// The list view's columns: the author's years ("1775–1817"), the
+	// language codes, the first subject heading and the year the book joined
+	// Gutenberg. Each is "" when the catalog does not say.
+	Lived    string
+	Language string
+	Subject  string
+	Released string
+	// Back is the page an Add without JS returns to (the action's define is
+	// called with the card, so it cannot reach the page's own Back).
+	Back string
+}
+
+// freeBookCols is Free books' list. Lived sorts by birth year, Released by
+// the date the book joined Gutenberg, newest first on the first click.
+var freeBookCols = []listCol{
+	{Label: "Title", Key: "title"},
+	{Label: "Author", Key: "author"},
+	{Label: "Lived", Key: "lived", Num: true},
+	{Label: "Language"},
+	{Label: "Subject"},
+	{Label: "Released", Key: "released", Num: true, Desc: true},
+	{},
+}
+
+// paginateRows is paginate for a page of size rows (the list view's
+// freeListRows) rather than listPageSize.
+func paginateRows(page, total, size int, basePath string) (pageNav, int) {
+	// paginate works in listPageSize pages; scaling total to the same page
+	// count reuses its clamping and prev/next.
+	pages := (total + size - 1) / size
+	nav, _ := paginate(page, pages*listPageSize, basePath)
+	return nav, (nav.Page - 1) * size
 }
 
 type freeFacet struct {
@@ -323,8 +355,10 @@ func (h *Handler) booksFree(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// A catalog a month old is refreshed in the background on the next visit;
-	// the page keeps serving the current one meanwhile.
-	if time.Since(h.catalog.RefreshedAt()) > gutenbergCatalogMaxAge {
+	// the page keeps serving the current one meanwhile. So is one built before
+	// the catalog kept Issued, birth years and subjects (NeedsRefill): its
+	// list view shows those columns empty until the rebuild lands.
+	if time.Since(h.catalog.RefreshedAt()) > gutenbergCatalogMaxAge || h.catalog.NeedsRefill() {
 		h.enqueueCatalogRefresh(ctx, "user")
 	}
 	data["Library"] = target
@@ -347,15 +381,29 @@ func (h *Handler) booksFree(w http.ResponseWriter, r *http.Request) {
 		listKind, listValue = gutenberg.KindCategory, q.Category
 		data["Heading"] = q.Category
 	}
+	// The list view's order: a list of one author/subject/category is by
+	// title today, so Title is its marked default; a search's own order
+	// (titles starting with the query first) is none of the columns.
+	defSort := ""
+	if listKind != "" {
+		defSort = "title"
+	}
+	fl := newFreeList(w, r, freeBookCols, defSort)
+	data["FreeList"] = fl
+	order := gutenberg.Order{Key: fl.Sort, Desc: fl.Desc}
+	size := listPageSize
+	if fl.List {
+		size = freeListRows
+	}
 	// The offset comes from the requested page; paginate clamps it against the
 	// total the query returns, and a page past the end is re-read at the clamp.
 	page := pageParam(r)
-	offset := (page - 1) * listPageSize
+	offset := (page - 1) * size
 	fetch := func(off int) ([]gutenberg.Card, int, error) {
 		if listKind != "" {
-			return h.catalog.ListFacet(ctx, listKind, listValue, lang, listPageSize, off)
+			return h.catalog.ListFacet(ctx, listKind, listValue, lang, order, size, off)
 		}
-		return h.catalog.SearchTitles(ctx, q.Q, lang, listPageSize, off)
+		return h.catalog.SearchTitles(ctx, q.Q, lang, order, size, off)
 	}
 	switch {
 	case listKind != "":
@@ -381,7 +429,7 @@ func (h *Handler) booksFree(w http.ResponseWriter, r *http.Request) {
 		h.render(w, "books_free.html", data)
 		return
 	}
-	nav, clamped := paginate(page, total, "/books/free")
+	nav, clamped := paginateRows(page, total, size, "/books/free")
 	if err == nil && clamped != offset {
 		cards, _, err = fetch(clamped)
 	}
@@ -389,14 +437,20 @@ func (h *Handler) booksFree(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 500, "internal server error", "catalog query failed", "handler", "booksFree", "err", err)
 		return
 	}
-	nav.Query = template.URL(q.values().Encode())
+	// The pager's links carry the order, so page 2 continues the sort.
+	pv := q.values()
+	if r.URL.Query().Get("sort") == fl.Sort && fl.Sort != "" {
+		pv.Set("sort", fl.Sort)
+		pv.Set("dir", map[bool]string{true: "desc", false: "asc"}[fl.Desc])
+	}
+	nav.Query = template.URL(pv.Encode())
 	data["Page"] = nav
 	data["Total"] = total
-	data["Cards"] = h.freeCards(ctx, target, cards)
+	data["Cards"] = h.freeCards(ctx, target, cards, freeBackURL(r))
 	// "Add all" only when the whole list is on this one page: a category runs
 	// to thousands of books, and a button that adds 4,000 is not a button
 	// anyone means to press.
-	data["AddAll"] = listKind != "" && total >= 2 && total <= listPageSize
+	data["AddAll"] = listKind != "" && total >= 2 && total <= size
 
 	if r.URL.Query().Get("grid") == "1" {
 		h.renderFragment(w, "books_free.html", "free-cards", data)
@@ -422,14 +476,20 @@ func (h *Handler) freeFacets(ctx context.Context, q freeQuery, kind string) []fr
 	return out
 }
 
-func (h *Handler) freeCards(ctx context.Context, lib bookLibrary, cards []gutenberg.Card) []freeCard {
+func (h *Handler) freeCards(ctx context.Context, lib bookLibrary, cards []gutenberg.Card, back string) []freeCard {
 	out := make([]freeCard, 0, len(cards))
 	for _, c := range cards {
+		lived, _, _ := gutenberg.Lifespan(c.Author)
 		fc := freeCard{
 			ID:       c.ID,
 			Title:    gutenberg.ShortTitle(c.Title),
 			Author:   gutenberg.DisplayName(c.Author),
 			CoverURL: gutenberg.CoverURL(c.ID),
+			Lived:    lived,
+			Language: strings.ReplaceAll(c.Language, ";", ", "),
+			Subject:  c.Subject,
+			Released: gutenberg.IssuedYear(c.Issued),
+			Back:     back,
 		}
 		if dst, err := freeDestination(lib, c); err == nil {
 			if _, err := os.Stat(dst); err == nil {
