@@ -482,6 +482,12 @@
         else window.location.assign(url);
       });
     };
+    // A confirmed delete (confirm.js lets only the OK'd submit through) takes
+    // the file away: unsaved marks have nowhere to go, and saving them on the
+    // way out would fail and hold the page.
+    const onDeleteSubmit = (e) => {
+      if (e.target && e.target.matches && e.target.matches('form[data-book-delete]')) setDirty(false);
+    };
     const onUnload = (e) => {
       report(true);
       if (dirty) { e.preventDefault(); e.returnValue = ''; }
@@ -503,6 +509,7 @@
     if (thumbsBtn) thumbsBtn.addEventListener('click', onThumbsBtn);
     if (thumbList) thumbList.addEventListener('click', onThumbClick);
     document.addEventListener('turbo:before-visit', onBeforeVisit);
+    root.addEventListener('submit', onDeleteSubmit);
     window.addEventListener('beforeunload', onUnload);
     setDirty(false);
     show();
@@ -527,18 +534,21 @@
       if (thumbList) thumbList.removeEventListener('click', onThumbClick);
       if (thumbObs) thumbObs.disconnect();
       thumbQueue.length = 0;
+      // Drop the images' src first: Turbo copies the page for its snapshot
+      // after this runs, and a copied <img> would load a revoked URL.
+      root.querySelectorAll('img[src^="blob:"]').forEach((i) => i.removeAttribute('src'));
       thumbURLs.forEach((u) => URL.revokeObjectURL(u));
       document.removeEventListener('turbo:before-visit', onBeforeVisit);
+      root.removeEventListener('submit', onDeleteSubmit);
       window.removeEventListener('beforeunload', onUnload);
       if (resizeObs) resizeObs.disconnect();
       // A visit Turbo could not hold (history Back) still saves: the window
       // lives on across a Turbo visit, so the upload finishes. The document
       // goes only once nothing is reading it.
       const pending = dirty ? save(false) : (saving || Promise.resolve());
-      pending.finally(() => {
-        if (pdfDoc) pdfDoc.destroy();
-        else if (loadingTask) loadingTask.destroy();
-      });
+      // pdf.js 6 frees a document through its loading task; the document
+      // itself has no destroy().
+      pending.finally(() => { if (loadingTask) loadingTask.destroy(); });
       teardown = null;
     };
 
@@ -595,7 +605,7 @@
         wasmUrl: new URL(`${BASE}wasm/`, document.baseURI).href,
       });
       const doc = await loadingTask.promise;
-      if (!alive) { doc.destroy(); return; }
+      if (!alive) { loadingTask.destroy(); return; }
       pdfDoc = doc;
       numPages = doc.numPages;
       doc.getDownloadInfo().then((info) => { loadedLength = info.length; }, () => {});

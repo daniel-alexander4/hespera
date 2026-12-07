@@ -90,9 +90,11 @@
         throw err;
       }
     };
-    const close = ({ doc, task }) => {
+    // pdf.js 6 frees a document through its loading task; the document
+    // itself has no destroy().
+    const close = ({ task }) => {
       tasks.delete(task);
-      try { doc.destroy(); } catch (e) { /* already gone */ }
+      try { task.destroy(); } catch (e) { /* already gone */ }
     };
     const draw = async (doc, n, width, maxSide) => {
       const page = await doc.getPage(n);
@@ -290,6 +292,9 @@
       queue.length = 0;
       tasks.forEach((t) => { try { t.destroy(); } catch (e) { /* gone */ } });
       tasks.clear();
+      // Drop the images' src first: Turbo copies the page for its snapshot
+      // after this runs, and a copied <img> would load a revoked URL.
+      root.querySelectorAll('img[src^="blob:"]').forEach((i) => i.removeAttribute('src'));
       urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
       teardown = null;
     };

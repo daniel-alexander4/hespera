@@ -22,11 +22,11 @@ function fakePdfjs({ numPages = 8, failIDs = [] } = {}) {
           render: () => { log.rendered.push(`${id}:${n}`); return { promise: Promise.resolve() }; },
           cleanup() {},
         }),
-        destroy() { log.destroyed++; },
+        // No destroy(): pdf.js 6's document has none — its loading task does.
       };
       return {
         promise: failIDs.includes(id) ? Promise.reject(new Error('bad pdf')) : Promise.resolve(doc),
-        destroy() {},
+        destroy() { if (!failIDs.includes(id)) log.destroyed++; },
       };
     },
   };
@@ -68,6 +68,9 @@ test('cover page: draws the first five pages of each PDF, one book at a time, fe
   assert.strictEqual(btns[2].getAttribute('aria-pressed'), 'false');
   assert.strictEqual(env.document.querySelector('[data-cover-book="4"] [data-cover-status]').textContent, 'Pick a page for the cover.');
   assert.strictEqual(fake.log.destroyed, 2, 'each document is closed once its pages are drawn');
+  assert.ok(env.document.querySelectorAll('img[src^="blob:"]').length > 0);
+  env.document.dispatchEvent(new env.window.Event('turbo:before-cache'));
+  assert.strictEqual(env.document.querySelectorAll('img[src^="blob:"]').length, 0, 'no image is left pointing at a revoked URL');
 });
 
 test('cover page: a short PDF offers only the pages it has; a broken one says so', async () => {

@@ -46,7 +46,7 @@ function fakePdfjs({ numPages = 10, outline = [], failLoad = null, editorThrows 
         cleanup() {},
       };
     },
-    destroy() { log.destroyed++; },
+    // No destroy(): pdf.js 6's document has none — its loading task does.
   };
   log.doc = doc;
   const lib = {
@@ -54,7 +54,7 @@ function fakePdfjs({ numPages = 10, outline = [], failLoad = null, editorThrows 
     AnnotationEditorType: { NONE: 0, FREETEXT: 3, HIGHLIGHT: 9, INK: 15 },
     getDocument(o) {
       log.getDocument = o;
-      return { promise: failLoad ? Promise.reject(new Error(failLoad)) : Promise.resolve(doc), destroy() { log.taskDestroyed = true; } };
+      return { promise: failLoad ? Promise.reject(new Error(failLoad)) : Promise.resolve(doc), destroy() { log.destroyed++; } };
     },
   };
   const viewer = {
@@ -93,6 +93,7 @@ function fixture({ startIndex = 0, fit = 'page' } = {}) {
           <button data-pdf-tool="FREETEXT" aria-pressed="false"></button>
           <button id="pdfSaveBtn" aria-disabled="true"></button>
         </span>
+        <form id="bookDelete" data-book-delete method="post" action="/books/delete"><button type="submit">Delete</button></form>
       </div>
       <form id="pdfFind" hidden>
         <input type="search" id="pdfFindQ" /><button type="button" id="pdfFindPrev"></button>
@@ -318,6 +319,23 @@ test('leaving with unsaved markup saves first, then goes; a failed save keeps th
   assert.strictEqual(ev.defaultPrevented, false);
 });
 
+test('a confirmed delete drops unsaved markup instead of saving it into the file', async () => {
+  const visits = [];
+  const { env, log, $ } = await boot({ turbo: { visit: (u) => visits.push(u) } });
+  log.doc.annotationStorage.onSetModified();
+  const form = $('bookDelete');
+  form.addEventListener('submit', (e) => e.preventDefault()); // jsdom would navigate
+  form.dispatchEvent(new env.window.Event('submit', { bubbles: true, cancelable: true }));
+  const ev = new env.window.CustomEvent('turbo:before-visit', { cancelable: true, detail: { url: 'http://localhost/books' } });
+  env.document.dispatchEvent(ev);
+  assert.strictEqual(ev.defaultPrevented, false, 'the visit is not held for a save');
+  const unload = new env.window.Event('beforeunload', { cancelable: true });
+  env.window.dispatchEvent(unload);
+  assert.strictEqual(unload.defaultPrevented, false, 'no leave-page question');
+  await flush();
+  assert.strictEqual(env.window.fetch.calls.filter((c) => c.url.includes('/book/save')).length, 0, 'nothing saved');
+});
+
 test('closing the window with unsaved markup asks first', async () => {
   const { env, log } = await boot();
   let ev = new env.window.Event('beforeunload', { cancelable: true });
@@ -453,6 +471,7 @@ test('a thumbnail renders only once it scrolls into the sidebar, once, and its i
 
   env.document.dispatchEvent(new env.window.Event('turbo:before-cache'));
   assert.deepStrictEqual(urls.revoked, ['blob:thumb-1', 'blob:thumb-2', 'blob:thumb-3']);
+  assert.strictEqual(env.document.querySelectorAll('img[src^="blob:"]').length, 0, 'no image is left pointing at a revoked URL');
   assert.strictEqual(IO.disconnected, true);
 });
 

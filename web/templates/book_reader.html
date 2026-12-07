@@ -30,6 +30,7 @@
     <button type="button" class="btn not-tv" id="pdfFindBtn" aria-expanded="false">{{template "icon-search"}} Search</button>
     <button type="button" class="btn" id="pdfOutlineBtn" hidden>{{template "icon-list"}} Contents</button>
     {{template "book-cover-link" .ID}}
+    {{template "book-delete" .}}
     <span class="pdf-tools not-tv">
       <button type="button" class="btn" data-pdf-tool="HIGHLIGHT" aria-pressed="false">{{template "icon-highlighter"}} Highlight</button>
       <button type="button" class="btn" data-pdf-tool="INK" aria-pressed="false">{{template "icon-pen-line"}} Draw</button>
@@ -76,6 +77,7 @@
     <button type="button" class="btn" id="bookNextBtn">Next {{template "icon-chevron-right"}}</button>
     {{if ne .Kind "epub"}}{{template "book-zoom"}}{{end}}
     {{template "book-cover-link" .ID}}
+    {{template "book-delete" .}}
   </div>
   {{if eq .Kind "epub"}}
   {{/* One spine document at a time; relative hrefs inside it resolve against
@@ -103,6 +105,14 @@
 {{/* Every book opens straight into the reader, so the cover picker is
      reached from here; it comes back to the reader when done. */}}
 {{define "book-cover-link"}}<a class="btn" id="bookCoverLink" href="/books/cover?id={{.}}&amp;back=%2Fbook%2Freader%3Fid%3D{{.}}">{{template "icon-image"}} Cover</a>{{end}}
+{{/* Delete, here for the same reason. pdf_reader.js drops unsaved marks
+     when the delete is confirmed, so it doesn't try to save them into the
+     file on the way out. */}}
+{{define "book-delete"}}<form method="post" action="/books/delete" class="book-reader-delete" data-book-delete
+      data-confirm="Delete {{.BookTitle}}?" data-confirm-detail="It's deleted from your library folder, along with your reading progress{{if eq .Kind "pdf"}} and any marks you haven't saved{{end}}. This can't be undone." data-confirm-ok="Delete">
+  <input type="hidden" name="id" value="{{.ID}}" />
+  <button type="submit" class="btn">{{template "icon-trash"}} Delete</button>
+</form>{{end}}
 {{define "book-zoom"}}<span class="book-zoom" role="group" aria-label="Zoom">
   <button type="button" class="btn" id="bookZoomOut" title="Zoom out (Ctrl+-)" aria-label="Zoom out">{{template "icon-zoom-out"}}</button>
   <button type="button" class="btn book-zoom-pct" id="bookZoomPct" title="Actual size (100%)" aria-label="Zoom level; press for actual size">100%</button>
