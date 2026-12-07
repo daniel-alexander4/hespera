@@ -53,6 +53,13 @@ html[data-scale="tv"] { font-size: 24px; scroll-behavior: smooth; }
   margin: 0;
   padding: 0;
 }
+/* The hidden attribute always hides. The browser's own [hidden]{display:none}
+   loses to any class that sets display, and that bit ten times one class at a
+   time (.btn, .tv-track-pick, .pdf-find, the album placeholder, the player's
+   seek-bar preview, which then stayed up until the whole overlay faded). One
+   rule here ends the class; the older per-class [hidden] rules are now
+   redundant. Show something by removing the attribute, never with CSS. */
+[hidden] { display: none !important; }
 
 body {
   font-family: var(--font-body);
