@@ -63,16 +63,41 @@
 {{template "incoming-tray" .}}
 
 {{if .Searching}}
-<h2 class="section-title">From OpenStax</h2>
+<div class="free-list-bar">
+  <h2 class="section-title">From OpenStax</h2>
+  {{template "free-view-switch" .FreeList}}
+</div>
 {{if not .Cards}}<p class="form-help">No OpenStax book matches &ldquo;{{.Q}}&rdquo;.</p>{{end}}
 {{else}}
 <div class="free-facets">
   {{range .Subjects}}<a class="btn free-facet{{if .Active}} is-active{{end}}" href="{{.Href}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}} <span class="free-count">{{.Count}}</span></a>{{end}}
 </div>
-<h2 class="section-title">OpenStax <span class="free-count">{{if .Subject}}{{.Subject}} · {{end}}{{len .Cards}} books · Rice University · CC BY or CC BY-NC-SA</span></h2>
+<div class="free-list-bar">
+  <h2 class="section-title">OpenStax <span class="free-count">{{if .Subject}}{{.Subject}} · {{end}}{{len .Cards}} books · Rice University · CC BY or CC BY-NC-SA</span></h2>
+  {{template "free-view-switch" .FreeList}}
+</div>
 {{end}}
 
 {{if .Cards}}
+{{if .FreeList.List}}
+<div class="free-list-wrap">
+<table class="free-list">
+  {{template "free-list-head" .FreeList}}
+  <tbody>
+  {{range .Cards}}
+  <tr data-free-card="{{.Slug}}">
+    <td class="free-list-title">{{if .BookID}}<a href="/book/reader?id={{.BookID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
+    <td{{if not .Byline}} class="dim"{{end}}>{{.Byline}}</td>
+    <td{{if not .Subject}} class="dim"{{end}}>{{.Subject}}</td>
+    <td class="nw{{if not .License}} dim{{end}}">{{.License}}</td>
+    <td class="nw{{if not .Format}} dim{{end}}">{{.Format}}</td>
+    <td class="free-list-act">{{template "textbook-action" .}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
 <div class="band-albums-grid book-grid">
   {{range .Cards}}
   <div class="band-album-card free-card textbook-card" data-free-card="{{.Slug}}">
@@ -83,24 +108,12 @@
     <div class="band-album-meta">
       <div class="artist-card-name" title="{{.Title}}">{{.Title}}</div>
       <div class="artist-card-stats" title="{{if .Byline}}{{.Byline}} · {{end}}{{.License}}">{{.Byline}}</div>
-      {{if .BookID}}
-      <a class="btn free-add is-done" href="/book/reader?id={{.BookID}}">{{template "icon-check"}} Read</a>
-      {{else if .InLibrary}}
-      <span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
-      {{else if .Downloading}}
-      <span class="btn free-add" aria-disabled="true"><span class="free-spinner" aria-hidden="true"></span> Downloading…</span>
-      {{else}}
-      <form method="post" action="/books/textbooks/add" data-free-add>
-        <input type="hidden" name="id" value="{{.Slug}}" />
-        <input type="hidden" name="back" value="{{$.Back}}" />
-        <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
-      </form>
-      <p class="form-error free-add-error" hidden></p>
-      {{end}}
+      {{template "textbook-action" .}}
     </div>
   </div>
   {{end}}
 </div>
+{{end}}
 {{end}}
 
 {{if .Searching}}
@@ -115,9 +128,28 @@
 {{if .OTLError}}
 <p class="form-help">{{.OTLError}}</p>
 {{else if .OTL}}
+{{if .FreeList.List}}
+<div class="free-list-wrap">
+<table class="free-list">
+  {{template "free-list-head" .OTLList}}
+  <tbody>
+  {{range .OTL}}
+  <tr>
+    <td class="free-list-title"><a href="{{.Href}}" target="_blank" rel="noopener noreferrer" data-incoming="textbooks">{{.Title}}</a></td>
+    <td{{if not .Author}} class="dim"{{end}}>{{.Author}}</td>
+    <td class="num{{if not .Year}} dim{{end}}">{{.Year}}</td>
+    <td class="nw{{if not .License}} dim{{end}}">{{.License}}</td>
+    <td class="free-list-act"><a class="btn btn-sm" href="{{.Href}}" target="_blank" rel="noopener noreferrer" data-incoming="textbooks">Open <span aria-hidden="true">&#8599;</span></a></td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
 <div class="sheet-works">
   {{range .OTL}}<a class="btn sheet-work" href="{{.Href}}" target="_blank" rel="noopener noreferrer" data-incoming="textbooks"><span class="sheet-work-name">{{.Title}}</span>{{if .Author}} <span class="free-count">{{.Author}}</span>{{end}}{{if .Year}} <span class="free-count">{{.Year}}</span>{{end}}{{if .License}} <span class="free-count">{{.License}}</span>{{end}} <span aria-hidden="true">&#8599;</span></a>{{end}}
 </div>
+{{end}}
 {{else if .OTLSearched}}
 <p class="form-help">Nothing in the Open Textbook Library for &ldquo;{{.Q}}&rdquo;.</p>
 {{end}}
@@ -140,5 +172,23 @@
   <span class="form-help">OpenStax list of books from {{.ListDate}}</span>
   <button type="submit" class="btn btn-sm">Update list</button>
 </form>
+{{end}}
+{{end}}
+
+{{/* A textbook's action, the same on its card and its list row. */}}
+{{define "textbook-action"}}
+{{if .BookID}}
+<a class="btn free-add is-done" href="/book/reader?id={{.BookID}}">{{template "icon-check"}} Read</a>
+{{else if .InLibrary}}
+<span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
+{{else if .Downloading}}
+<span class="btn free-add" aria-disabled="true"><span class="free-spinner" aria-hidden="true"></span> Downloading…</span>
+{{else}}
+<form method="post" action="/books/textbooks/add" data-free-add>
+  <input type="hidden" name="id" value="{{.Slug}}" />
+  <input type="hidden" name="back" value="{{.Back}}" />
+  <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
+</form>
+<p class="form-error free-add-error" hidden></p>
 {{end}}
 {{end}}

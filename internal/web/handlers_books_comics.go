@@ -28,6 +28,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -72,6 +73,7 @@ type comicCard struct {
 	PageURL   string
 	InLibrary bool
 	BookID    int64
+	Back      string // the page to come back to after a non-JS Add
 }
 
 // archiveRow is one Internet Archive result.
@@ -124,21 +126,76 @@ func (h *Handler) booksComics(w http.ResponseWriter, r *http.Request) {
 	data["DCMHome"] = comics.DCMHome
 	data["CBPHome"] = comics.CBPHome
 
+	fl := newFreeList(w, r, comicCols, "")
+	data["FreeList"] = fl
 	episodes := h.episodes.Episodes()
 	searching := len([]rune(q)) >= freeMinQuery
 	data["Searching"] = searching
 	if searching {
 		episodes = matchEpisodes(episodes, q)
 		h.archiveSection(ctx, q, data)
+		al := subFreeList(r, archiveCols, "")
+		data["ArchiveList"] = al
+		if rows, ok := data["Archive"].([]archiveRow); ok {
+			sortArchiveRows(rows, al.Sort, al.Desc)
+		}
 		data["DCMAction"] = comics.DCMSearchAction
 		data["CBPURL"] = comics.CBPSearchURL(q)
 	} else {
 		data["ArchiveBrowseURL"] = comics.ArchiveSearchURL("")
 	}
 	cards := h.comicCards(ctx, target, episodes)
+	for i := range cards {
+		cards[i].Back = back
+	}
+	sortComicCards(cards, fl.Sort, fl.Desc)
 	data["Cards"] = cards
 	data["AddAll"] = !searching && len(cards) >= 2
 	h.render(w, "books_comics.html", data)
+}
+
+// comicCols is the Pepper&Carrot list, in episode order with no ?sort=.
+var comicCols = []listCol{
+	{Label: "Episode", Key: "episode", Num: true},
+	{Label: "Title", Key: "title"},
+	{Label: "Pages", Num: true},
+	{},
+}
+
+// archiveCols is the Internet Archive's results: the archive's own order
+// with no ?sort=, or sorted here over the results on the page.
+// Their keys differ from comicCols' so one ?sort= orders one table.
+var archiveCols = []listCol{
+	{Label: "Title", Key: "ia-title"},
+	{Label: "Creator", Key: "ia-creator"},
+	{Label: "Year", Key: "ia-year", Num: true},
+	{},
+}
+
+func sortComicCards(cards []comicCard, key string, desc bool) {
+	slices.SortStableFunc(cards, func(a, b comicCard) int {
+		switch key {
+		case "episode":
+			return cmpNum(a.Number, b.Number, desc)
+		case "title":
+			return cmpText(a.Title, b.Title, desc)
+		}
+		return 0
+	})
+}
+
+func sortArchiveRows(rows []archiveRow, key string, desc bool) {
+	slices.SortStableFunc(rows, func(a, b archiveRow) int {
+		switch key {
+		case "ia-title":
+			return cmpText(a.Title, b.Title, desc)
+		case "ia-creator":
+			return cmpText(a.Creator, b.Creator, desc)
+		case "ia-year":
+			return cmpNum(firstYear(a.Year), firstYear(b.Year), desc)
+		}
+		return 0
+	})
 }
 
 // matchEpisodes keeps the episodes whose title holds q — or all of them when

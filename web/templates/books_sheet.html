@@ -66,9 +66,12 @@
 {{template "upload-added" .}}
 
 {{if .Heading}}
-<div class="free-heading">
-  <h2 class="section-title">{{.Heading}} <span class="free-count">{{.Total}} {{if eq .Total 1}}piece{{else}}pieces{{end}}</span></h2>
-  {{if .AddAll}}<button type="button" class="btn btn-primary" data-free-add-all>Add all {{.Total}}</button>{{end}}
+<div class="free-list-bar">
+  <div class="free-heading">
+    <h2 class="section-title">{{.Heading}} <span class="free-count">{{.Total}} {{if eq .Total 1}}piece{{else}}pieces{{end}}</span></h2>
+    {{if .AddAll}}<button type="button" class="btn btn-primary" data-free-add-all>Add all {{.Total}}</button>{{end}}
+  </div>
+  {{template "free-view-switch" .FreeList}}
 </div>
 {{end}}
 
@@ -85,7 +88,10 @@
     {{range .Instruments}}<a class="btn free-facet" href="{{.Href}}">{{.Label}} <span class="free-count">{{.Count}}</span></a>{{end}}
   </div>
   {{end}}
-  <h3 class="section-title">From the Mutopia Project</h3>
+  <div class="free-list-bar">
+    <h3 class="section-title">From the Mutopia Project</h3>
+    {{template "free-view-switch" .FreeList}}
+  </div>
   {{if not .Cards}}<p class="form-help">Nothing in Mutopia for &ldquo;{{.Query.Q}}&rdquo;.</p>{{end}}
 {{end}}
 
@@ -96,10 +102,34 @@
 </div>
 <p class="form-help sheet-more not-tv">Search above to look through IMSLP and CPDL too.</p>
 {{else if .Cards}}
+{{if .FreeList.List}}
+<div class="free-list-wrap">
+<table class="free-list">
+  {{template "free-list-head" .FreeList}}
+  <tbody>
+  {{range .Cards}}
+  <tr data-free-card="{{.ID}}">
+    <td class="free-list-title">{{if .BookID}}<a href="/book/reader?id={{.BookID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
+    <td{{if not .Composer}} class="dim"{{end}}>{{.Composer}}</td>
+    <td{{if not .Opus}} class="dim"{{end}}>{{.Opus}}</td>
+    <td{{if not .Instruments}} class="dim"{{end}}>{{.Instruments}}{{if .Parts}} <span class="dim">· parts</span>{{end}}</td>
+    <td{{if not .Style}} class="dim"{{end}}>{{.Style}}</td>
+    <td class="nw{{if not .Date}} dim{{end}}">{{.Date}}</td>
+    <td{{if not .Arranger}} class="dim"{{end}}>{{.Arranger}}</td>
+    <td class="nw{{if not .Licence}} dim{{end}}">{{.Licence}}</td>
+    <td class="free-list-act">{{template "sheet-action" .}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{template "pagination" .Page}}
+{{else}}
 <div class="band-albums-grid book-grid" data-grid-pager data-page="{{.Page.Page}}" data-total-pages="{{.Page.TotalPages}}">
   {{template "sheet-cards" .}}
 </div>
 {{template "grid-pager" .Page}}
+{{end}}
 {{end}}
 
 {{if .Searching}}
@@ -114,9 +144,26 @@
 {{if .IMSLPError}}
 <p class="form-help">{{.IMSLPError}}</p>
 {{else if .IMSLP}}
+{{if .FreeList.List}}
+<div class="free-list-wrap">
+<table class="free-list">
+  {{template "free-list-head" .IMSLPList}}
+  <tbody>
+  {{range .IMSLP}}
+  <tr>
+    <td class="free-list-title"><a href="{{.Href}}">{{.Name}}</a></td>
+    <td{{if not .Composer}} class="dim"{{end}}>{{.Composer}}</td>
+    <td class="free-list-act"><a class="btn btn-sm" href="{{.Href}}">Files</a></td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
 <div class="sheet-works">
   {{range .IMSLP}}<a class="btn sheet-work" href="{{.Href}}"><span class="sheet-work-name">{{.Name}}</span>{{if .Composer}} <span class="free-count">{{.Composer}}</span>{{end}}</a>{{end}}
 </div>
+{{end}}
 {{else if .IMSLPSearched}}
 <p class="form-help">Nothing in IMSLP for &ldquo;{{.Query.Q}}&rdquo;.</p>
 {{end}}
@@ -155,19 +202,24 @@
     <div class="artist-card-name" title="{{.Title}}">{{.Title}}</div>
     {{if .Composer}}<div class="artist-card-stats">{{.Composer}}</div>{{end}}
     {{if .Detail}}<div class="artist-card-stats sheet-detail" title="{{.Detail}}{{if .Licence}} · {{.Licence}}{{end}}">{{.Detail}}{{if .Parts}} · parts{{end}}</div>{{end}}
-    {{if .BookID}}
-    <a class="btn free-add is-done" href="/book/reader?id={{.BookID}}">{{template "icon-check"}} Read</a>
-    {{else if .InLibrary}}
-    <span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
-    {{else}}
-    <form method="post" action="/books/sheet/add" data-free-add>
-      <input type="hidden" name="id" value="{{.ID}}" />
-      <input type="hidden" name="back" value="{{$.Back}}" />
-      <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
-    </form>
-    <p class="form-error free-add-error" hidden></p>
-    {{end}}
+    {{template "sheet-action" .}}
   </div>
 </div>
+{{end}}
+{{end}}
+
+{{/* A Mutopia piece's action, the same on its card and its list row. */}}
+{{define "sheet-action"}}
+{{if .BookID}}
+<a class="btn free-add is-done" href="/book/reader?id={{.BookID}}">{{template "icon-check"}} Read</a>
+{{else if .InLibrary}}
+<span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
+{{else}}
+<form method="post" action="/books/sheet/add" data-free-add>
+  <input type="hidden" name="id" value="{{.ID}}" />
+  <input type="hidden" name="back" value="{{.Back}}" />
+  <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
+</form>
+<p class="form-error free-add-error" hidden></p>
 {{end}}
 {{end}}

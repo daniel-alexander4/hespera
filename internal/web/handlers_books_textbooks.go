@@ -27,6 +27,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -67,8 +68,12 @@ func (h *Handler) textbooksClient() textbooksFetcher {
 // textbookCard is one OpenStax book on the page.
 type textbookCard struct {
 	Slug, Title, Byline, License, Cover string
-	InLibrary, Downloading              bool
-	BookID                              int64
+	// Subject is the book's subjects, comma-separated; Format is what Add
+	// gives (or gave) — EPUB or PDF, "" when an old catalog can't say yet.
+	Subject, Format        string
+	InLibrary, Downloading bool
+	BookID                 int64
+	Back                   string // the page to come back to after a non-JS Add
 }
 
 // textbookFacet is one subject button.
@@ -146,9 +151,52 @@ func (h *Handler) booksTextbooks(w http.ResponseWriter, r *http.Request) {
 		}
 		data["Subject"] = subject
 	}
-	data["Cards"] = h.textbookCards(ctx, target, books)
+	fl := newFreeList(w, r, textbookCols, "")
+	data["FreeList"] = fl
+	cards := h.textbookCards(ctx, target, books, catalogHasArchiveIDs(all))
+	for i := range cards {
+		cards[i].Back = back
+	}
+	sortTextbooks(cards, fl.Sort, fl.Desc)
+	data["Cards"] = cards
 	data["Total"] = len(all)
+	data["OTLList"] = subFreeList(r, otlCols, "")
 	h.render(w, "books_textbooks.html", data)
+}
+
+// textbookCols is the OpenStax list. With no ?sort= it keeps the catalog's
+// order (or the search's).
+var textbookCols = []listCol{
+	{Label: "Title", Key: "title"},
+	{Label: "Authors", Key: "authors"},
+	{Label: "Subject", Key: "subject"},
+	{Label: "Licence"},
+	{Label: "Format"},
+	{},
+}
+
+// otlCols is the Open Textbook Library's results, which keep the site's own
+// order: no heading sorts.
+var otlCols = []listCol{
+	{Label: "Title"},
+	{Label: "Author"},
+	{Label: "Year", Num: true},
+	{Label: "Licence"},
+	{},
+}
+
+func sortTextbooks(cards []textbookCard, key string, desc bool) {
+	slices.SortStableFunc(cards, func(a, b textbookCard) int {
+		switch key {
+		case "title":
+			return cmpText(a.Title, b.Title, desc)
+		case "authors":
+			return cmpText(a.Byline, b.Byline, desc)
+		case "subject":
+			return cmpText(a.Subject, b.Subject, desc)
+		}
+		return 0
+	})
 }
 
 // textbookFacets is one button per subject, by size, then name.
@@ -199,13 +247,27 @@ func (h *Handler) otlSection(ctx context.Context, q string, data map[string]any)
 	data["OTLSearched"] = true
 }
 
-func (h *Handler) textbookCards(ctx context.Context, lib bookLibrary, books []textbooks.Book) []textbookCard {
+// textbookCards builds the cards; withIDs is whether the catalog carries
+// archive ids at all (catalogHasArchiveIDs), which decides what a book
+// without one will be added as.
+func (h *Handler) textbookCards(ctx context.Context, lib bookLibrary, books []textbooks.Book, withIDs bool) []textbookCard {
 	out := make([]textbookCard, 0, len(books))
 	for _, b := range books {
-		c := textbookCard{Slug: b.Slug, Title: b.Title, Byline: b.Byline(), License: textbooks.ShortLicense(b.License), Cover: b.Cover}
+		c := textbookCard{Slug: b.Slug, Title: b.Title, Byline: b.Byline(), License: textbooks.ShortLicense(b.License), Cover: b.Cover,
+			Subject: strings.Join(b.Subjects, ", ")}
+		// What downloadTextbook will make: the EPUB when the catalog gives
+		// the book's archive id. A catalog with no ids anywhere predates the
+		// EPUB path and is refreshed on Add, so it can't say yet.
+		switch {
+		case b.UUID != "":
+			c.Format = "EPUB"
+		case withIDs:
+			c.Format = "PDF"
+		}
 		if base, err := textbookBase(lib, b); err == nil {
 			if dst := textbookPresent(base); dst != "" {
 				c.InLibrary = true
+				c.Format = strings.ToUpper(strings.TrimPrefix(filepath.Ext(dst), "."))
 				c.BookID = h.bookIDAt(ctx, lib.ID, dst)
 			} else {
 				c.Downloading = h.textbookBusy(base)

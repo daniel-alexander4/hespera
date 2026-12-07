@@ -84,25 +84,66 @@
 {{if .ArchiveError}}
 <p class="form-help">{{.ArchiveError}}</p>
 {{else if .Archive}}
+{{if .FreeList.List}}
+<div class="free-list-wrap">
+<table class="free-list">
+  {{template "free-list-head" .ArchiveList}}
+  <tbody>
+  {{range .Archive}}
+  <tr>
+    <td class="free-list-title"><a href="{{.Href}}" target="_blank" rel="noopener noreferrer" data-incoming="comics">{{.Title}}</a></td>
+    <td{{if not .Creator}} class="dim"{{end}}>{{.Creator}}</td>
+    <td class="num{{if not .Year}} dim{{end}}">{{.Year}}</td>
+    <td class="free-list-act"><a class="btn btn-sm" href="{{.Href}}" target="_blank" rel="noopener noreferrer" data-incoming="comics">Open <span aria-hidden="true">&#8599;</span></a></td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
 <div class="sheet-works">
   {{range .Archive}}<a class="btn sheet-work" href="{{.Href}}" target="_blank" rel="noopener noreferrer" data-incoming="comics"><span class="sheet-work-name">{{.Title}}</span>{{if .Creator}} <span class="free-count">{{.Creator}}</span>{{end}}{{if .Year}} <span class="free-count">{{.Year}}</span>{{end}} <span aria-hidden="true">&#8599;</span></a>{{end}}
 </div>
+{{end}}
 {{else if .ArchiveSearched}}
 <p class="form-help">Nothing in the Internet Archive's comics for &ldquo;{{.Q}}&rdquo;.</p>
 {{end}}
 {{if .ArchiveSearchURL}}<p><a class="btn btn-sm" href="{{.ArchiveSearchURL}}" target="_blank" rel="noopener noreferrer" data-incoming="comics">More on the Internet Archive &#8599;</a></p>{{end}}
 </div>
 
-<h3 class="section-title">From Pepper&amp;Carrot</h3>
+<div class="free-list-bar">
+  <h3 class="section-title">From Pepper&amp;Carrot</h3>
+  {{template "free-view-switch" .FreeList}}
+</div>
 {{if not .Cards}}<p class="form-help">No Pepper&amp;Carrot episode is called &ldquo;{{.Q}}&rdquo;.</p>{{end}}
 {{else}}
-<div class="free-heading">
-  <h2 class="section-title">Pepper&amp;Carrot <span class="free-count">{{len .Cards}} episodes · David Revoy · CC BY 4.0</span></h2>
-  {{if .AddAll}}<button type="button" class="btn btn-primary" data-free-add-all>Add all {{len .Cards}}</button>{{end}}
+<div class="free-list-bar">
+  <div class="free-heading">
+    <h2 class="section-title">Pepper&amp;Carrot <span class="free-count">{{len .Cards}} episodes · David Revoy · CC BY 4.0</span></h2>
+    {{if .AddAll}}<button type="button" class="btn btn-primary" data-free-add-all>Add all {{len .Cards}}</button>{{end}}
+  </div>
+  {{template "free-view-switch" .FreeList}}
 </div>
 {{end}}
 
 {{if .Cards}}
+{{if .FreeList.List}}
+<div class="free-list-wrap">
+<table class="free-list">
+  {{template "free-list-head" .FreeList}}
+  <tbody>
+  {{range .Cards}}
+  <tr data-free-card="{{.Number}}">
+    <td class="num">{{.Number}}</td>
+    <td class="free-list-title">{{if .BookID}}<a href="/book/reader?id={{.BookID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
+    <td class="num{{if not .Pages}} dim{{end}}">{{if .Pages}}{{.Pages}}{{end}}</td>
+    <td class="free-list-act">{{template "comic-action" .}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
 <div class="band-albums-grid book-grid">
   {{range .Cards}}
   <div class="band-album-card band-album-card--poster free-card comic-card" data-free-card="{{.Number}}">
@@ -113,22 +154,12 @@
     <div class="band-album-meta">
       <div class="artist-card-name" title="Episode {{.Number}}: {{.Title}}">{{.Number}}. {{.Title}}</div>
       <div class="artist-card-stats">{{.Pages}} pages</div>
-      {{if .BookID}}
-      <a class="btn free-add is-done" href="/book/reader?id={{.BookID}}">{{template "icon-check"}} Read</a>
-      {{else if .InLibrary}}
-      <span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
-      {{else}}
-      <form method="post" action="/books/comics/add" data-free-add>
-        <input type="hidden" name="id" value="{{.Number}}" />
-        <input type="hidden" name="back" value="{{$.Back}}" />
-        <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
-      </form>
-      <p class="form-error free-add-error" hidden></p>
-      {{end}}
+      {{template "comic-action" .}}
     </div>
   </div>
   {{end}}
 </div>
+{{end}}
 {{end}}
 
 {{if not .Searching}}
@@ -150,5 +181,21 @@
   <span class="form-help">Pepper&amp;Carrot episode list from {{.ListDate}}</span>
   <button type="submit" class="btn btn-sm">Update list</button>
 </form>
+{{end}}
+{{end}}
+
+{{/* A Pepper&Carrot episode's action, the same on its card and its list row. */}}
+{{define "comic-action"}}
+{{if .BookID}}
+<a class="btn free-add is-done" href="/book/reader?id={{.BookID}}">{{template "icon-check"}} Read</a>
+{{else if .InLibrary}}
+<span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
+{{else}}
+<form method="post" action="/books/comics/add" data-free-add>
+  <input type="hidden" name="id" value="{{.Number}}" />
+  <input type="hidden" name="back" value="{{.Back}}" />
+  <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
+</form>
+<p class="form-error free-add-error" hidden></p>
 {{end}}
 {{end}}

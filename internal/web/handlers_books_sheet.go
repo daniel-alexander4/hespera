@@ -30,6 +30,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -113,6 +114,9 @@ type sheetCard struct {
 	Parts      bool // a zip of several PDFs
 	InLibrary  bool
 	BookID     int64
+	Back       string // the page to come back to after a non-JS Add
+	// The list view's columns, as the catalog has them.
+	Opus, Instruments, Style, Date, Arranger string
 }
 
 // sheetQuery is the page's state, rendered back into every link.
@@ -215,11 +219,32 @@ func (h *Handler) booksSheet(w http.ResponseWriter, r *http.Request) {
 	}
 	grid := r.URL.Query().Get("grid") == "1"
 	page := pageParam(r)
-	fetch := func(off int) ([]sheetmusic.Piece, int) {
+	fl := newFreeList(w, r, sheetCols, "")
+	data["FreeList"] = fl
+	// The list pages at freeListRows, the cards (and their ?grid=1
+	// fragments) at listPageSize. A sort orders every matching piece before
+	// the page is cut, in either view.
+	per := listPageSize
+	if fl.List && !grid {
+		per = freeListRows
+	}
+	query := func(limit, off int) ([]sheetmusic.Piece, int) {
 		if listKind != "" {
-			return cat.List(listKind, listValue, listPageSize, off)
+			return cat.List(listKind, listValue, limit, off)
 		}
-		return cat.Search(q.Q, listPageSize, off)
+		return cat.Search(q.Q, limit, off)
+	}
+	fetch := func(off int) ([]sheetmusic.Piece, int) {
+		if fl.Sort == "" {
+			return query(per, off)
+		}
+		all, total := query(0, 0) // limit 0: every match
+		all = append([]sheetmusic.Piece(nil), all...)
+		sortPieces(all, fl.Sort, fl.Desc)
+		if off >= len(all) {
+			return nil, total
+		}
+		return all[off:min(off+per, len(all))], total
 	}
 	switch {
 	case listKind != "":
@@ -230,7 +255,7 @@ func (h *Handler) booksSheet(w http.ResponseWriter, r *http.Request) {
 			data["Composers"] = sheetFacets(cat, sheetmusic.KindComposer, q.Q)
 			data["Instruments"] = sheetFacets(cat, sheetmusic.KindInstrument, q.Q)
 			if page == 1 {
-				h.imslpSection(ctx, q.Q, data)
+				h.imslpSection(ctx, r, q.Q, data)
 			}
 			data["CPDLURL"] = sheetmusic.CPDLSearchURL(q.Q)
 		}
@@ -244,16 +269,29 @@ func (h *Handler) booksSheet(w http.ResponseWriter, r *http.Request) {
 		h.render(w, "books_sheet.html", data)
 		return
 	}
-	pieces, total := fetch((page - 1) * listPageSize)
-	nav, clamped := paginate(page, total, "/books/sheet")
-	if clamped != (page-1)*listPageSize {
+	pieces, total := fetch((page - 1) * per)
+	nav, clamped := pageRows(page, total, per, "/books/sheet")
+	if clamped != (page-1)*per {
 		pieces, _ = fetch(clamped)
 	}
-	nav.Query = template.URL(q.values().Encode())
+	carry := q.values()
+	if fl.Sort != "" {
+		carry.Set("sort", fl.Sort)
+		carry.Set("dir", "asc")
+		if fl.Desc {
+			carry.Set("dir", "desc")
+		}
+	}
+	nav.Query = template.URL(carry.Encode())
 	data["Page"] = nav
 	data["Total"] = total
-	data["Cards"] = h.sheetCards(ctx, target, pieces)
-	data["AddAll"] = listKind != "" && total >= 2 && total <= listPageSize
+	cards := h.sheetCards(ctx, target, pieces)
+	back := sheetBackURL(r)
+	for i := range cards {
+		cards[i].Back = back
+	}
+	data["Cards"] = cards
+	data["AddAll"] = listKind != "" && total >= 2 && total <= per
 
 	if grid {
 		h.renderFragment(w, "books_sheet.html", "sheet-cards", data)
@@ -262,10 +300,47 @@ func (h *Handler) booksSheet(w http.ResponseWriter, r *http.Request) {
 	h.render(w, "books_sheet.html", data)
 }
 
+// sheetCols is the Mutopia list. With no ?sort= it keeps the catalog's order:
+// by title, or a search's titles-that-start-with-it first.
+var sheetCols = []listCol{
+	{Label: "Title", Key: "title"},
+	{Label: "Composer", Key: "composer"},
+	{Label: "Opus"},
+	{Label: "Instruments"},
+	{Label: "Style"},
+	{Label: "Date", Key: "date"},
+	{Label: "Arranger"},
+	{Label: "Licence"},
+	{},
+}
+
+// imslpCols is IMSLP's results, which keep IMSLP's own order.
+var imslpCols = []listCol{
+	{Label: "Work"},
+	{Label: "Composer"},
+	{},
+}
+
+// sortPieces orders Mutopia pieces by a sheetCols key. Date is free text
+// ("c. 1720", "1890-1891"), so it sorts by the first year in it.
+func sortPieces(ps []sheetmusic.Piece, key string, desc bool) {
+	slices.SortStableFunc(ps, func(a, b sheetmusic.Piece) int {
+		switch key {
+		case "title":
+			return cmpText(a.Title, b.Title, desc)
+		case "composer":
+			return cmpText(a.Composer, b.Composer, desc)
+		case "date":
+			return cmpNum(firstYear(a.Date), firstYear(b.Date), desc)
+		}
+		return 0
+	})
+}
+
 // imslpSection fills the search's IMSLP results — or the reason there are
 // none, which never fails the page: Mutopia's results are local and stand on
 // their own.
-func (h *Handler) imslpSection(ctx context.Context, q string, data map[string]any) {
+func (h *Handler) imslpSection(ctx context.Context, r *http.Request, q string, data map[string]any) {
 	data["IMSLPSearchURL"] = sheetmusic.IMSLPSearchURL(q)
 	ctx, cancel := context.WithTimeout(ctx, imslpTimeout)
 	defer cancel()
@@ -285,6 +360,7 @@ func (h *Handler) imslpSection(ctx context.Context, q string, data map[string]an
 	}
 	data["IMSLP"] = out
 	data["IMSLPSearched"] = true
+	data["IMSLPList"] = subFreeList(r, imslpCols, "")
 }
 
 func sheetFacets(cat *sheetmusic.Catalog, kind, q string) []freeFacet {
@@ -315,6 +391,12 @@ func (h *Handler) sheetCards(ctx context.Context, lib bookLibrary, pieces []shee
 			PageURL:    p.PageURL(),
 			Licence:    p.Licence,
 			Parts:      p.Zipped(),
+
+			Opus:        p.Opus,
+			Instruments: p.Instruments,
+			Style:       p.Style,
+			Date:        p.Date,
+			Arranger:    p.Arranger,
 		}
 		if dst, err := sheetDestination(lib, p); err == nil {
 			if _, err := os.Stat(dst); err == nil {
