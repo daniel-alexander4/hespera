@@ -16,22 +16,30 @@ package web
 //     the tab takes is copied into the tab's folder, scanned, and listed in
 //     the tab's "Just added" tray. Only for a browser on the machine Hespera
 //     runs on — the only browser whose Downloads folder this machine has.
-//   - uploaded ("Add a file you downloaded"), from any browser.
+//   - uploaded ("Add a file you downloaded"), from any browser. One upload
+//     may carry several files, and a zip that isn't itself a book is unpacked
+//     (one level, flat) for the files the tab takes.
 //
 // Both paths go through one intake: the bytes decide the type (never the
 // name), the file is placed without overwriting anything, then scanned.
+//
+// My books and Free books take the user's own PDFs and EPUBs too
+// (intakeBooks, filed at the library's top level). That kind is upload-only:
+// no link arms the Downloads watcher for it, so it is not in intakeKinds.
 
 import (
+	"archive/zip"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"mime/multipart"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -47,14 +55,17 @@ import (
 // intakeKind is one tab's rules for files coming in.
 type intakeKind struct {
 	Key      string // "comics" | "sheet" — the watcher's kind
-	Folder   string // under the library root
+	Folder   string // under the library root; "" = the root itself
 	Tab      string // the tab's page, where uploads return to
 	MaxBytes int64
 	// Fallback names a file whose own name sanitizes to nothing.
 	Fallback string
 	// Choose / NotIt are the upload's two refusals.
 	Choose, NotIt string
-	// Exts are the names the watcher considers (the bytes still decide).
+	// What is what the tab takes, plural, for a zip holding none of it.
+	What string
+	// Exts are the names the watcher considers, and the zip entries an upload
+	// unpacks (the bytes still decide).
 	Exts []string
 }
 
@@ -62,19 +73,27 @@ var (
 	intakeSheet = intakeKind{
 		Key: "sheet", Folder: sheetmusic.Folder, Tab: "/books/sheet", MaxBytes: maxUploadBytes,
 		Fallback: "Sheet music", Choose: "Choose a PDF file to add.", NotIt: "that file isn't a PDF",
-		Exts: []string{".pdf"},
+		What: "PDFs", Exts: []string{".pdf"},
 	}
 	intakeComics = intakeKind{
 		Key: "comics", Folder: comics.Folder, Tab: "/books/comics", MaxBytes: maxComicBytes,
 		Fallback: "Comic", Choose: "Choose a comic (CBZ, CBR or PDF) to add.",
 		NotIt: "that file isn't a comic (CBZ or CBR) or a PDF",
-		Exts:  []string{".cbz", ".cbr", ".zip", ".rar", ".pdf"},
+		What:  "comics or PDFs", Exts: []string{".cbz", ".cbr", ".zip", ".rar", ".pdf"},
 	}
 	intakeTextbooks = intakeKind{
 		Key: "textbooks", Folder: textbooks.Folder, Tab: "/books/textbooks", MaxBytes: textbooks.MaxPDFBytes,
 		Fallback: "Textbook", Choose: "Choose a textbook (PDF or EPUB) to add.",
 		NotIt: "that file isn't a PDF or an EPUB",
-		Exts:  []string{".pdf", ".epub"},
+		What:  "PDFs or EPUBs", Exts: []string{".pdf", ".epub"},
+	}
+	// intakeBooks is My books' and Free books' upload: the user's own books,
+	// at the library's top level. Upload-only (see the file comment).
+	intakeBooks = intakeKind{
+		Key: "books", Folder: "", Tab: "/books", MaxBytes: textbooks.MaxPDFBytes,
+		Fallback: "Book", Choose: "Choose a book (PDF or EPUB) to add.",
+		NotIt: "that file isn't a PDF or an EPUB",
+		What:  "PDFs or EPUBs", Exts: []string{".pdf", ".epub"},
 	}
 	intakeKinds = map[string]intakeKind{
 		intakeSheet.Key: intakeSheet, intakeComics.Key: intakeComics, intakeTextbooks.Key: intakeTextbooks,
@@ -92,7 +111,7 @@ func (k intakeKind) extFor(p string) (string, error) {
 	if fileIsPDF(p) {
 		return ".pdf", nil
 	}
-	if k.Key == intakeTextbooks.Key && isZipFile(p) {
+	if (k.Key == intakeTextbooks.Key || k.Key == intakeBooks.Key) && isZipFile(p) {
 		if _, err := bookscan.ParseEPUB(p); err == nil {
 			return ".epub", nil
 		}
@@ -167,32 +186,190 @@ func safeBase(name, fallback string) string {
 	return gutenberg.SafeName(strings.TrimSuffix(base, path.Ext(base)), fallback)
 }
 
-// receive copies r into a hidden temp in dir, capped at k.MaxBytes, checks
-// what it is, and places it under name. The temp is gone afterwards either
-// way.
-func (k intakeKind) receive(r io.Reader, dir, name string) (string, error) {
+// errUploadTooBig is a whole upload past maxUploadBatchBytes.
+var errUploadTooBig = fmt.Errorf("that upload is larger than %d GB altogether", maxUploadBatchBytes>>30)
+
+// stage copies r into a hidden temp in dir, reading at most limit+1 bytes, and
+// returns the temp's name and how many bytes it holds. The caller removes it.
+func stage(r io.Reader, dir string, limit int64) (string, int64, error) {
 	tmp, err := os.CreateTemp(dir, ".hespera-dl-*")
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
-	n, err := io.Copy(tmp, io.LimitReader(r, k.MaxBytes+1))
+	n, err := io.Copy(tmp, io.LimitReader(r, limit+1))
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
 	var tooBig *http.MaxBytesError
 	switch {
-	case errors.As(err, &tooBig) || n > k.MaxBytes:
-		return "", fmt.Errorf("that file is larger than %d MB", k.MaxBytes>>20)
+	case errors.As(err, &tooBig):
+		os.Remove(tmp.Name())
+		return "", 0, errUploadTooBig
 	case err != nil:
-		return "", errors.New("the file didn't arrive whole")
+		os.Remove(tmp.Name())
+		return "", 0, errors.New("the file didn't arrive whole")
 	}
+	return tmp.Name(), n, nil
+}
+
+func (k intakeKind) tooBig() error {
+	return fmt.Errorf("that file is larger than %d MB", k.MaxBytes>>20)
+}
+
+// place checks what the staged temp is and links it into dir under name.
+func (k intakeKind) place(tmpName, dir, name string) (string, error) {
 	ext, err := k.extFor(tmpName)
 	if err != nil {
 		return "", err
 	}
 	return placeFile(tmpName, dir, safeBase(name, k.Fallback), ext)
+}
+
+// receive copies r into a hidden temp in dir, capped at k.MaxBytes, checks
+// what it is, and places it under name. The temp is gone afterwards either
+// way.
+func (k intakeKind) receive(r io.Reader, dir, name string) (string, error) {
+	tmpName, n, err := stage(r, dir, k.MaxBytes)
+	if err != nil {
+		if errors.Is(err, errUploadTooBig) {
+			return "", k.tooBig()
+		}
+		return "", err
+	}
+	defer os.Remove(tmpName)
+	if n > k.MaxBytes {
+		return "", k.tooBig()
+	}
+	return k.place(tmpName, dir, name)
+}
+
+// placedFile is one file an upload put in the library.
+type placedFile struct{ name, path string }
+
+// receiveUpload takes one uploaded file: a file the tab takes is placed; a zip
+// that isn't one is unpacked for the files it holds that the tab takes. budget
+// is what is left of the whole upload's bytes, staged and unpacked together.
+// It returns what was placed and what was refused (one line each); err is
+// set only when the upload as a whole can't go on.
+func (k intakeKind) receiveUpload(r io.Reader, dir, name string, budget *int64) ([]placedFile, []string, error) {
+	label := displayName(name)
+	tmpName, n, err := stage(r, dir, *budget)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer os.Remove(tmpName)
+	if n > *budget {
+		return nil, nil, errUploadTooBig
+	}
+	*budget -= n
+	ext, extErr := k.extFor(tmpName)
+	if extErr == nil {
+		if n > k.MaxBytes {
+			return nil, []string{label + ": " + k.tooBig().Error()}, nil
+		}
+		dst, err := placeFile(tmpName, dir, safeBase(name, k.Fallback), ext)
+		if err != nil {
+			return nil, []string{label + ": " + err.Error()}, nil
+		}
+		return []placedFile{{label, dst}}, nil, nil
+	}
+	if !isZipFile(tmpName) {
+		return nil, []string{label + ": " + extErr.Error()}, nil
+	}
+	return k.unpackUpload(tmpName, dir, label, extErr, budget)
+}
+
+// unpackUpload places the files of an uploaded zip that the tab takes:
+// entries named with one of k.Exts, at most maxZipParts of them, each staged
+// through the same cap and check as an upload of its own and filed flat
+// under its base name (so no entry can name a path outside dir). Sizes are
+// counted as the entries decompress, never taken from the zip's headers.
+func (k intakeKind) unpackUpload(zipPath, dir, label string, notIt error, budget *int64) ([]placedFile, []string, error) {
+	zr, err := zip.OpenReader(zipPath)
+	if err != nil {
+		return nil, []string{label + ": " + notIt.Error()}, nil
+	}
+	defer zr.Close()
+	var placed []placedFile
+	var failed []string
+	considered := 0
+	for _, f := range zr.File {
+		entry := strings.ReplaceAll(f.Name, "\\", "/")
+		base := path.Base(entry)
+		if f.FileInfo().IsDir() || strings.HasPrefix(base, ".") || strings.Contains(entry, "__MACOSX/") || !k.takesName(base) {
+			continue
+		}
+		if considered == maxZipParts {
+			failed = append(failed, fmt.Sprintf("%s: only the first %d files in it were added", label, maxZipParts))
+			break
+		}
+		considered++
+		got, why, err := k.unpackEntry(f, dir, base, budget)
+		if err != nil {
+			return placed, failed, err
+		}
+		if why != "" {
+			failed = append(failed, displayName(base)+": "+why)
+			continue
+		}
+		placed = append(placed, placedFile{displayName(base), got})
+	}
+	if considered == 0 {
+		// Nothing in it is named like a file the tab takes: the file itself
+		// is the refusal (a comic sent to Textbooks is not a zip of books).
+		failed = append(failed, fmt.Sprintf("%s: %s, and holds no %s", label, notIt.Error(), k.What))
+	}
+	return placed, failed, nil
+}
+
+// unpackEntry stages and places one zip entry. why is the entry's refusal;
+// err stops the whole upload.
+func (k intakeKind) unpackEntry(f *zip.File, dir, base string, budget *int64) (dst, why string, err error) {
+	rc, err := f.Open()
+	if err != nil {
+		return "", "it couldn't be read from the zip", nil
+	}
+	defer rc.Close()
+	tmpName, n, err := stage(rc, dir, k.MaxBytes)
+	if err != nil {
+		if errors.Is(err, errUploadTooBig) {
+			return "", "", err
+		}
+		return "", "it couldn't be read from the zip", nil
+	}
+	defer os.Remove(tmpName)
+	if n > *budget {
+		return "", "", errUploadTooBig
+	}
+	*budget -= n
+	if n > k.MaxBytes {
+		return "", k.tooBig().Error(), nil
+	}
+	dst, err = k.place(tmpName, dir, base)
+	if err != nil {
+		return "", err.Error(), nil
+	}
+	return dst, "", nil
+}
+
+// takesName reports whether a zip entry's name is one the tab considers.
+func (k intakeKind) takesName(base string) bool {
+	ext := strings.ToLower(path.Ext(base))
+	for _, e := range k.Exts {
+		if ext == e {
+			return true
+		}
+	}
+	return false
+}
+
+// displayName is a file's base name for a message, shortened.
+func displayName(name string) string {
+	base := path.Base(strings.ReplaceAll(name, "\\", "/"))
+	if r := []rune(base); len(r) > 80 {
+		base = string(r[:79]) + "…"
+	}
+	return base
 }
 
 // ingest scans one placed file into lib and leaves its cover to the
@@ -340,9 +517,20 @@ func (h *Handler) booksTextbooksUpload(w http.ResponseWriter, r *http.Request) {
 	h.booksUpload(w, r, intakeTextbooks)
 }
 
-// booksUpload files a file the user downloaded in their browser under the
-// tab's folder in the target library, and opens it. The body is streamed
-// straight into a hidden temp in the destination folder, never held in memory.
+// booksUploadMine is My books' and Free books' upload.
+func (h *Handler) booksUploadMine(w http.ResponseWriter, r *http.Request) {
+	h.booksUpload(w, r, intakeBooks)
+}
+
+// maxUploadBatchBytes bounds one upload: every file in it, and everything
+// unpacked from its zips, together.
+const maxUploadBatchBytes = 4 << 30
+
+// booksUpload files the files the user chose under the tab's folder in the
+// target library. Each body part is streamed straight into a hidden temp in
+// the destination folder, never held in memory. One book added and nothing
+// refused opens it; anything else returns to the tab saying how many were
+// added (?added=) and what wasn't (?error=).
 func (h *Handler) booksUpload(w http.ResponseWriter, r *http.Request, k intakeKind) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -358,54 +546,101 @@ func (h *Handler) booksUpload(w http.ResponseWriter, r *http.Request, k intakeKi
 		fail(upperFirst(err.Error()) + ".")
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, k.MaxBytes+(1<<20))
+	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBatchBytes+(1<<20))
 	mr, err := r.MultipartReader()
 	if err != nil {
 		fail(k.Choose)
 		return
 	}
-	var saved string
+	budget := int64(maxUploadBatchBytes)
+	var added []int64
+	var failed []string
+	files := 0
+parts:
 	for {
 		part, err := mr.NextPart()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			fail("The upload didn't arrive whole.")
-			return
+			failed = append(failed, "the upload didn't arrive whole")
+			break parts
 		}
 		switch part.FormName() {
 		case "back":
 			b, _ := io.ReadAll(io.LimitReader(part, 2048))
 			back = string(b)
 		case "file":
-			if saved != "" || part.FileName() == "" {
-				continue
+			if part.FileName() == "" {
+				break
 			}
-			saved, err = k.receivePart(part, dir)
+			files++
+			placed, refused, err := k.receiveUpload(part, dir, part.FileName(), &budget)
+			failed = append(failed, refused...)
+			for _, p := range placed {
+				id, err := h.ingest(ctx, lib, p.path)
+				if err != nil {
+					slog.Warn("books upload: ingest failed", "kind", k.Key, "path", p.path, "err", err)
+					failed = append(failed, p.name+": saved, but couldn't be added to the library")
+					continue
+				}
+				added = append(added, id)
+			}
 			if err != nil {
-				fail(err.Error())
-				return
+				failed = append(failed, err.Error())
+				part.Close()
+				break parts
 			}
 		}
 		part.Close()
 	}
-	if saved == "" {
+	if files == 0 && len(failed) == 0 {
 		fail(k.Choose)
 		return
 	}
-	bookID, err := h.ingest(ctx, lib, saved)
-	if err != nil {
-		slog.Warn("books upload: ingest failed", "kind", k.Key, "path", saved, "err", err)
-		fail("The file was saved but couldn't be added to the library: " + err.Error())
+	slog.Info("books upload", "kind", k.Key, "library_id", lib.ID, "files", files, "added", len(added), "refused", len(failed))
+	if len(added) == 1 && len(failed) == 0 {
+		http.Redirect(w, r, bookReaderHref(added[0]), http.StatusSeeOther)
 		return
 	}
-	slog.Info("books upload", "kind", k.Key, "library_id", lib.ID, "book_id", bookID)
-	http.Redirect(w, r, bookReaderHref(bookID), http.StatusSeeOther)
+	http.Redirect(w, r, uploadBack(back, k.Tab, len(added), failed), http.StatusSeeOther)
 }
 
-func (k intakeKind) receivePart(part *multipart.Part, dir string) (string, error) {
-	return k.receive(part, dir, part.FileName())
+// uploadBack is the tab an upload returns to, carrying how many books were
+// added and a summary of what was refused.
+func uploadBack(back, def string, added int, failed []string) string {
+	msg := ""
+	if len(failed) > 0 {
+		const show = 5
+		lines := failed
+		if len(lines) > show {
+			lines = lines[:show]
+		}
+		// Lines lead with a file's own name, so they are never capitalised.
+		msg = "Not added: " + strings.Join(lines, "; ")
+		if more := len(failed) - len(lines); more > 0 {
+			msg += fmt.Sprintf("; and %d more", more)
+		}
+		msg += "."
+	}
+	u := booksBack(back, def, msg)
+	if added > 0 {
+		sep := "?"
+		if strings.Contains(u, "?") {
+			sep = "&"
+		}
+		u += sep + "added=" + url.QueryEscape(strconv.Itoa(added))
+	}
+	return u
+}
+
+// uploadAdded is a page's ?added= count, 0 when absent or not a count.
+func uploadAdded(r *http.Request) int {
+	n, err := strconv.Atoi(r.URL.Query().Get("added"))
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
 }
 
 func upperFirst(s string) string {

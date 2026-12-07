@@ -11,6 +11,7 @@
 </div>
 
 {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+{{template "upload-added" .}}
 {{if .HasLibrary}}{{template "incoming-tray" .}}{{end}}
 
 {{if .WorkError}}

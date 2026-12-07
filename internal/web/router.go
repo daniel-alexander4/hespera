@@ -153,6 +153,7 @@ func (h *Handler) Router() http.Handler {
 	mux.HandleFunc("/books", h.booksHome)
 	mux.HandleFunc("/books/view", h.bookView)
 	mux.HandleFunc("/books/delete", h.booksDelete)
+	mux.HandleFunc("/books/upload", h.booksUploadMine)
 	mux.HandleFunc("/books/free", h.booksFree)
 	mux.HandleFunc("/books/free/setup", h.booksFreeSetup)
 	mux.HandleFunc("/books/free/add", h.booksFreeAdd)

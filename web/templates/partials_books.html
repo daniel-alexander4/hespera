@@ -19,12 +19,12 @@
      file picker opens the system's file dialog, which a remote cannot drive. data-turbo="false": a plain multipart post. */}}
 {{define "sheet-upload"}}
 <details class="sheet-upload not-tv">
-  <summary>Add a PDF you downloaded</summary>
+  <summary>Add PDFs you downloaded</summary>
   <form method="post" action="/books/sheet/upload" enctype="multipart/form-data" data-turbo="false" class="sheet-upload-form">
     <input type="hidden" name="back" value="{{.Back}}" />
-    <p class="form-help">Downloaded a score from IMSLP or CPDL on another device? Add it here and it's saved in the <strong>{{.Library.Name}}</strong> library under Sheet Music.</p>
-    <input type="file" name="file" accept="application/pdf,.pdf" class="input" required />
-    <button type="submit" class="btn btn-primary">{{template "icon-plus"}} Add PDF</button>
+    <p class="form-help">Downloaded scores from IMSLP or CPDL, or have your own? Add them here, one or several at a time or as a zip of PDFs, and they're saved in the <strong>{{.Library.Name}}</strong> library under Sheet Music.</p>
+    <input type="file" name="file" accept="application/pdf,.pdf,application/zip,.zip" class="input" multiple required />
+    <button type="submit" class="btn btn-primary">{{template "icon-plus"}} Add PDFs</button>
   </form>
 </details>
 {{end}}
@@ -32,12 +32,12 @@
 {{/* "Add a comic": Sheet music's upload, for Comics. */}}
 {{define "comics-upload"}}
 <details class="sheet-upload not-tv">
-  <summary>Add a comic you downloaded</summary>
+  <summary>Add comics you downloaded</summary>
   <form method="post" action="/books/comics/upload" enctype="multipart/form-data" data-turbo="false" class="sheet-upload-form">
     <input type="hidden" name="back" value="{{.Back}}" />
-    <p class="form-help">Downloaded a comic on another device? Add it here (CBZ, CBR or PDF) and it's saved in the <strong>{{.Library.Name}}</strong> library under Comics.</p>
-    <input type="file" name="file" accept=".cbz,.cbr,.zip,.rar,.pdf,application/pdf,application/zip,application/vnd.comicbook+zip,application/vnd.comicbook-rar" class="input" required />
-    <button type="submit" class="btn btn-primary">{{template "icon-plus"}} Add comic</button>
+    <p class="form-help">Downloaded comics, or have your own? Add them here (CBZ, CBR or PDF), one or several at a time or as a zip of them, and they're saved in the <strong>{{.Library.Name}}</strong> library under Comics.</p>
+    <input type="file" name="file" accept=".cbz,.cbr,.zip,.rar,.pdf,application/pdf,application/zip,application/vnd.comicbook+zip,application/vnd.comicbook-rar" class="input" multiple required />
+    <button type="submit" class="btn btn-primary">{{template "icon-plus"}} Add comics</button>
   </form>
 </details>
 {{end}}
@@ -45,14 +45,35 @@
 {{/* "Add a textbook": Sheet music's upload, for Textbooks. */}}
 {{define "textbooks-upload"}}
 <details class="sheet-upload not-tv">
-  <summary>Add a textbook you downloaded</summary>
+  <summary>Add textbooks you downloaded</summary>
   <form method="post" action="/books/textbooks/upload" enctype="multipart/form-data" data-turbo="false" class="sheet-upload-form">
     <input type="hidden" name="back" value="{{.Back}}" />
-    <p class="form-help">Downloaded a textbook on another device? Add it here (PDF or EPUB) and it's saved in the <strong>{{.Library.Name}}</strong> library under Textbooks.</p>
-    <input type="file" name="file" accept=".pdf,.epub,application/pdf,application/epub+zip" class="input" required />
-    <button type="submit" class="btn btn-primary">{{template "icon-plus"}} Add textbook</button>
+    <p class="form-help">Downloaded textbooks, or have your own? Add them here (PDF or EPUB), one or several at a time or as a zip of them, and they're saved in the <strong>{{.Library.Name}}</strong> library under Textbooks.</p>
+    <input type="file" name="file" accept=".pdf,.epub,.zip,application/pdf,application/epub+zip,application/zip" class="input" multiple required />
+    <button type="submit" class="btn btn-primary">{{template "icon-plus"}} Add textbooks</button>
   </form>
 </details>
+{{end}}
+
+{{/* "Add your own books": My books' and Free books' upload, the same form
+     filed at the top of the library (intakeBooks). */}}
+{{define "books-upload"}}
+<details class="sheet-upload not-tv">
+  <summary>Add your own books</summary>
+  <form method="post" action="/books/upload" enctype="multipart/form-data" data-turbo="false" class="sheet-upload-form">
+    <input type="hidden" name="back" value="{{.Back}}" />
+    <p class="form-help">Have PDFs or EPUBs of your own? Add them here, one or several at a time or as a zip of them, and they're saved in the <strong>{{.Library.Name}}</strong> library.</p>
+    <input type="file" name="file" accept=".pdf,.epub,.zip,application/pdf,application/epub+zip,application/zip" class="input" multiple required />
+    <button type="submit" class="btn btn-primary">{{template "icon-plus"}} Add books</button>
+  </form>
+</details>
+{{end}}
+
+{{/* What an upload of several files added (?added=), beside the page's error
+     line, which carries what it refused. Pass the page's data; "mine" is
+     true on My books, which needs no link to itself. */}}
+{{define "upload-added"}}
+{{if .Added}}<p class="form-help upload-added" role="status">{{template "icon-check"}} Added {{.Added}} {{if eq .Added 1}}book{{else}}books{{end}}.{{if ne .Back "/books"}} <a href="/books">See them in My books</a>{{end}}</p>{{end}}
 {{end}}
 
 {{/* The "Just added" tray: files the user downloaded in their own browser,

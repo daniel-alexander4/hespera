@@ -73,6 +73,7 @@
 </div>
 
 {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+{{template "upload-added" .}}
 
 {{if .Heading}}
 <div class="free-heading">
@@ -111,6 +112,8 @@
 </div>
 {{template "grid-pager" .Page}}
 {{end}}
+
+{{template "books-upload" .}}
 
 <form method="post" action="/books/free/refresh" class="free-catalog-note">
   <input type="hidden" name="back" value="{{$.Back}}" />

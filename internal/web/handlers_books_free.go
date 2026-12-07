@@ -300,6 +300,7 @@ func (h *Handler) booksFree(w http.ResponseWriter, r *http.Request) {
 		"FreeTab":    true,
 		"Query":      q,
 		"Error":      r.URL.Query().Get("error"),
+		"Added":      uploadAdded(r),
 		"Back":       freeBackURL(r),
 	}
 	if !hasLib || !ready {
@@ -448,6 +449,7 @@ func (h *Handler) freeCards(ctx context.Context, lib bookLibrary, cards []gutenb
 func freeBackURL(r *http.Request) string {
 	v := r.URL.Query()
 	v.Del("error")
+	v.Del("added")
 	v.Del("grid")
 	if len(v) == 0 {
 		return "/books/free"

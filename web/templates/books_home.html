@@ -1,6 +1,8 @@
 {{define "content"}}
 {{template "books-tabs" ""}}
 {{if .Deleted}}<p class="form-help book-deleted" role="status">Deleted “{{.Deleted}}”.</p>{{end}}
+{{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+{{template "upload-added" .}}
 {{if .LibraryEmpty}}
 <div class="empty-state">
   <p>You don't have any books yet.</p>
@@ -13,6 +15,7 @@
 </div>
 {{template "grid-pager" .Page}}
 {{end}}
+{{if .Library}}{{template "books-upload" .}}{{end}}
 {{end}}
 
 {{/* Book cards, factored out so the full page and the ?grid=1 fragment render

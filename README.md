@@ -950,9 +950,9 @@ Hespera has **no authentication layer, by design** — it is a single-machine
 media app, and in app mode it is only reachable from your own computer.
 That means anyone who can reach the port in server mode has *full* access:
 not just playback, but the tag editor (writes into your music files), the
-integrity auto-repair (the one path that rewrites media files), Free books,
-Textbooks, Sheet music and Comics (download or upload new files into your
-Books library),
+integrity auto-repair (the one path that rewrites media files), every Books
+tab (download or upload new files into your Books library, several at a time
+or as a zip),
 settings, and shutdown. Watching the Downloads folder can only be switched on
 from the machine Hespera runs on. The built-in CSRF guard and Host check stop hostile web pages,
 not direct network peers. The Host check refuses any request addressed to a

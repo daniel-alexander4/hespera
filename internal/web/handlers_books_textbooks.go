@@ -107,6 +107,7 @@ func (h *Handler) booksTextbooks(w http.ResponseWriter, r *http.Request) {
 		"Title":      "Textbooks",
 		"Q":          q,
 		"Error":      r.URL.Query().Get("error"),
+		"Added":      uploadAdded(r),
 		"Back":       back,
 	}
 	if !hasLib || !h.openstax.Ready() {

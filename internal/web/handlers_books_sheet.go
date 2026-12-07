@@ -174,6 +174,7 @@ func (h *Handler) booksSheet(w http.ResponseWriter, r *http.Request) {
 		"Title":      "Sheet music",
 		"Query":      q,
 		"Error":      r.URL.Query().Get("error"),
+		"Added":      uploadAdded(r),
 		"Back":       sheetBackURL(r),
 	}
 	if !hasLib || cat == nil {
@@ -380,6 +381,7 @@ func pdfsByName(dir string) []string {
 func sheetBackURL(r *http.Request) string {
 	v := r.URL.Query()
 	v.Del("error")
+	v.Del("added")
 	v.Del("grid")
 	if len(v) == 0 {
 		return r.URL.Path
@@ -416,6 +418,7 @@ func (h *Handler) booksSheetIMSLP(w http.ResponseWriter, r *http.Request) {
 		"WorkURL":    sheetmusic.WorkURL(title),
 		"Back":       sheetBackURL(r),
 		"Error":      r.URL.Query().Get("error"),
+		"Added":      uploadAdded(r),
 	}
 	libs, err := h.bookLibraries(ctx)
 	if err != nil {

@@ -541,7 +541,7 @@ func TestSheetMusicRealTemplates(t *testing.T) {
 	}
 	for _, q := range []string{"", "q=bach", "q=zzzz", "style=Baroque", url.Values{"composer": {"J. S. Bach (1685–1750)"}}.Encode()} {
 		body := render("/books/sheet", q, h.booksSheet)
-		if !strings.Contains(body, "Sheet music") || !strings.Contains(body, "Add a PDF you downloaded") {
+		if !strings.Contains(body, "Sheet music") || !strings.Contains(body, "Add PDFs you downloaded") {
 			t.Fatalf("?%s: tab or upload missing", q)
 		}
 		if q == "q=bach" && (!strings.Contains(body, "From IMSLP") || !strings.Contains(body, "Search CPDL for") || !strings.Contains(body, "BachJS/air/air-preview.svg")) {

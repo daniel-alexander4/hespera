@@ -105,6 +105,7 @@ func (h *Handler) booksComics(w http.ResponseWriter, r *http.Request) {
 		"Title":      "Comics",
 		"Q":          q,
 		"Error":      r.URL.Query().Get("error"),
+		"Added":      uploadAdded(r),
 		"Back":       back,
 	}
 	if !hasLib || !h.episodes.Ready() {

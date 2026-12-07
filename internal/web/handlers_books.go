@@ -74,19 +74,31 @@ func (h *Handler) booksHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var libs int
-	_ = h.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM libraries WHERE type='books'").Scan(&libs)
+	libs, err := h.bookLibraries(ctx)
+	if err != nil {
+		httpError(w, 500, "internal server error", "load book libraries failed", "handler", "booksHome", "err", err)
+		return
+	}
 	// The empty state covers no book at all, whether or not a Books library
 	// exists: Free books, Sheet music and Comics each create an empty one at
 	// Set up, and an empty grid rendered as a blank page (Pi 5 TV, 2026-12-05).
-	h.render(w, "books_home.html", map[string]any{
+	data := map[string]any{
 		"Breadcrumb":   []crumb{bcHome},
 		"Title":        "Books",
 		"Cards":        cards,
 		"Page":         nav,
-		"LibraryEmpty": libs == 0 || total == 0,
+		"LibraryEmpty": len(libs) == 0 || total == 0,
 		"Deleted":      r.URL.Query().Get("deleted"),
-	})
+		"Error":        r.URL.Query().Get("error"),
+		"Added":        uploadAdded(r),
+		"Back":         "/books",
+	}
+	// The upload needs a library to file into; the empty state still offers
+	// it, since a first book is exactly what it is for.
+	if lib, ok := h.freeTarget(ctx, libs); ok {
+		data["Library"] = lib
+	}
+	h.render(w, "books_home.html", data)
 }
 
 type bookRow struct {

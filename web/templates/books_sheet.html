@@ -63,6 +63,7 @@
 </div>
 
 {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+{{template "upload-added" .}}
 
 {{if .Heading}}
 <div class="free-heading">
