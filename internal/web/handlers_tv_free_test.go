@@ -31,6 +31,7 @@ type fakeArchive struct {
 	files     map[string][]iarchive.File
 	bodies    map[string][]byte // "<id>/<name>" → bytes
 	searches  []string
+	sorts     []string
 	pages     []int
 	total     int
 	downloads []string
@@ -38,10 +39,11 @@ type fakeArchive struct {
 	gate      chan struct{} // when set, downloads wait for it
 }
 
-func (f *fakeArchive) record(q string, page int) {
+func (f *fakeArchive) record(q, sort string, page int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.searches = append(f.searches, q)
+	f.sorts = append(f.sorts, sort)
 	f.pages = append(f.pages, page)
 }
 
@@ -96,8 +98,8 @@ type fakeOCW struct {
 	courses []ocw.Course
 }
 
-func (f *fakeOCW) Search(ctx context.Context, q string, n, page int) ([]ocw.Course, int, error) {
-	f.record(q, page)
+func (f *fakeOCW) Search(ctx context.Context, q, sort string, n, page int) ([]ocw.Course, int, error) {
+	f.record(q, sort, page)
 	return f.courses, max(f.total, len(f.courses)), nil
 }
 
@@ -115,8 +117,8 @@ type fakePrelinger struct {
 	films []prelinger.Film
 }
 
-func (f *fakePrelinger) Search(ctx context.Context, q string, n, page int) ([]prelinger.Film, int, error) {
-	f.record(q, page)
+func (f *fakePrelinger) Search(ctx context.Context, q, sort string, n, page int) ([]prelinger.Film, int, error) {
+	f.record(q, sort, page)
 	return f.films, max(f.total, len(f.films)), nil
 }
 

@@ -25,6 +25,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -52,14 +53,14 @@ const (
 // ocwFetcher and prelingerFetcher are the seams between the handlers and
 // archive.org. Handler fields, so no test makes a live request.
 type ocwFetcher interface {
-	Search(ctx context.Context, q string, n, page int) ([]ocw.Course, int, error)
+	Search(ctx context.Context, q, sort string, n, page int) ([]ocw.Course, int, error)
 	Lookup(ctx context.Context, id string) (ocw.Course, bool, error)
 	Files(ctx context.Context, id string) ([]iarchive.File, error)
 	Download(ctx context.Context, id, name string, w io.Writer, max int64) error
 }
 
 type prelingerFetcher interface {
-	Search(ctx context.Context, q string, n, page int) ([]prelinger.Film, int, error)
+	Search(ctx context.Context, q, sort string, n, page int) ([]prelinger.Film, int, error)
 	Lookup(ctx context.Context, id string) (prelinger.Film, bool, error)
 	Files(ctx context.Context, id string) ([]iarchive.File, error)
 	Download(ctx context.Context, id, name string, w io.Writer, max int64) error
@@ -112,6 +113,7 @@ func (h *Handler) setCourseState(id string, update func(*courseAdd)) {
 // courseCard, catalogCard and filmCard are one result on the page.
 type courseCard struct {
 	ocw.Course
+	Href              string
 	InLibrary, Adding bool
 }
 
@@ -137,6 +139,71 @@ type filmCard struct {
 	prelinger.Film
 	InLibrary, Downloading bool
 	FileID                 int64
+	// Back is the page an Add returns to without JavaScript.
+	Back string
+}
+
+// DownloadsText is the course's or film's download count for the list, ""
+// when the archive gave none.
+func (c courseCard) DownloadsText() string { return freeShowCount(c.Downloads) }
+func (f filmCard) DownloadsText() string   { return freeShowCount(f.Downloads) }
+
+// freeShowCount is n with its thousands separated by commas, "" for 0.
+func freeShowCount(n int64) string {
+	if n <= 0 {
+		return ""
+	}
+	d := strconv.FormatInt(n, 10)
+	var b strings.Builder
+	for i, r := range d {
+		if i > 0 && (len(d)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// The list view's columns (free_list.go). The archive's searches keep their
+// own order, most watched first, until a heading is picked; the archive then
+// sorts the whole result, not one page of it. A fixed list sorts by title.
+var (
+	ocwCols = []listCol{
+		{Label: "Course", Key: "title"},
+		{Label: "Year", Key: "year", Num: true, Desc: true},
+		{Label: "Downloads", Key: "downloads", Num: true, Desc: true},
+		{},
+	}
+	prelingerCols = []listCol{
+		{Label: "Title", Key: "title"},
+		{Label: "Year", Key: "year", Num: true, Desc: true},
+		{Label: "Length", Num: true},
+		{Label: "Downloads", Key: "downloads", Num: true, Desc: true},
+		{},
+	}
+	catalogCourseCols = []listCol{
+		{Label: "Course", Key: "title"},
+		{Label: "Lecturer", Key: "lecturer"},
+		{Label: "Lectures", Key: "lectures", Num: true, Desc: true},
+		{Label: "Size", Key: "size", Num: true, Desc: true},
+		{},
+	}
+)
+
+func sortCatalogCards(cards []catalogCard, key string, desc bool) {
+	slices.SortStableFunc(cards, func(a, b catalogCard) int {
+		switch key {
+		case "title":
+			return cmpText(a.Title, b.Title, desc)
+		case "lecturer":
+			return cmpText(a.Lecturer, b.Lecturer, desc)
+		case "lectures":
+			return cmpNum(len(a.Lectures), len(b.Lectures), desc)
+		case "size":
+			return cmpNum(a.Size(), b.Size(), desc)
+		}
+		return 0
+	})
 }
 
 // freeShowsSource reads ?src=: Prelinger, or one of the course sources (MIT
@@ -190,8 +257,12 @@ func (h *Handler) tvFree(w http.ResponseWriter, r *http.Request) {
 	data["Library"] = lib
 	if s, ok := opencourses.SourceByKey(src); ok {
 		// A fixed list: every course, from the binary.
+		fl := newFreeList(w, r, catalogCourseCols, "title")
+		cards := h.catalogCards(lib, s)
+		sortCatalogCards(cards, fl.Sort, fl.Desc)
+		data["FreeList"] = fl
 		data["Catalog"] = s
-		data["CatalogCourses"] = h.catalogCards(lib, s)
+		data["CatalogCourses"] = cards
 		data["Back"] = "/tv/free?src=" + src
 		h.render(w, "tv_free.html", data)
 		return
@@ -201,21 +272,41 @@ func (h *Handler) tvFree(w http.ResponseWriter, r *http.Request) {
 	if !searching {
 		q = ""
 	}
+	cols := ocwCols
+	if src == "prelinger" {
+		cols = prelingerCols
+	}
+	fl := newFreeList(w, r, cols, "")
+	data["FreeList"] = fl
+	order := iarchive.SortParam(fl.Sort, fl.Desc)
 	page := pageParam(r)
 	query := url.Values{"src": {src}, "q": {q}}
-	data["Back"] = withPage("/tv/free?"+encodeNonEmpty(query), page)
+	if fl.Sort != "" {
+		dir := "asc"
+		if fl.Desc {
+			dir = "desc"
+		}
+		query.Set("sort", fl.Sort)
+		query.Set("dir", dir)
+	}
+	back := withPage("/tv/free?"+encodeNonEmpty(query), page)
+	data["Back"] = back
 	sctx, cancel := context.WithTimeout(ctx, freeShowsSearchTimeout)
 	defer cancel()
 	var total int
 	if src == "ocw" {
 		var courses []ocw.Course
-		courses, total, err = h.ocwClient().Search(sctx, q, listPageSize, page)
+		courses, total, err = h.ocwClient().Search(sctx, q, order, listPageSize, page)
 		data["Courses"] = h.courseCards(lib, courses)
 		data["ArchiveSearchURL"] = "https://" + iarchive.Host + "/search?" + url.Values{"query": {q}, "and[]": {`uploader:"ocw-prod@mit.edu"`}}.Encode()
 	} else {
 		var films []prelinger.Film
-		films, total, err = h.prelingerClient().Search(sctx, q, listPageSize, page)
-		data["Films"] = h.filmCards(ctx, lib, films)
+		films, total, err = h.prelingerClient().Search(sctx, q, order, listPageSize, page)
+		cards := h.filmCards(ctx, lib, films)
+		for i := range cards {
+			cards[i].Back = back
+		}
+		data["Films"] = cards
 		data["ArchiveSearchURL"] = "https://" + iarchive.Host + "/search?" + url.Values{"query": {q}, "and[]": {`collection:"prelinger"`}}.Encode()
 	}
 	if err != nil {
@@ -240,7 +331,7 @@ func encodeNonEmpty(v url.Values) string {
 func (h *Handler) courseCards(lib bookLibrary, courses []ocw.Course) []courseCard {
 	out := make([]courseCard, 0, len(courses))
 	for _, c := range courses {
-		card := courseCard{Course: c, Adding: h.courseState(courseStateKey("ocw", c.ID)).Running}
+		card := courseCard{Course: c, Href: courseHref("ocw", c.ID), Adding: h.courseState(courseStateKey("ocw", c.ID)).Running}
 		if dir, err := courseDir(lib, c); err == nil {
 			if _, err := os.Stat(dir); err == nil {
 				card.InLibrary = true

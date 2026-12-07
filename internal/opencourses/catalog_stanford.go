@@ -6,7 +6,8 @@ package opencourses
 var stanfordCourses = []Course{
 	{
 		Key: "CS106A", Title: "Stanford CS106A: Programming Methodology",
-		Page: "https://see.stanford.edu/Course/CS106A",
+		Lecturer: "Mehran Sahami",
+		Page:     "https://see.stanford.edu/Course/CS106A",
 		Lectures: []Lecture{
 			{N: 1, Title: "Welcome to CS106A", URL: "https://see.stanford.edu/videos/courses/see/CS106A/CS106A-lecture01.mp4", Size: 804463829},
 			{N: 2, Title: "Handout Information", URL: "https://see.stanford.edu/videos/courses/see/CS106A/CS106A-lecture02.mp4", Size: 780746367},
@@ -40,7 +41,8 @@ var stanfordCourses = []Course{
 	},
 	{
 		Key: "CS106B", Title: "Stanford CS106B: Programming Abstractions",
-		Page: "https://see.stanford.edu/Course/CS106B",
+		Lecturer: "Julie Zelenski",
+		Page:     "https://see.stanford.edu/Course/CS106B",
 		Lectures: []Lecture{
 			{N: 1, Title: "About the CS106 Series at Stanford", URL: "https://see.stanford.edu/videos/courses/see/CS106B/CS106B-lecture01.mp4", Size: 695205969},
 			{N: 2, Title: "Similarity between C++ & Java: - syntax - variable types - operators - control structures", URL: "https://see.stanford.edu/videos/courses/see/CS106B/CS106B-lecture02.mp4", Size: 707351169},
@@ -73,7 +75,8 @@ var stanfordCourses = []Course{
 	},
 	{
 		Key: "CS107", Title: "Stanford CS107: Programming Paradigms",
-		Page: "https://see.stanford.edu/Course/CS107",
+		Lecturer: "Jerry Cain",
+		Page:     "https://see.stanford.edu/Course/CS107",
 		Lectures: []Lecture{
 			{N: 1, Title: "Administrative Details", URL: "https://see.stanford.edu/videos/courses/see/CS107/CS107-lecture01.mp4", Size: 281192594},
 			{N: 2, Title: "C/C++ Data Types - Interpretations", URL: "https://see.stanford.edu/videos/courses/see/CS107/CS107-lecture02.mp4", Size: 824584942},
@@ -106,7 +109,8 @@ var stanfordCourses = []Course{
 	},
 	{
 		Key: "CS223A", Title: "Stanford CS223A: Introduction to Robotics",
-		Page: "https://see.stanford.edu/Course/CS223A",
+		Lecturer: "Oussama Khatib",
+		Page:     "https://see.stanford.edu/Course/CS223A",
 		Lectures: []Lecture{
 			{N: 1, Title: "Course Overview", URL: "https://see.stanford.edu/videos/courses/see/CS223A/CS223A-lecture01.mp4", Size: 939078669},
 			{N: 2, Title: "Spatial Descriptions", URL: "https://see.stanford.edu/videos/courses/see/CS223A/CS223A-lecture02.mp4", Size: 1095153579},
@@ -128,7 +132,8 @@ var stanfordCourses = []Course{
 	},
 	{
 		Key: "CS229", Title: "Stanford CS229: Machine Learning",
-		Page: "https://see.stanford.edu/Course/CS229",
+		Lecturer: "Andrew Ng",
+		Page:     "https://see.stanford.edu/Course/CS229",
 		Lectures: []Lecture{
 			{N: 1, Title: "The Motivation & Applications of Machine Learning", URL: "https://see.stanford.edu/videos/courses/see/CS229/CS229-lecture01.mp4", Size: 1109238288},
 			{N: 2, Title: "An Application of Supervised Learning - Autonomous Deriving", URL: "https://see.stanford.edu/videos/courses/see/CS229/CS229-lecture02.mp4", Size: 1231944198},
@@ -154,7 +159,8 @@ var stanfordCourses = []Course{
 	},
 	{
 		Key: "EE261", Title: "Stanford EE261: The Fourier Transform and its Applications",
-		Page: "https://see.stanford.edu/Course/EE261",
+		Lecturer: "Brad Osgood",
+		Page:     "https://see.stanford.edu/Course/EE261",
 		Lectures: []Lecture{
 			{N: 1, Title: "Previous Knowledge Recommended (Matlab)", URL: "https://see.stanford.edu/videos/courses/see/EE261/EE261-lecture01.mp4", Size: 842238732},
 			{N: 2, Title: "Periodicity; How Sine And Cosine Can Be Used To Model More Complex Functions", URL: "https://see.stanford.edu/videos/courses/see/EE261/EE261-lecture02.mp4", Size: 855187453},
@@ -190,7 +196,8 @@ var stanfordCourses = []Course{
 	},
 	{
 		Key: "EE263", Title: "Stanford EE263: Introduction to Linear Dynamical Systems",
-		Page: "https://see.stanford.edu/Course/EE263",
+		Lecturer: "Stephen Boyd",
+		Page:     "https://see.stanford.edu/Course/EE263",
 		Lectures: []Lecture{
 			{N: 1, Title: "Overview Of Linear Dynamical Systems", URL: "https://see.stanford.edu/videos/courses/see/EE263/EE263-lecture01.mp4", Size: 1240427545},
 			{N: 2, Title: "Linear Functions (Continued)", URL: "https://see.stanford.edu/videos/courses/see/EE263/EE263-lecture02.mp4", Size: 1064117822},
@@ -216,7 +223,8 @@ var stanfordCourses = []Course{
 	},
 	{
 		Key: "EE364A", Title: "Stanford EE364A: Convex Optimization I",
-		Page: "https://see.stanford.edu/Course/EE364A",
+		Lecturer: "Stephen Boyd",
+		Page:     "https://see.stanford.edu/Course/EE364A",
 		Lectures: []Lecture{
 			{N: 1, Title: "Introduction", URL: "https://see.stanford.edu/videos/courses/see/EE364A/EE364A-lecture01.mp4", Size: 1301111694},
 			{N: 2, Title: "Guest Lecturer: Jacob Mattingley", URL: "https://see.stanford.edu/videos/courses/see/EE364A/EE364A-lecture02.mp4", Size: 1241618512},
@@ -241,7 +249,8 @@ var stanfordCourses = []Course{
 	},
 	{
 		Key: "EE364B", Title: "Stanford EE364B: Convex Optimization II",
-		Page: "https://see.stanford.edu/Course/EE364B",
+		Lecturer: "Stephen Boyd",
+		Page:     "https://see.stanford.edu/Course/EE364B",
 		Lectures: []Lecture{
 			{N: 1, Title: "Course Logistics", URL: "https://see.stanford.edu/videos/courses/see/EE364B/EE364B-lecture01.mp4", Size: 995254560},
 			{N: 2, Title: "Recap: Subgradients", URL: "https://see.stanford.edu/videos/courses/see/EE364B/EE364B-lecture02.mp4", Size: 1089589773},

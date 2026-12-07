@@ -167,10 +167,21 @@ def cs50_course(key, title):
 
 # ---------------------------------------------------------------- Stanford
 
-STANFORD = ["CS106A", "CS106B", "CS107", "CS223A", "CS229", "EE261", "EE263", "EE364A", "EE364B"]
+# (code, lecturer): the instructor each course page names (read 2026-12-07).
+STANFORD = [
+    ("CS106A", "Mehran Sahami"),
+    ("CS106B", "Julie Zelenski"),
+    ("CS107", "Jerry Cain"),
+    ("CS223A", "Oussama Khatib"),
+    ("CS229", "Andrew Ng"),
+    ("EE261", "Brad Osgood"),
+    ("EE263", "Stephen Boyd"),
+    ("EE364A", "Stephen Boyd"),
+    ("EE364B", "Stephen Boyd"),
+]
 
 
-def stanford_course(code):
+def stanford_course(code, lecturer):
     base = f"https://see.stanford.edu/Course/{code}"
     page = fetch(base)
     heads = [text(x) for x in re.findall(r"<h[1-4][^>]*>(.*?)</h[1-4]>", page, re.S)]
@@ -193,7 +204,7 @@ def stanford_course(code):
             raise RuntimeError(f"{base}/{lid}: no {want}")
         url = "https://see.stanford.edu" + want
         lectures.append({"n": i + 1, "title": lt, "url": url, "srt": "", "size": head_size(url)})
-    return {"key": code, "title": title, "lecturer": "", "page": base, "lectures": lectures}
+    return {"key": code, "title": title, "lecturer": lecturer, "page": base, "lectures": lectures}
 
 
 # ---------------------------------------------------------------- output

@@ -212,3 +212,14 @@ func TestFetchHoldsTheAnswerToItsLengthAndItsHost(t *testing.T) {
 		t.Fatalf("a URL off the hosts was fetched: %v %q", err, b.String())
 	}
 }
+
+// Every video course names its lecturer: the list view has a column for it.
+func TestEveryVideoCourseNamesItsLecturer(t *testing.T) {
+	for _, s := range Sources {
+		for _, c := range s.Courses {
+			if strings.TrimSpace(c.Lecturer) == "" {
+				t.Errorf("%s %s has no lecturer", s.Key, c.Key)
+			}
+		}
+	}
+}

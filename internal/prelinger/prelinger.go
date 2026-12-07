@@ -104,10 +104,11 @@ type Client struct {
 // NewClient builds the client; userAgent names the app and its project page.
 func NewClient(userAgent string) *Client { return &Client{IA: iarchive.NewClient(userAgent)} }
 
-// Search is page page (from 1) of the most watched films whose title holds
-// q's words — all of them when q has none — n to a page, with how many match.
-func (c *Client) Search(ctx context.Context, q string, n, page int) ([]Film, int, error) {
-	docs, total, err := c.IA.SearchPage(ctx, Filter, iarchive.Terms(q), n, page)
+// Search is page page (from 1) of the films whose title holds q's words —
+// all of them when q has none — n to a page, with how many match. sort is an
+// iarchive.SortParam value; "" is most watched first.
+func (c *Client) Search(ctx context.Context, q, sort string, n, page int) ([]Film, int, error) {
+	docs, total, err := c.IA.SearchSorted(ctx, Filter, iarchive.Terms(q), sort, n, page)
 	if err != nil {
 		return nil, 0, err
 	}
