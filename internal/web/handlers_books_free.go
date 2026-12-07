@@ -221,6 +221,35 @@ type freeCard struct {
 	Back string
 }
 
+// gutenbergLanguageNames names the catalog's two-letter codes, the languages
+// Gutenberg holds more than a handful of books in. A code not here is shown
+// as it is.
+var gutenbergLanguageNames = map[string]string{
+	"en": "English", "fr": "French", "de": "German", "fi": "Finnish", "nl": "Dutch",
+	"it": "Italian", "es": "Spanish", "pt": "Portuguese", "hu": "Hungarian", "zh": "Chinese",
+	"el": "Greek", "grc": "Ancient Greek", "la": "Latin", "sv": "Swedish", "eo": "Esperanto",
+	"da": "Danish", "ca": "Catalan", "pl": "Polish", "tl": "Tagalog", "ja": "Japanese",
+	"no": "Norwegian", "cy": "Welsh", "ru": "Russian", "cs": "Czech", "is": "Icelandic",
+	"he": "Hebrew", "ga": "Irish", "ro": "Romanian", "af": "Afrikaans", "ang": "Old English",
+}
+
+// gutenbergLanguages is a book's ";"-separated codes as names, "en; fr" →
+// "English, French".
+func gutenbergLanguages(codes string) string {
+	var out []string
+	for _, c := range strings.Split(codes, ";") {
+		c = strings.TrimSpace(c)
+		if c == "" {
+			continue
+		}
+		if n, ok := gutenbergLanguageNames[strings.ToLower(c)]; ok {
+			c = n
+		}
+		out = append(out, c)
+	}
+	return strings.Join(out, ", ")
+}
+
 // freeBookCols is Free books' list. Lived sorts by birth year, Released by
 // the date the book joined Gutenberg, newest first on the first click.
 var freeBookCols = []listCol{
@@ -472,7 +501,7 @@ func (h *Handler) freeCards(ctx context.Context, lib bookLibrary, cards []gutenb
 			Author:   gutenberg.DisplayName(c.Author),
 			CoverURL: gutenberg.CoverURL(c.ID),
 			Lived:    lived,
-			Language: strings.ReplaceAll(c.Language, ";", ", "),
+			Language: gutenbergLanguages(c.Language),
 			Subject:  c.Subject,
 			Released: gutenberg.IssuedYear(c.Issued),
 			Back:     back,

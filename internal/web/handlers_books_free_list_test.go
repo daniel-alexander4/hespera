@@ -122,11 +122,11 @@ func TestFreeBooksListViewShowsTheColumns(t *testing.T) {
 
 	_, cells := listRows(body)
 	for id, want := range map[string]string{
-		"1342": "Pride and Prejudice|Jane Austen|1775–1817|en|Courtship -- Fiction|1998|Add",
-		"1497": "The Republic|Plato|428?–348? BCE|en|Utopias|1998|Add",
-		"70":   "Old Tales|John Doe|?–1850|en, fr|—|2004|Add",
-		"71":   "Two Hands|Ann Smith|1800?–1870|en|Poetry|—|Add",
-		"72":   "Nobody's Book|Anonymous|—|en|Folklore|2011|Add",
+		"1342": "Pride and Prejudice|Jane Austen|1775–1817|English|Courtship -- Fiction|1998|Add",
+		"1497": "The Republic|Plato|428?–348? BCE|English|Utopias|1998|Add",
+		"70":   "Old Tales|John Doe|?–1850|English, French|—|2004|Add",
+		"71":   "Two Hands|Ann Smith|1800?–1870|English|Poetry|—|Add",
+		"72":   "Nobody's Book|Anonymous|—|English|Folklore|2011|Add",
 	} {
 		if got := strings.Join(cells[id], "|"); got != want {
 			t.Errorf("row %s = %q, want %q", id, got, want)
@@ -209,7 +209,7 @@ func TestFreeBooksRefillsAnOldCatalog(t *testing.T) {
 
 	h, fake := realFreeListHandler(t, dataDir, false)
 	_, cells := listRows(renderFree(t, h, "view=list&category=Novels"))
-	if got := strings.Join(cells["1342"], "|"); got != "Pride and Prejudice|Jane Austen|1775–1817|en|—|—|Add" {
+	if got := strings.Join(cells["1342"], "|"); got != "Pride and Prejudice|Jane Austen|1775–1817|English|—|—|Add" {
 		t.Fatalf("old catalog row = %q (Released and Subject unknown until the refill)", got)
 	}
 	waitForJobTerminal(t, h.db, gutenbergCatalogJob)
@@ -224,5 +224,15 @@ func TestFreeBooksRefillsAnOldCatalog(t *testing.T) {
 	waitForJobTerminal(t, h.db, gutenbergCatalogJob)
 	if c, _ := fake.calls(); c != 1 {
 		t.Fatalf("a refilled catalog was downloaded again (%d)", c)
+	}
+}
+
+func TestGutenbergLanguagesAreNamed(t *testing.T) {
+	for in, want := range map[string]string{
+		"en": "English", "en; fr": "English, French", "FR": "French", "xx": "xx", "": "", "de;;la": "German, Latin",
+	} {
+		if got := gutenbergLanguages(in); got != want {
+			t.Errorf("%q = %q, want %q", in, got, want)
+		}
 	}
 }
