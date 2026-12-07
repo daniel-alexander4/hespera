@@ -2797,6 +2797,12 @@ code {
   display: flex; align-items: center; justify-content: center;
 }
 .book-reader[data-fit="page"] .book-reader-page { max-width: 100%; max-height: 100%; width: auto; height: auto; }
+/* A zoom level (book_reader.js sets the page's width): the stage keeps the
+   fit-page height and scrolls both ways. */
+.book-reader[data-fit="zoom"] .book-reader-stage { height: calc(100vh - 13rem); overflow: auto; }
+.book-reader[data-fit="zoom"] .book-reader-page { max-width: none; max-height: none; height: auto; }
+.book-zoom { display: inline-flex; gap: 0.35rem; align-items: center; flex-wrap: wrap; }
+.book-zoom-pct { min-width: 4.2em; justify-content: center; font-variant-numeric: tabular-nums; }
 .book-reader-fit.is-on { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
 .book-reader-fit.is-on:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--text-on-accent); }
 /* PDF (pdf_reader.js on nib's pdf.js). pdf.js insists its scroll container be
@@ -3051,6 +3057,8 @@ code {
 .cover-book-body .section-title { margin: 0; }
 .cover-book-body .form-help { margin: 0; }
 .cover-pages { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.cover-pages:empty { display: none; }
+.cover-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .cover-pick {
   display: flex; flex-direction: column; align-items: center; gap: 0.3rem;
   padding: 0.35rem; background: var(--surface-card); color: var(--text-muted);

@@ -74,6 +74,7 @@ func (h *Handler) moviesHome(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.render(w, "movies_home.html", map[string]any{
+		"Deleted":          r.URL.Query().Get("deleted"),
 		"Breadcrumb":       []crumb{bcHome},
 		"Title":            "Movies",
 		"Movies":           movies,
@@ -417,6 +418,7 @@ func (h *Handler) movieDetail(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.render(w, "movie_detail.html", map[string]any{
+		"DeleteError":    r.URL.Query().Get("error"),
 		"Breadcrumb":     []crumb{bcHome, bcMovies},
 		"Title":          movie.Title,
 		"TMDBID":         tmdbID,

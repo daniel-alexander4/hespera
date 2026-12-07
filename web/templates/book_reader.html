@@ -26,7 +26,7 @@
     <span class="book-reader-pos" id="bookPos"></span>
     <button type="button" class="btn" id="bookNextBtn">Next {{template "icon-chevron-right"}}</button>
     <button type="button" class="btn not-tv" id="pdfThumbsBtn" aria-pressed="true" aria-controls="pdfThumbs">{{template "icon-panel-left"}} Pages</button>
-    {{template "book-fit-btn"}}
+    {{template "book-zoom"}}
     <button type="button" class="btn not-tv" id="pdfFindBtn" aria-expanded="false">{{template "icon-search"}} Search</button>
     <button type="button" class="btn" id="pdfOutlineBtn" hidden>{{template "icon-list"}} Contents</button>
     <span class="pdf-tools not-tv">
@@ -73,7 +73,7 @@
     <button type="button" class="btn" id="bookPrevBtn">{{template "icon-chevron-left"}} Prev</button>
     <span class="book-reader-pos" id="bookPos"></span>
     <button type="button" class="btn" id="bookNextBtn">Next {{template "icon-chevron-right"}}</button>
-    {{if ne .Kind "epub"}}{{template "book-fit-btn"}}{{end}}
+    {{if ne .Kind "epub"}}{{template "book-zoom"}}{{end}}
   </div>
   {{if eq .Kind "epub"}}
   {{/* One spine document at a time; relative hrefs inside it resolve against
@@ -93,7 +93,15 @@
 </div>
 {{end}}
 
-{{/* Fit to screen (comics and PDF; an EPUB is already laid out as pages):
-     on, the whole page fits the window with nothing to scroll; off, it fills
-     the width and scrolls. Remembered per device by book_reader.js. */}}
-{{define "book-fit-btn"}}<button type="button" class="btn book-reader-fit is-on" id="bookFitBtn" aria-pressed="true">{{template "icon-maximize"}} Fit to screen</button>{{end}}
+{{/* Zoom (comics and PDF; an EPUB is already laid out as pages), nib's
+     group: Zoom out, the level (press it for 100%), Zoom in, Fit width, Fit
+     page. Fit page shows the whole page with nothing to scroll and is the
+     default; the fit is remembered per device by book_reader.js, a zoom level
+     is not. */}}
+{{define "book-zoom"}}<span class="book-zoom" role="group" aria-label="Zoom">
+  <button type="button" class="btn" id="bookZoomOut" title="Zoom out (Ctrl+-)" aria-label="Zoom out">{{template "icon-zoom-out"}}</button>
+  <button type="button" class="btn book-zoom-pct" id="bookZoomPct" title="Actual size (100%)" aria-label="Zoom level; press for actual size">100%</button>
+  <button type="button" class="btn" id="bookZoomIn" title="Zoom in (Ctrl++)" aria-label="Zoom in">{{template "icon-zoom-in"}}</button>
+  <button type="button" class="btn book-reader-fit" id="bookFitWidth" aria-pressed="false" title="Fit width (Ctrl+0)">{{template "icon-fit-width"}} Fit width</button>
+  <button type="button" class="btn book-reader-fit is-on" id="bookFitPage" aria-pressed="true" title="Fit page: the whole page, nothing to scroll">{{template "icon-fit-page"}} Fit page</button>
+</span>{{end}}

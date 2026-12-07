@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"io/fs"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -57,42 +56,20 @@ func (h *Handler) booksDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	back := func(reason string) {
-		slog.Warn("book delete refused", "book_id", id, "path", absPath, "reason", reason)
 		http.Redirect(w, r, "/books/view?id="+strconv.FormatInt(id, 10)+"&error="+url.QueryEscape(reason), http.StatusSeeOther)
 	}
 
-	removed := false
-	if _, statErr := os.Lstat(absPath); statErr == nil {
-		resolved, err := pathguard.ResolveExistingUnderRoot(libRoot, absPath)
-		if err != nil || resolved == filepath.Clean(libRoot) {
-			back("This file isn't inside the library's folder, so Hespera won't delete it.")
-			return
-		}
-		fi, err := os.Stat(resolved)
-		if err != nil || !fi.Mode().IsRegular() {
-			back("This isn't a regular file, so Hespera won't delete it.")
-			return
-		}
-		if err := os.Remove(resolved); err != nil {
-			back("Couldn't delete the file: " + permissionHint(err))
-			return
-		}
-		removed = true
-		h.removeEmptyParents(filepath.Dir(resolved), libRoot)
-	} else if !errors.Is(statErr, fs.ErrNotExist) {
-		back("Couldn't check the file: " + statErr.Error())
-		return
-	}
-
-	if _, err := h.db.ExecContext(ctx, "DELETE FROM books WHERE id=?", id); err != nil {
-		slog.Error("book delete: file removed but row delete failed", "book_id", id, "err", err)
-		http.Error(w, "database error", http.StatusInternalServerError)
+	f := libraryFile{ID: id, AbsPath: absPath, LibRoot: libRoot}
+	if _, msg := h.deleteLibraryFiles(ctx, []libraryFile{f}, false, func(id int64) error {
+		_, err := h.db.ExecContext(ctx, "DELETE FROM books WHERE id=?", id)
+		return err
+	}); msg != "" {
+		back(msg)
 		return
 	}
 	for _, name := range bookscan.ThumbFileNames(id) {
 		_ = os.Remove(filepath.Join(h.cfg.DataDir, "thumbs", "books", name))
 	}
-	slog.Info("book deleted", "book_id", id, "path", absPath, "file_removed", removed)
 	http.Redirect(w, r, "/books?deleted="+url.QueryEscape(title), http.StatusSeeOther)
 }
 

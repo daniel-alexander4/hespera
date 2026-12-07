@@ -245,6 +245,10 @@ ON CONFLICT(file_id) DO UPDATE SET
   completed=MAX(completed, excluded.completed),
   updated_at=datetime('now')`,
 		req.FileID, req.PositionSeconds, req.DurationSeconds, completed)
+	if fileGone(err) {
+		jsonError(w, "file not found", http.StatusNotFound)
+		return
+	}
 	if err != nil {
 		jsonError(w, "store progress failed", http.StatusInternalServerError)
 		return
@@ -269,6 +273,7 @@ func (h *Handler) audiobookPlayer(w http.ResponseWriter, r *http.Request) {
 	var thumb string
 	_ = h.db.QueryRowContext(r.Context(), "SELECT thumb_path FROM audiobooks WHERE id=?", fileID).Scan(&thumb)
 	h.render(w, "audiobook_player.html", map[string]any{
+		"DeleteError": r.URL.Query().Get("error"),
 		"Breadcrumb":  []crumb{bcHome, bcAudiobooks},
 		"Title":       src.title,
 		"FileID":      src.id,
@@ -346,6 +351,7 @@ ORDER BY a.title COLLATE NOCASE, a.id LIMIT ? OFFSET ?`, listPageSize, offset)
 	var libs int
 	_ = h.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM libraries WHERE type='audiobooks'").Scan(&libs)
 	h.render(w, "audiobooks_home.html", map[string]any{
+		"Deleted":      r.URL.Query().Get("deleted"),
 		"Breadcrumb":   []crumb{bcHome},
 		"Title":        "Audiobooks",
 		"Cards":        cards,

@@ -331,62 +331,127 @@ test('series: mid-episode steps stay in the comic, and a lone comic still stops 
   assert.strictEqual(env.document.getElementById('bookNextBtn').getAttribute('aria-disabled'), 'true');
 });
 
-// ---- Fit to screen -----------------------------------------------------------
-// One setting per device: "page" (the default) fits the whole page with
-// nothing to scroll, "width" fills the width. The CSS reads #bookReader's
-// data-fit; the PDF viewer reads its #view= fragment when it loads.
+// ---- Zoom ------------------------------------------------------------------
+// nib's group: Zoom out, the level (press it for 100%), Zoom in, Fit width,
+// Fit page. The fit is one setting per device ("page" by default); the CSS
+// reads #bookReader's data-fit. A PDF's scale belongs to pdf_reader.js, which
+// is told hespera:book-fit / hespera:book-zoom and answers hespera:book-scale.
 
-const FIT_BTN = '<button id="bookFitBtn" class="is-on" aria-pressed="true"></button>';
+const ZOOM = `<span><button id="bookZoomOut"></button><button id="bookZoomPct">100%</button><button id="bookZoomIn"></button>
+  <button id="bookFitWidth" aria-pressed="false"></button><button id="bookFitPage" class="is-on" aria-pressed="true"></button></span>`;
 
-function fitComic(storage) {
-  const html = fixture().replace('<button id="bookNextBtn"></button>', `<button id="bookNextBtn"></button>${FIT_BTN}`)
+function zoomComic(storage) {
+  const html = fixture().replace('<button id="bookNextBtn"></button>', `<button id="bookNextBtn"></button>${ZOOM}`)
     .replace('data-kind="cbz"', 'data-kind="cbz" data-fit="page"');
   const env = loadController('book_reader.js', { html, url: 'http://localhost/book/reader?id=7', storage, stubs: { fetch: makeFetch({}) } });
+  // jsdom lays nothing out: a 1000 px wide page shown 400 px wide at a fit.
+  const img = env.document.getElementById('bookPage');
+  Object.defineProperty(img, 'naturalWidth', { value: 1000, configurable: true });
+  Object.defineProperty(img, 'clientWidth', { get: () => (img.style.width ? parseInt(img.style.width, 10) : 400), configurable: true });
   env.window.document.dispatchEvent(new env.window.Event('turbo:load'));
   return env;
 }
-function fitPDF(storage) {
+function zoomPDF(storage) {
   const html = `<main><div id="bookReader" data-book-id="7" data-kind="pdf" data-fit="page">
-    <div class="book-reader-bar">${FIT_BTN}</div><div id="bookStage" tabindex="0"></div></div></main>`;
+    <div class="book-reader-bar">${ZOOM}</div><div id="bookStage" tabindex="0"></div></div></main>`;
   const env = loadController('book_reader.js', { html, url: 'http://localhost/book/reader?id=7', storage, stubs: { fetch: makeFetch({}) } });
-  const fits = [];
-  env.document.getElementById('bookReader').addEventListener('hespera:book-fit', (e) => fits.push(e.detail));
-  env.fits = fits;
+  const root = env.document.getElementById('bookReader');
+  env.fits = [];
+  env.zooms = [];
+  root.addEventListener('hespera:book-fit', (e) => env.fits.push(e.detail));
+  root.addEventListener('hespera:book-zoom', (e) => env.zooms.push(Math.round(e.detail.scale * 1000) / 1000));
   env.window.document.dispatchEvent(new env.window.Event('turbo:load'));
   return env;
 }
-const fitState = (env) => {
-  const b = env.document.getElementById('bookFitBtn');
-  return [env.document.getElementById('bookReader').dataset.fit, b.getAttribute('aria-pressed'), b.classList.contains('is-on')];
+const zoomState = (env) => {
+  const $ = (id) => env.document.getElementById(id);
+  return [$('bookReader').dataset.fit, $('bookFitPage').getAttribute('aria-pressed'), $('bookFitWidth').getAttribute('aria-pressed'), $('bookZoomPct').textContent];
 };
 
-test('fit: a comic fits the screen by default, and the button flips it to the width and back, remembered', async () => {
-  const env = fitComic();
+test('zoom: a comic fits the page by default and shows its level; Fit width is remembered', async () => {
+  const env = zoomComic();
+  env.document.getElementById('bookPage').dispatchEvent(new env.window.Event('load'));
   await flush();
-  assert.deepStrictEqual(fitState(env), ['page', 'true', true]);
-  env.document.getElementById('bookFitBtn').dispatchEvent(new env.window.Event('click'));
-  assert.deepStrictEqual(fitState(env), ['width', 'false', false]);
-  assert.strictEqual(env.window.localStorage.getItem('hespera.bookFit'), 'width', 'the choice is remembered on this device');
-  env.document.getElementById('bookFitBtn').dispatchEvent(new env.window.Event('click'));
-  assert.deepStrictEqual(fitState(env), ['page', 'true', true]);
+  assert.deepStrictEqual(zoomState(env), ['page', 'true', 'false', '40%']);
+  click(env, 'bookFitWidth');
+  assert.deepStrictEqual(zoomState(env).slice(0, 3), ['width', 'false', 'true']);
+  assert.strictEqual(env.window.localStorage.getItem('hespera.bookFit'), 'width', 'the fit is remembered on this device');
+  click(env, 'bookFitPage');
   assert.strictEqual(env.window.localStorage.getItem('hespera.bookFit'), 'page');
 });
 
-test('fit: a remembered "width" applies when the next book opens', async () => {
-  const env = fitComic({ 'hespera.bookFit': 'width' });
+test('zoom: + and − step a comic from where it is, the level returns it to 100%, and the level is not remembered', async () => {
+  const env = zoomComic();
+  const img = env.document.getElementById('bookPage');
+  img.dispatchEvent(new env.window.Event('load'));
   await flush();
-  assert.deepStrictEqual(fitState(env), ['width', 'false', false]);
+  click(env, 'bookZoomIn');
+  assert.deepStrictEqual(zoomState(env), ['zoom', 'false', 'false', '46%'], 'one step up from the fit, neither fit marked');
+  assert.strictEqual(img.style.width, '460px');
+  click(env, 'bookZoomOut');
+  click(env, 'bookZoomOut');
+  assert.strictEqual(zoomState(env)[3], '35%');
+  click(env, 'bookZoomPct');
+  assert.strictEqual(img.style.width, '1000px', 'actual size is the image\'s own pixels');
+  assert.strictEqual(zoomState(env)[3], '100%');
+  img.dispatchEvent(new env.window.Event('load')); // the next page keeps the level
+  assert.strictEqual(img.style.width, '1000px');
+  assert.strictEqual(env.window.localStorage.getItem('hespera.bookFit'), null, 'a zoom level is not a fit');
+  click(env, 'bookFitPage');
+  assert.strictEqual(img.style.width, '', 'a fit hands the size back to the CSS');
 });
 
-test('fit: a PDF gets the remembered fit, and the button tells pdf_reader.js each change', async () => {
-  let env = fitPDF({ 'hespera.bookFit': 'width' });
+test('zoom: the level stays between 25% and 500%', async () => {
+  const env = zoomComic();
+  env.document.getElementById('bookPage').dispatchEvent(new env.window.Event('load'));
   await flush();
-  assert.deepStrictEqual(fitState(env), ['width', 'false', false]);
+  for (let i = 0; i < 40; i++) click(env, 'bookZoomIn');
+  assert.strictEqual(zoomState(env)[3], '500%');
+  for (let i = 0; i < 60; i++) click(env, 'bookZoomOut');
+  assert.strictEqual(zoomState(env)[3], '25%');
+});
+
+test('zoom: Ctrl +/− and Ctrl+wheel zoom the page instead of the window; a plain wheel is left alone', async () => {
+  const env = zoomComic();
+  env.document.getElementById('bookPage').dispatchEvent(new env.window.Event('load'));
+  await flush();
+  const key = (k) => {
+    const e = new env.window.KeyboardEvent('keydown', { key: k, ctrlKey: true, bubbles: true, cancelable: true });
+    env.window.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  assert.strictEqual(key('='), true);
+  assert.strictEqual(zoomState(env)[3], '46%');
+  assert.strictEqual(key('-'), true);
+  assert.strictEqual(zoomState(env)[3], '40%');
+  const wheel = (ctrlKey) => {
+    const e = new env.window.WheelEvent('wheel', { deltaY: -100, ctrlKey, bubbles: true, cancelable: true });
+    env.document.getElementById('bookStage').dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  assert.strictEqual(wheel(false), false);
+  assert.strictEqual(zoomState(env)[3], '40%');
+  assert.strictEqual(wheel(true), true);
+  assert.strictEqual(zoomState(env)[3], '46%');
+  assert.strictEqual(key('0'), true);
+  assert.strictEqual(zoomState(env)[0], 'width', 'Ctrl+0 is Fit width, as in nib');
+});
+
+test('zoom: a PDF gets the remembered fit, each change is passed to pdf_reader.js, and its scale is shown', async () => {
+  let env = zoomPDF({ 'hespera.bookFit': 'width' });
+  await flush();
   assert.deepStrictEqual(env.fits, ['width']);
-  env.document.getElementById('bookFitBtn').dispatchEvent(new env.window.Event('click'));
+  const root = env.document.getElementById('bookReader');
+  root.dispatchEvent(new env.window.CustomEvent('hespera:book-scale', { detail: 1.5 }));
+  assert.strictEqual(zoomState(env)[3], '150%');
+  click(env, 'bookZoomIn');
+  assert.deepStrictEqual(env.zooms, [1.725]);
+  assert.strictEqual(root.dataset.fit, 'zoom');
+  click(env, 'bookZoomPct');
+  assert.deepStrictEqual(env.zooms, [1.725, 1]);
+  click(env, 'bookFitPage');
   assert.deepStrictEqual(env.fits, ['width', 'page']);
-  assert.strictEqual(env.document.getElementById('bookReader').dataset.fit, 'page');
-  env = fitPDF();
+  env = zoomPDF();
   await flush();
   assert.deepStrictEqual(env.fits, ['page']);
   assert.strictEqual(env.window.__beacons.length, 0, 'book_reader.js sends nothing for a PDF — pdf_reader.js owns its progress');

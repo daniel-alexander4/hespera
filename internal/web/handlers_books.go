@@ -175,7 +175,6 @@ func (h *Handler) bookView(w http.ResponseWriter, r *http.Request) {
 		"Completed":   completed,
 		"HasThumb":    thumb != "" && thumb != "unavailable",
 		"DeleteError": r.URL.Query().Get("error"),
-		"IsPDF":       b.format == "pdf",
 	})
 }
 

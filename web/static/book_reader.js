@@ -1,5 +1,5 @@
 // book_reader.js — the EPUB/CBZ reading surface (#bookReader). A PDF gets only
-// the Fit to screen button here; pdf_reader.js owns everything else. Boots on turbo:load like the
+// the zoom group here; pdf_reader.js owns everything else. Boots on turbo:load like the
 // other controllers and tears its listeners down on turbo:before-cache.
 //
 // EPUB: one spine document at a time in a sandboxed same-origin iframe (its
@@ -18,35 +18,123 @@
 
   let teardown = null;
 
-  // Fit to screen (comics and PDF): "page" fits the whole page in the window
-  // with nothing to scroll — on the TV the only way to see all of a tall comic
-  // page, since ↑/↓ move the remote's ring rather than scrolling — and "width"
-  // fills the width and scrolls. One setting per device, shared by every book.
+  // Zoom (comics and PDF) — nib's group: Zoom out, the level (press it for
+  // 100%), Zoom in, Fit width, Fit page. #bookReader's data-fit is "page"
+  // (the whole page, nothing to scroll — on the TV the only way to see all of
+  // a tall comic page, since ↑/↓ move the remote's ring), "width" (fills the
+  // width and scrolls) or "zoom" (a level the reader chose). The fit is one
+  // setting per device, shared by every book; a zoom level lasts the page.
+  //
+  // A comic's level is its size on screen against the image's own pixels, and
+  // this file sets it. A PDF's belongs to pdf_reader.js: it is told
+  // hespera:book-fit / hespera:book-zoom and answers hespera:book-scale.
   const FIT_KEY = 'hespera.bookFit';
+  const ZOOM_STEP = 1.15;
+  const ZOOM_MIN = 0.25;
+  const ZOOM_MAX = 5;
   const storedFit = () => {
     try { return localStorage.getItem(FIT_KEY) === 'width' ? 'width' : 'page'; } catch (e) { return 'page'; }
   };
-  function applyFit(root, fit) {
-    root.dataset.fit = fit;
-    const btn = document.getElementById('bookFitBtn');
-    if (btn) {
-      btn.setAttribute('aria-pressed', fit === 'page' ? 'true' : 'false');
-      btn.classList.toggle('is-on', fit === 'page');
-    }
-    // The PDF reader (pdf_reader.js) re-fits its pages when this fires.
-    root.dispatchEvent(new CustomEvent('hespera:book-fit', { detail: fit }));
-  }
-  function bootFit(root) {
-    const btn = document.getElementById('bookFitBtn');
-    if (!btn) return;
-    applyFit(root, storedFit());
-    btn.addEventListener('click', () => {
-      const fit = root.dataset.fit === 'page' ? 'width' : 'page';
-      try { localStorage.setItem(FIT_KEY, fit); } catch (e) { /* private mode: this page only */ }
-      applyFit(root, fit);
-      const stage = document.getElementById('bookStage');
-      if (stage) stage.scrollTop = 0;
+  let zoomTeardown = null;
+  function bootZoom(root) {
+    const $ = (id) => document.getElementById(id);
+    const pct = $('bookZoomPct');
+    if (!pct) return;
+    const isPDF = root.dataset.kind === 'pdf';
+    const img = $('bookPage');
+    const stage = $('bookStage');
+    let scale = 1;
+
+    const mark = () => {
+      const fit = root.dataset.fit;
+      [['bookFitPage', 'page'], ['bookFitWidth', 'width']].forEach(([id, f]) => {
+        const b = $(id);
+        if (!b) return;
+        b.setAttribute('aria-pressed', fit === f ? 'true' : 'false');
+        b.classList.toggle('is-on', fit === f);
+      });
+      pct.textContent = `${Math.round(scale * 100)}%`;
+    };
+    // A comic page: at a zoom level its width is set; at a fit the CSS sizes
+    // it and the level is read back.
+    const sizeImg = () => {
+      if (isPDF || !img) return;
+      if (root.dataset.fit === 'zoom') {
+        if (img.naturalWidth) img.style.width = `${Math.round(img.naturalWidth * scale)}px`;
+      } else {
+        img.style.width = '';
+        if (img.naturalWidth && img.clientWidth) scale = img.clientWidth / img.naturalWidth;
+      }
+      mark();
+    };
+    const setFit = (fit, remember) => {
+      root.dataset.fit = fit;
+      if (remember) {
+        try { localStorage.setItem(FIT_KEY, fit); } catch (e) { /* private mode: this page only */ }
+        if (stage) { stage.scrollTop = 0; stage.scrollLeft = 0; }
+      }
+      if (isPDF) root.dispatchEvent(new CustomEvent('hespera:book-fit', { detail: fit }));
+      sizeImg();
+      mark();
+    };
+    // The point under (x, y) — the stage's middle for the buttons — stays put.
+    const zoomTo = (s, x, y) => {
+      s = Math.min(Math.max(s, ZOOM_MIN), ZOOM_MAX);
+      root.dataset.fit = 'zoom';
+      if (isPDF) {
+        root.dispatchEvent(new CustomEvent('hespera:book-zoom', { detail: { scale: s, x, y } }));
+        mark();
+        return;
+      }
+      if (!img || !img.naturalWidth || !stage) { scale = s; mark(); return; }
+      const r = stage.getBoundingClientRect();
+      const px = x === undefined ? stage.clientWidth / 2 : x - r.left;
+      const py = y === undefined ? stage.clientHeight / 2 : y - r.top;
+      const was = img.getBoundingClientRect();
+      const fx = was.width ? (r.left + px - was.left) / was.width : 0.5;
+      const fy = was.height ? (r.top + py - was.top) / was.height : 0.5;
+      scale = s;
+      sizeImg();
+      const now = img.getBoundingClientRect();
+      stage.scrollLeft += now.left + fx * now.width - (r.left + px);
+      stage.scrollTop += now.top + fy * now.height - (r.top + py);
+    };
+    const zoomBy = (f, x, y) => zoomTo(scale * f, x, y);
+
+    const on = [];
+    const listen = (el, ev, fn, opts) => { if (el) { el.addEventListener(ev, fn, opts); on.push([el, ev, fn, opts]); } };
+    listen($('bookZoomIn'), 'click', () => zoomBy(ZOOM_STEP));
+    listen($('bookZoomOut'), 'click', () => zoomBy(1 / ZOOM_STEP));
+    listen(pct, 'click', () => zoomTo(1));
+    listen($('bookFitWidth'), 'click', () => setFit('width', true));
+    listen($('bookFitPage'), 'click', () => setFit('page', true));
+    listen(root, 'hespera:book-scale', (e) => { scale = Number(e.detail) || scale; mark(); });
+    if (img) listen(img, 'load', sizeImg);
+    // Ctrl +/−/0 and Ctrl+wheel (a trackpad pinch arrives as one) zoom the
+    // page, not the whole app window.
+    listen(window, 'keydown', (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (e.key === '=' || e.key === '+') { e.preventDefault(); zoomBy(ZOOM_STEP); }
+      else if (e.key === '-') { e.preventDefault(); zoomBy(1 / ZOOM_STEP); }
+      else if (e.key === '0') { e.preventDefault(); setFit('width', true); }
     });
+    listen(stage, 'wheel', (e) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      e.stopPropagation(); // not a page turn
+      if (e.deltaY) zoomBy(e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP, e.clientX, e.clientY);
+    }, { passive: false, capture: true });
+    let resizeObs = null;
+    if (!isPDF && stage && typeof ResizeObserver === 'function') {
+      resizeObs = new ResizeObserver(() => { if (root.dataset.fit !== 'zoom') sizeImg(); });
+      resizeObs.observe(stage);
+    }
+    zoomTeardown = () => {
+      on.forEach(([el, ev, fn, opts]) => el.removeEventListener(ev, fn, opts));
+      if (resizeObs) resizeObs.disconnect();
+      zoomTeardown = null;
+    };
+    setFit(storedFit(), false);
   }
 
   function boot() {
@@ -58,7 +146,7 @@
     // a new #bookReader, so the next page still boots.
     if (root.__hesperaBooted) return;
     root.__hesperaBooted = true;
-    bootFit(root);
+    bootZoom(root);
     if (root.dataset.kind === 'pdf') return; // pdf_reader.js owns everything else
 
     const bookID = parseInt(root.dataset.bookId, 10) || 0;
@@ -398,8 +486,9 @@ pre { white-space: pre-wrap !important; }
 
   document.addEventListener('turbo:load', boot);
   // before-render too: Turbo skips before-cache after a non-GET form submit.
-  document.addEventListener('turbo:before-cache', () => { if (teardown) teardown(); });
-  document.addEventListener('turbo:before-render', () => { if (teardown) teardown(); });
+  const leave = () => { if (teardown) teardown(); if (zoomTeardown) zoomTeardown(); };
+  document.addEventListener('turbo:before-cache', leave);
+  document.addEventListener('turbo:before-render', leave);
   if (document.readyState !== 'loading') boot();
   else document.addEventListener('DOMContentLoaded', boot, { once: true });
 })();

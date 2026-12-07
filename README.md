@@ -33,7 +33,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   **seekable on-demand HLS transcoding** when it can't, embedded +
   on-demand OpenSubtitles subtitles, **skip-intro detected by audio
   fingerprinting**, scrub-preview thumbnails, per-episode screen-capture
-  thumbnails, Up Next auto-advance, and watched/resume tracking. **Free
+  thumbnails, Up Next auto-advance, watched/resume tracking, and Delete
+  buttons for a film, a show or one episode that remove the files. **Free
   movies** adds the Blender Foundation's open movies in one press each, **Free
   shows** adds whole courses from MIT OpenCourseWare, Open Yale Courses,
   Harvard's CS50 and Stanford Engineering Everywhere, and Prelinger Archives
@@ -43,7 +44,7 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
 - **Photos** — a capture-date timeline built from EXIF (with a folders view
   and year filters); home-video clips play through the same engine as TV.
 - **Books** — EPUB, CBZ and CBR comics, and PDF in an in-app reader with covers,
-  embedded metadata, page turns (arrows, a remote, or the wheel), per-book resume and a Delete button that removes the book's file (metadata comes from the files
+  embedded metadata, page turns (arrows, a remote, or the wheel), per-book resume, a cover you can change, and a Delete button that removes the book's file (metadata comes from the files
   themselves). PDFs can be searched and marked up with highlights, drawings and
   typed notes, which are saved into the PDF itself. **Free books** browses Project Gutenberg's 78,000 public-domain
   titles by category, author, subject or title and copies the ones you pick
@@ -57,7 +58,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   browser is added to your library by itself.
 - **Audiobooks** — chaptered m4b (and plain audio) with embedded covers,
   chapter skipping, variable speed, and resume to the second, played through
-  the same transport as TV and movies. LibriVox's free public-domain
+  the same transport as TV and movies, with a Delete button on the player that
+  removes the file. LibriVox's free public-domain
   recordings can be searched page by page and added in one press, and so can
   the lectures of 42 Open Yale Courses.
 - **Podcasts** — search Apple's directory or paste any RSS feed, then stream
@@ -717,8 +719,10 @@ Every Books tab also has a form for adding your own files. It takes several at
 once, or a zip of them, and the button shows a spinner while they go up. A PDF
 has no cover of its own that Hespera can read, so after you add PDFs a page
 shows the first five pages of each one and you pick the page to use as its
-cover. Leave it and the book keeps the plain cover. Any PDF's page has a
-**Choose cover** button to do it later.
+cover. Leave it and the book keeps the plain cover. Every book's page has a
+**Change cover** link: a comic offers its first five pages, an EPUB the
+pictures inside it, a PDF its first five pages, and any book takes a picture
+you upload. **Remove the chosen cover** puts the book's own cover back.
 
 Searching and browsing use the local copy of the catalog, so they work at the
 speed of your own machine and send nothing to Gutenberg. The catalog refreshes
@@ -794,9 +798,11 @@ The fifth Books tab, **Comics**, searches four free comic libraries at once.
 CBZ and CBR comics both open in the reader, page by page. Comics kept in one
 folder read as a series: My books shows the folder as one card, which opens
 at the episode you read last (or episode 1), and turning past the last page
-of an episode opens the next one. **Fit to screen**, in the reader's bar, shows a whole comic or PDF
-page at once with nothing to scroll; turn it off to fill the width instead.
-The choice is remembered on each device.
+of an episode opens the next one. The reader's bar zooms a comic or PDF:
+**Fit page** shows the whole page with nothing to scroll, **Fit width** fills
+the width, and the zoom buttons (or Ctrl and + / −, or Ctrl and the scroll
+wheel) set any size, with the percentage button going back to 100%. Fit page
+or Fit width is remembered on each device.
 
 **Pepper&Carrot**, David Revoy's webcomic, is published under Creative Commons
 (CC BY 4.0). **Set up** downloads its episode list (a few KB) and creates the

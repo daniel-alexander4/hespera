@@ -7,12 +7,16 @@
 //    disabled control's ring on the TV. A page brought back from the
 //    back/forward cache gets its button back.
 //
-// 2. The cover page (#bookCovers, book_cover.html): each PDF's first pages,
+// 2. The cover page (#bookCovers, book_cover.html). A PDF's first pages are
 //    drawn with the reader's pdf.js when its section scrolls into view, one
-//    book at a time. A page picked is drawn again larger and POSTed to
-//    /books/cover as a JPEG, which the server scales and keeps as the cover.
-//    Only the ranges pdf.js needs are fetched (disableAutoFetch), so a 500 MB
-//    textbook costs its first pages, not the whole file.
+//    book at a time; a page picked is drawn again larger and POSTed to
+//    /books/cover as a JPEG. Only the ranges pdf.js needs are fetched
+//    (disableAutoFetch), so a 500 MB textbook costs its first pages, not the
+//    whole file. A comic's pages and an EPUB's pictures are already on the
+//    page (server-rendered buttons naming the file inside the book); a pick
+//    POSTs the name. Any book takes an uploaded picture, and Remove the chosen
+//    cover hands it back to the cover job. The server scales whatever it gets
+//    and keeps it as the cover.
 //
 // window.hesperaPdfjsLoader replaces the pdf.js load in the jsdom tests, as in
 // pdf_reader.js.
@@ -107,54 +111,107 @@
       return { blob, ratio: `${base.width} / ${base.height}` };
     };
 
-    const status = (sec, html) => {
-      const el = sec.querySelector('[data-cover-status]');
-      if (el) el.innerHTML = html;
-    };
+    const statusEl = (sec) => sec.querySelector('[data-cover-status]');
+    const status = (sec, html) => { const el = statusEl(sec); if (el) el.innerHTML = html; };
+    const say = (sec, text) => { const el = statusEl(sec); if (el) el.textContent = text; };
+    const picks = (sec) => sec.querySelectorAll('.cover-pick');
 
-    const pick = async (sec, id, n, btn) => {
+    // One door for every save: a drawn PDF page, a page or picture inside the
+    // book (entry), an uploaded picture, or a reset. `make` builds the form
+    // (and may draw first); btn is the pick to mark, if any.
+    const save = async (sec, make, btn, done) => {
       if (sec.dataset.busy) return;
       sec.dataset.busy = '1';
-      sec.querySelectorAll('.cover-pick').forEach((b) => b.setAttribute('aria-disabled', 'true'));
+      const controls = sec.querySelectorAll('.cover-pick, [data-cover-upload], [data-cover-reset]');
+      controls.forEach((b) => b.setAttribute('aria-disabled', 'true'));
       status(sec, '<span class="free-spinner" aria-hidden="true"></span> Saving the cover&hellip;');
-      let opened = null;
       try {
-        opened = await open(id);
-        const { blob } = await draw(opened.doc, n, 0, COVER_PX);
+        const body = await make();
         if (!alive) return;
-        if (!blob) throw new Error('the page could not be drawn');
-        const body = new FormData();
-        body.append('id', String(id));
-        body.append('page', String(n));
-        body.append('image', blob, `page-${n}.jpg`);
+        body.append('id', sec.dataset.coverBook);
         const res = await fetch('/books/cover', { method: 'POST', body, credentials: 'same-origin' });
         let data = {};
         try { data = await res.json(); } catch (e) { /* not JSON */ }
         if (!alive) return;
         if (!res.ok || !data.ok) {
-          status(sec, '');
-          sec.querySelector('[data-cover-status]').textContent = data.error || "Couldn't save the cover.";
+          say(sec, data.error || "Couldn't save the cover.");
           return;
         }
-        sec.querySelectorAll('.cover-pick').forEach((b) => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
+        picks(sec).forEach((b) => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
         const img = sec.querySelector('[data-cover-current]');
         const ph = sec.querySelector('[data-cover-ph]');
-        if (img) { img.src = `${data.cover}?v=${Date.now()}`; img.hidden = false; }
-        if (ph) ph.hidden = true;
-        status(sec, '');
-        sec.querySelector('[data-cover-status]').textContent = `Page ${n} is the cover.`;
+        const reset = sec.querySelector('[data-cover-reset]');
+        if (data.cover) {
+          if (img) { img.src = `${data.cover}?v=${Date.now()}`; img.hidden = false; }
+          if (ph) ph.hidden = true;
+          if (reset) reset.hidden = false;
+        } else {
+          // Reset: the cover job makes the book's own again in the background.
+          if (img) { img.removeAttribute('src'); img.hidden = true; }
+          if (ph) ph.hidden = false;
+          if (reset) reset.hidden = true;
+        }
+        say(sec, done);
       } catch (err) {
         if (alive) {
-          status(sec, '');
-          sec.querySelector('[data-cover-status]').textContent = "Couldn't save the cover.";
+          say(sec, "Couldn't save the cover.");
           console.warn('book_cover: save failed', err);
         }
       } finally {
-        if (opened) close(opened);
         delete sec.dataset.busy;
-        sec.querySelectorAll('.cover-pick').forEach((b) => b.removeAttribute('aria-disabled'));
+        controls.forEach((b) => b.removeAttribute('aria-disabled'));
       }
     };
+
+    // A PDF page: drawn again larger and sent as a JPEG.
+    const pick = (sec, id, n, btn) => save(sec, async () => {
+      let opened = null;
+      try {
+        opened = await open(id);
+        const { blob } = await draw(opened.doc, n, 0, COVER_PX);
+        if (!blob) throw new Error('the page could not be drawn');
+        const body = new FormData();
+        body.append('page', String(n));
+        body.append('image', blob, `page-${n}.jpg`);
+        return body;
+      } finally {
+        if (opened) close(opened);
+      }
+    }, btn, `Page ${n} is the cover.`);
+
+    const onClick = (e) => {
+      const t = e.target instanceof Element ? e.target : null;
+      const sec = t && t.closest('[data-cover-book]');
+      if (!sec) return;
+      const entryBtn = t.closest('.cover-pick[data-entry]');
+      if (entryBtn) {
+        const label = (entryBtn.querySelector('span') || entryBtn).textContent.trim();
+        save(sec, async () => { const b = new FormData(); b.append('entry', entryBtn.dataset.entry); return b; },
+          entryBtn, `${label} is the cover.`);
+        return;
+      }
+      if (t.closest('[data-cover-upload]')) {
+        if (sec.dataset.busy) return;
+        const file = sec.querySelector('[data-cover-file]');
+        if (file) file.click();
+        return;
+      }
+      if (t.closest('[data-cover-reset]')) {
+        save(sec, async () => { const b = new FormData(); b.append('reset', '1'); return b; }, null,
+          'The chosen cover is gone. The book shows its own cover again once Hespera has made it.');
+      }
+    };
+    const onChange = (e) => {
+      const input = e.target;
+      if (!(input instanceof HTMLInputElement) || !input.matches('[data-cover-file]')) return;
+      const sec = input.closest('[data-cover-book]');
+      const f = input.files && input.files[0];
+      if (!sec || !f) return;
+      save(sec, async () => { const b = new FormData(); b.append('image', f, f.name); return b; }, null,
+        'Your picture is the cover.').finally(() => { input.value = ''; });
+    };
+    root.addEventListener('click', onClick);
+    root.addEventListener('change', onChange);
 
     const show = async (sec) => {
       const id = parseInt(sec.dataset.coverBook, 10);
@@ -189,8 +246,7 @@
         status(sec, n ? 'Pick a page for the cover.' : 'This PDF has no pages to show.');
       } catch (err) {
         if (!alive) return;
-        status(sec, '');
-        sec.querySelector('[data-cover-status]').textContent = "Couldn't open this PDF.";
+        say(sec, "Couldn't open this PDF.");
         console.warn('book_cover: open failed', err);
       } finally {
         if (opened) close(opened);
@@ -213,7 +269,7 @@
       pump();
     };
 
-    const sections = Array.from(root.querySelectorAll('[data-cover-book]'));
+    const sections = Array.from(root.querySelectorAll('[data-cover-book][data-cover-kind="pdf"]'));
     let io = null;
     if (typeof window.IntersectionObserver === 'function') {
       io = new window.IntersectionObserver((entries) => {
@@ -228,6 +284,8 @@
 
     teardown = () => {
       alive = false;
+      root.removeEventListener('click', onClick);
+      root.removeEventListener('change', onChange);
       if (io) io.disconnect();
       queue.length = 0;
       tasks.forEach((t) => { try { t.destroy(); } catch (e) { /* gone */ } });

@@ -4,10 +4,12 @@
 // and tears down on turbo:before-cache.
 //
 // What it does, and the nib pieces it follows:
-// - Pages: pdf.js's PDFViewer in the focusable #bookStage. Fit to screen
-//   (book_reader.js owns the button and the per-device setting, and fires
-//   hespera:book-fit) shows one whole page at a time; off, the pages fill the
-//   width and scroll. Prev/Next and ←/→/PageUp/PageDown/Space on the stage turn
+// - Pages: pdf.js's PDFViewer in the focusable #bookStage. Zoom is nib's
+//   group, owned by book_reader.js (the buttons, Ctrl +/−/0, Ctrl+wheel, the
+//   per-device fit): it fires hespera:book-fit ("page" = one whole page at a
+//   time, "width" = the pages fill the width and scroll) or hespera:book-zoom
+//   (a level, kept at a point as nib's zoomAt does), and this file answers
+//   every scale change with hespera:book-scale so the level shows. Prev/Next and ←/→/PageUp/PageDown/Space on the stage turn
 //   pages; ↑/↓ stay couch.js's, which takes the ring up to the toolbar.
 // - Resume: the page goes through the same /book/reading-progress beacon as
 //   EPUB and comics (spine_index = page - 1), 15 s throttle plus a flush on
@@ -152,8 +154,9 @@
       }
     };
 
+    let zoomed = false; // a chosen level: a resize leaves it alone
     const fit = () => {
-      if (!ready) return;
+      if (!ready || zoomed) return;
       const page = root.dataset.fit !== 'width';
       viewer.scrollMode = page ? V.ScrollMode.PAGE : V.ScrollMode.VERTICAL;
       viewer.currentScaleValue = page ? 'page-fit' : 'page-width';
@@ -415,7 +418,28 @@
     // ---- listeners ------------------------------------------------------------------
     const onPrev = () => turn(-1);
     const onNext = () => turn(1);
-    const onFit = () => fit();
+    const onFit = () => { zoomed = false; fit(); };
+    // nib's zoomAt (web/app.js): the point under (x, y) — the stage's middle
+    // for the buttons — is held as a fraction of its page, pdf.js rescales,
+    // and the view moves by however far that fraction now is from where it was.
+    const onZoom = (e) => {
+      if (!ready) return;
+      const d = e.detail || {};
+      const r = stage.getBoundingClientRect();
+      const x = d.x === undefined ? r.left + stage.clientWidth / 2 : Math.min(Math.max(d.x, r.left), r.left + stage.clientWidth);
+      const y = d.y === undefined ? r.top + stage.clientHeight / 2 : Math.min(Math.max(d.y, r.top), r.top + stage.clientHeight);
+      const at = document.elementFromPoint ? document.elementFromPoint(x, y) : null;
+      const under = at && at.closest ? at.closest('.page') : null;
+      const pv = viewer.getPageView ? viewer.getPageView(viewer.currentPageNumber - 1) : null;
+      const div = under && stage.contains(under) ? under : pv && pv.div;
+      const was = div ? div.getBoundingClientRect() : null;
+      zoomed = true;
+      viewer.currentScale = d.scale;
+      if (!was || !was.width || !was.height) return;
+      const now = div.getBoundingClientRect();
+      stage.scrollLeft += now.left + (x - was.left) / was.width * now.width - x;
+      stage.scrollTop += now.top + (y - was.top) / was.height * now.height - y;
+    };
     const onTool = (e) => setTool(e.currentTarget.dataset.pdfTool);
     const onSave = () => { if (dirty) save(false); };
     const onSaveAnyway = () => save(true);
@@ -467,6 +491,7 @@
     if (nextBtn) nextBtn.addEventListener('click', onNext);
     stage.addEventListener('keydown', onStageKey);
     root.addEventListener('hespera:book-fit', onFit);
+    root.addEventListener('hespera:book-zoom', onZoom);
     toolBtns.forEach((b) => b.addEventListener('click', onTool));
     if (saveBtn) saveBtn.addEventListener('click', onSave);
     if (saveAnyway) saveAnyway.addEventListener('click', onSaveAnyway);
@@ -489,6 +514,7 @@
       if (nextBtn) nextBtn.removeEventListener('click', onNext);
       stage.removeEventListener('keydown', onStageKey);
       root.removeEventListener('hespera:book-fit', onFit);
+      root.removeEventListener('hespera:book-zoom', onZoom);
       toolBtns.forEach((b) => b.removeEventListener('click', onTool));
       if (saveBtn) saveBtn.removeEventListener('click', onSave);
       if (saveAnyway) saveAnyway.removeEventListener('click', onSaveAnyway);
@@ -555,6 +581,9 @@
         markThumb();
         if (numPages && pageNum >= numPages) report(true); // the end is earned now, not 15 s later
         else report(false);
+      });
+      bus.on('scalechanging', (e) => {
+        root.dispatchEvent(new CustomEvent('hespera:book-scale', { detail: e.scale }));
       });
       bus.on('updatefindmatchescount', (e) => showCount(null, e.matchesCount));
       bus.on('updatefindcontrolstate', (e) => showCount(e.state, e.matchesCount));

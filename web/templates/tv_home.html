@@ -1,5 +1,6 @@
 {{define "content"}}
 {{template "tv-tabs" ""}}
+{{if .Deleted}}<p class="form-help book-deleted" role="status">Deleted “{{.Deleted}}”.</p>{{end}}
 
 {{if and (not .Series) (eq .UnmatchedCount 0)}}
 <div class="empty-state">

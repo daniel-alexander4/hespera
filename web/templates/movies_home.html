@@ -1,5 +1,6 @@
 {{define "content"}}
 {{template "movies-tabs" ""}}
+{{if .Deleted}}<p class="form-help book-deleted" role="status">Deleted “{{.Deleted}}”.</p>{{end}}
 
 {{if and (not .Movies) (eq .UnmatchedCount 0)}}
 <div class="empty-state">

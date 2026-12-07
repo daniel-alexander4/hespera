@@ -82,6 +82,29 @@ func TestParseEPUB3(t *testing.T) {
 	}
 }
 
+// Images lists the raster pictures a different cover can be picked from: in
+// manifest order, present in the archive, never SVG or a chapter.
+func TestParseEPUBImages(t *testing.T) {
+	p := testEPUB(t, `<?xml version="1.0"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Pictures</dc:title></metadata>
+  <manifest>
+    <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="art" href="img/cover.jpg" media-type="IMAGE/JPEG"/>
+    <item id="svg" href="img/logo.svg" media-type="image/svg+xml"/>
+    <item id="gone" href="img/missing.png" media-type="image/png"/>
+  </manifest>
+  <spine><itemref idref="c1"/></spine>
+</package>`)
+	m, err := ParseEPUB(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Images) != 1 || m.Images[0] != "OEBPS/img/cover.jpg" {
+		t.Fatalf("images = %v", m.Images)
+	}
+}
+
 func TestParseEPUB2CoverMeta(t *testing.T) {
 	// EPUB 2 has no cover-image property — the cover rides a <meta name="cover">.
 	p := testEPUB(t, `<?xml version="1.0"?>

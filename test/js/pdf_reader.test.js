@@ -84,7 +84,7 @@ function fixture({ startIndex = 0, fit = 'page' } = {}) {
       <div class="book-reader-bar">
         <button id="bookPrevBtn"></button><span id="bookPos"></span><button id="bookNextBtn"></button>
         <button id="pdfThumbsBtn" aria-pressed="true"></button>
-        <button id="bookFitBtn"></button>
+        <button id="bookFitPage"></button>
         <button id="pdfFindBtn" aria-expanded="false"></button>
         <button id="pdfOutlineBtn" hidden></button>
         <span class="pdf-tools not-tv">
@@ -121,7 +121,7 @@ function fakeObserver() {
   return IO;
 }
 
-async function boot({ pdf = {}, fetch, startIndex, fit, turbo, storage } = {}) {
+async function boot({ pdf = {}, fetch, startIndex, fit, turbo, storage, resize } = {}) {
   const fake = fakePdfjs(pdf);
   const IO = fakeObserver();
   const stubs = {
@@ -129,6 +129,7 @@ async function boot({ pdf = {}, fetch, startIndex, fit, turbo, storage } = {}) {
     fetch: fetch || saveFetch([{ status: 200, body: { ok: true, version: 'V2' } }]),
   };
   if (turbo) stubs.Turbo = turbo;
+  if (resize) stubs.ResizeObserver = class { constructor(cb) { resize.fire = cb; } observe() {} disconnect() {} };
   const env = loadController('pdf_reader.js', { html: fixture({ startIndex, fit }), url: 'http://localhost/book/reader?id=7', stubs, storage });
   fake.log.IO = IO;
   env.window.document.dispatchEvent(new env.window.Event('turbo:load'));
@@ -200,6 +201,26 @@ test('fit: page fit shows one whole page at a time; the Fit button\'s width fill
   root.dataset.fit = 'width';
   root.dispatchEvent(new env.window.CustomEvent('hespera:book-fit', { detail: 'width' }));
   assert.deepStrictEqual([log.viewer.scrollMode, log.viewer.currentScaleValue], [0, 'page-width']);
+});
+
+test('zoom: a chosen level is set on the viewer and survives a re-fit; a fit button takes over again; every scale change is reported', async () => {
+  const resize = {};
+  const { env, log, $ } = await boot({ resize });
+  const root = $('bookReader');
+  const scales = [];
+  root.addEventListener('hespera:book-scale', (e) => scales.push(e.detail));
+  log.viewer.bus.dispatch('scalechanging', { scale: 0.8 });
+  assert.deepStrictEqual(scales, [0.8], 'pdf.js\'s scale goes to the level shown');
+  root.dataset.fit = 'zoom';
+  root.dispatchEvent(new env.window.CustomEvent('hespera:book-zoom', { detail: { scale: 1.75 } }));
+  assert.strictEqual(log.viewer.currentScale, 1.75);
+  // A resize re-fits a fit, never a chosen level.
+  log.viewer.currentScaleValue = 'untouched';
+  resize.fire();
+  assert.strictEqual(log.viewer.currentScaleValue, 'untouched');
+  root.dataset.fit = 'width';
+  root.dispatchEvent(new env.window.CustomEvent('hespera:book-fit', { detail: 'width' }));
+  assert.strictEqual(log.viewer.currentScaleValue, 'page-width');
 });
 
 test('markup: a tool button switches the pdf.js editor, marking enables Save, Save writes the file', async () => {

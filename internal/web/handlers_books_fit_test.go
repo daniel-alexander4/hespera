@@ -12,9 +12,10 @@ import (
 	"hespera/internal/config"
 )
 
-// Fit to screen is offered where a page can overflow the window — comics and
-// PDF — and starts on; an EPUB is already laid out as pages and gets none.
-func TestBookReaderOffersFitToScreen(t *testing.T) {
+// Zoom (nib's group: out, level, in, Fit width, Fit page) is offered where a
+// page can overflow the window — comics and PDF — with Fit page on; an EPUB is
+// already laid out as pages and gets none.
+func TestBookReaderOffersZoom(t *testing.T) {
 	db := openTestDB(t)
 	media := t.TempDir()
 	h, err := New(Deps{Cfg: config.Config{DataDir: t.TempDir(), MediaRoot: media}, DB: db})
@@ -45,8 +46,10 @@ func TestBookReaderOffersFitToScreen(t *testing.T) {
 		"comic": read(insertBook(t, db, comic, "cbz", "C", "", 2)),
 		"pdf":   read(pdfID),
 	} {
-		if !strings.Contains(body, `id="bookFitBtn"`) || !strings.Contains(body, `aria-pressed="true"`) || !strings.Contains(body, `data-fit="page"`) {
-			t.Fatalf("%s: Fit to screen must be offered and start on", name)
+		for _, want := range []string{`id="bookZoomOut"`, `id="bookZoomPct"`, `id="bookZoomIn"`, `id="bookFitWidth" aria-pressed="false"`, `id="bookFitPage" aria-pressed="true"`, `data-fit="page"`} {
+			if !strings.Contains(body, want) {
+				t.Fatalf("%s: zoom group lacks %s", name, want)
+			}
 		}
 	}
 	epub := filepath.Join(media, "e.epub")
@@ -58,7 +61,7 @@ func TestBookReaderOffersFitToScreen(t *testing.T) {
 	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `data-kind="epub"`) {
 		t.Fatalf("the EPUB must open for this check to mean anything: %d", rr.Code)
 	}
-	if strings.Contains(rr.Body.String(), "bookFitBtn") {
-		t.Fatal("an EPUB (already paged) gets no Fit to screen")
+	if strings.Contains(rr.Body.String(), "bookZoom") || strings.Contains(rr.Body.String(), "bookFit") {
+		t.Fatal("an EPUB (already paged) gets no zoom")
 	}
 }

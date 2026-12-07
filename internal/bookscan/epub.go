@@ -27,7 +27,15 @@ type EPUBMeta struct {
 	Author     string
 	CoverEntry string   // zip entry name of the cover image; '' when none
 	Spine      []string // zip entry names in reading order
+	// Images are the manifest's raster pictures (JPEG, PNG, GIF, WebP) in
+	// manifest order: what the cover page offers when the user picks a
+	// different cover. SVG is left out — it is active content, and the cover
+	// job's ffmpeg can't draw it.
+	Images []string
 }
+
+// epubImageTypes are the manifest media types Images keeps.
+var epubImageTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/gif": true, "image/webp": true}
 
 type epubContainer struct {
 	Rootfiles []struct {
@@ -120,6 +128,11 @@ func ParseEPUB(filePath string) (*EPUBMeta, error) {
 	itemHref := make(map[string]string, len(opf.Manifest.Items))
 	for _, it := range opf.Manifest.Items {
 		itemHref[it.ID] = it.Href
+		if epubImageTypes[strings.ToLower(strings.TrimSpace(it.MediaType))] {
+			if p := resolve(it.Href); p != "" {
+				meta.Images = append(meta.Images, p)
+			}
+		}
 		// EPUB 3 marks the cover with a manifest property.
 		if meta.CoverEntry == "" && strings.Contains(it.Properties, "cover-image") {
 			meta.CoverEntry = resolve(it.Href)

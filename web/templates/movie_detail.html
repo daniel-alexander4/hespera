@@ -29,6 +29,13 @@
   <input type="hidden" name="tmdb_id" value="{{.TMDBID}}">
   <button type="submit" class="btn btn-sm">Wrong match? Unmatch</button>
 </form>
+{{if .DeleteError}}<p class="form-error" role="alert">{{.DeleteError}}</p>{{end}}
+<form method="post" action="/movie/delete" class="movie-unmatch"
+      data-confirm="Delete {{.MovieTitle}}?" data-confirm-detail="Its file is deleted from your library folder, with any subtitle files beside it and your place in it. This can't be undone." data-confirm-ok="Delete">
+  <input type="hidden" name="tmdb_id" value="{{.TMDBID}}">
+  <input type="hidden" name="title" value="{{.MovieTitle}}">
+  <button type="submit" class="btn btn-sm">{{template "icon-trash"}}Delete movie</button>
+</form>
 
 <details class="movie-art-edit">
   <summary>Artwork</summary>

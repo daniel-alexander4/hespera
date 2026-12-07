@@ -43,9 +43,10 @@ function stubCanvas(window) {
 
 function coverPage(ids) {
   return `<main><div id="bookCovers" data-pages="5" data-pdfjs="/x.mjs" data-pdfjs-worker="/w.mjs">
-    ${ids.map((id) => `<section data-cover-book="${id}">
+    ${ids.map((id) => `<section data-cover-book="${id}" data-cover-kind="pdf">
       <img data-cover-current hidden /><div data-cover-ph></div>
       <p data-cover-status>Opening</p><div data-cover-pages></div>
+      <button data-cover-upload></button><input type="file" data-cover-file hidden /><button data-cover-reset hidden></button>
     </section>`).join('')}
   </div></main>`;
 }
@@ -95,6 +96,7 @@ test('cover page: picking a page posts it as an image and shows it as the cover'
   await settle();
   assert.strictEqual(calls.length, 1);
   assert.strictEqual(calls[0].url, '/books/cover');
+  assert.ok(!env.document.querySelector('[data-cover-reset]').hidden, 'a chosen cover can be removed');
   assert.strictEqual(calls[0].opts.method, 'POST');
   const body = calls[0].opts.body;
   assert.strictEqual(body.get('id'), '4');
@@ -121,6 +123,78 @@ test('cover page: a refused save says why and leaves nothing marked', async () =
   await settle();
   assert.strictEqual(env.document.querySelector('[data-cover-status]').textContent, 'Hespera is busy.');
   assert.ok([...btns].every((b) => b.getAttribute('aria-pressed') === 'false'));
+});
+
+function insidePage() {
+  return `<main><div id="bookCovers" data-pages="5">
+    <section data-cover-book="12" data-cover-kind="inside">
+      <img data-cover-current src="/art/book/12" /><div data-cover-ph hidden></div>
+      <p data-cover-status>Pick one</p>
+      <div data-cover-pages>
+        <button class="cover-pick" aria-pressed="false" data-entry="OEBPS/img/cover.jpg"><img /><span>Its cover</span></button>
+        <button class="cover-pick" aria-pressed="false" data-entry="OEBPS/img/map one.png"><img /><span>Picture 2</span></button>
+      </div>
+      <button data-cover-upload></button><input type="file" data-cover-file hidden /><button data-cover-reset></button>
+    </section></div></main>`;
+}
+function recorder(reply) {
+  const calls = [];
+  const fetch = async (url, opts) => {
+    calls.push({ url, opts });
+    return { ok: true, status: 200, json: async () => reply(opts.body) };
+  };
+  return { calls, fetch };
+}
+
+test('cover page: a page or picture inside the book is sent by name, and nothing is drawn', async () => {
+  const fake = fakePdfjs();
+  const { calls, fetch } = recorder(() => ({ ok: true, cover: '/art/book/12' }));
+  const env = loadController('book_cover.js', { html: insidePage(), stubs: { hesperaPdfjsLoader: fake.loader, fetch } });
+  env.document.dispatchEvent(new env.window.Event('turbo:load'));
+  await settle();
+  assert.deepStrictEqual(fake.log.opened, [], 'pdf.js is only for PDFs');
+  const btns = env.document.querySelectorAll('.cover-pick');
+  btns[1].click();
+  await settle();
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(calls[0].opts.body.get('id'), '12');
+  assert.strictEqual(calls[0].opts.body.get('entry'), 'OEBPS/img/map one.png');
+  assert.strictEqual(calls[0].opts.body.get('image'), null);
+  assert.strictEqual(btns[1].getAttribute('aria-pressed'), 'true');
+  assert.strictEqual(env.document.querySelector('[data-cover-status]').textContent, 'Picture 2 is the cover.');
+});
+
+test('cover page: Upload a picture opens the file chooser and sends the file it picks', async () => {
+  const { calls, fetch } = recorder(() => ({ ok: true, cover: '/art/book/12' }));
+  const env = loadController('book_cover.js', { html: insidePage(), stubs: { fetch } });
+  env.document.dispatchEvent(new env.window.Event('turbo:load'));
+  await settle();
+  const input = env.document.querySelector('[data-cover-file]');
+  let opened = 0;
+  input.click = () => { opened++; };
+  env.document.querySelector('[data-cover-upload]').click();
+  assert.strictEqual(opened, 1);
+  const file = new env.window.File(['png'], 'mine.png', { type: 'image/png' });
+  Object.defineProperty(input, 'files', { value: [file], configurable: true });
+  input.dispatchEvent(new env.window.Event('change', { bubbles: true }));
+  await settle();
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(calls[0].opts.body.get('image').name, 'mine.png');
+  assert.strictEqual(env.document.querySelector('[data-cover-status]').textContent, 'Your picture is the cover.');
+  assert.ok([...env.document.querySelectorAll('.cover-pick')].every((b) => b.getAttribute('aria-pressed') === 'false'), 'an upload is none of the pages');
+});
+
+test('cover page: Remove the chosen cover resets it and shows the plain cover until the book\'s own is made', async () => {
+  const { calls, fetch } = recorder(() => ({ ok: true, cover: '' }));
+  const env = loadController('book_cover.js', { html: insidePage(), stubs: { fetch } });
+  env.document.dispatchEvent(new env.window.Event('turbo:load'));
+  await settle();
+  env.document.querySelector('[data-cover-reset]').click();
+  await settle();
+  assert.strictEqual(calls[0].opts.body.get('reset'), '1');
+  assert.ok(env.document.querySelector('[data-cover-current]').hidden);
+  assert.ok(!env.document.querySelector('[data-cover-ph]').hidden);
+  assert.ok(env.document.querySelector('[data-cover-reset]').hidden, 'nothing left to remove');
 });
 
 test('upload: the button spins while the files go up, and a second press sends nothing', async () => {

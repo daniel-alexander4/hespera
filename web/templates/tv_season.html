@@ -2,6 +2,8 @@
 <div class="page-header">
   <h1>{{.ShowName}} — {{.SeasonName}}</h1>
 </div>
+{{if .DeleteError}}<p class="form-error" role="alert">{{.DeleteError}}</p>{{end}}
+{{if .Deleted}}<p class="form-help book-deleted" role="status">Deleted “{{.Deleted}}”.</p>{{end}}
 
 {{if .SeasonOverview}}
 <div class="tv-overview">
@@ -53,6 +55,12 @@
         <input type="hidden" name="season" value="{{$.SeasonNum}}" />
         <input type="hidden" name="watched" value="{{if .Completed}}0{{else}}1{{end}}" />
         <button type="submit" class="btn btn-sm" title="{{if .Completed}}Mark this episode unwatched{{else}}Mark this episode watched{{end}}">{{if .Completed}}Mark unwatched{{else}}Mark watched{{end}}</button>
+      </form>
+      <form method="post" action="/tv/episode/delete" class="inline-form"
+            data-confirm="Delete {{if .Name}}{{.Name}}{{else}}episode {{.EpisodeNumber}}{{end}}?" data-confirm-detail="Its file is deleted from your library folder, with any subtitle files beside it. This can't be undone." data-confirm-ok="Delete">
+        <input type="hidden" name="file" value="{{.FileID}}" />
+        <input type="hidden" name="name" value="{{if .Name}}{{.Name}}{{else}}Episode {{.EpisodeNumber}}{{end}}" />
+        <button type="submit" class="btn btn-sm" aria-label="Delete this episode">{{template "icon-trash"}}Delete</button>
       </form>
     </div>
     {{end}}

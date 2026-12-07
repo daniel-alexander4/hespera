@@ -467,6 +467,10 @@ ON CONFLICT(file_id) DO UPDATE SET
   completed=MAX(completed, excluded.completed),
   updated_at=datetime('now')
 `, req.FileID, req.PositionSeconds, req.DurationSeconds, completedInt)
+	if fileGone(err) {
+		jsonError(w, "file not found", http.StatusNotFound)
+		return
+	}
 	if err != nil {
 		httpError(w, 500, "internal server error", "db upsert failed", "handler", "moviePlaybackProgress", "err", err)
 		return

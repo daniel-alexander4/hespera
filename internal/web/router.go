@@ -83,6 +83,8 @@ func (h *Handler) Router() http.Handler {
 	// TV browse
 	mux.HandleFunc("/tv", h.tvSeriesList)
 	mux.HandleFunc("/tv/series/scan", h.tvSeriesScan)
+	mux.HandleFunc("/tv/series/delete", h.tvSeriesDelete)
+	mux.HandleFunc("/tv/episode/delete", h.tvEpisodeDelete)
 	mux.HandleFunc("/tv/series/detect-intros", h.tvSeriesDetectIntros)
 	mux.HandleFunc("/tv/series/", h.tvSeriesDetail)
 	mux.HandleFunc("/tv/season/", h.tvSeasonDetail)
@@ -207,6 +209,7 @@ func (h *Handler) Router() http.Handler {
 	mux.HandleFunc("/tv/free/course/status", h.tvFreeCourseStatus)
 	mux.HandleFunc("/tv/free/film/add", h.tvFreeFilmAdd)
 	mux.HandleFunc("/audiobook/player", h.audiobookPlayer)
+	mux.HandleFunc("/audiobook/delete", h.audiobookDelete)
 	mux.HandleFunc("/audiobook/playback-session", h.audiobookPlaybackSession)
 
 	// Podcasts. No library routes and no scan endpoint — nothing here is a file
@@ -230,6 +233,7 @@ func (h *Handler) Router() http.Handler {
 	// Movie browse / detail / player / match
 	mux.HandleFunc("/movies", h.moviesHome)
 	mux.HandleFunc("/movie/player", h.moviePlayer)
+	mux.HandleFunc("/movie/delete", h.movieDelete)
 	mux.HandleFunc("/movie/", h.movieDetail)
 	mux.HandleFunc("/movies/match", h.moviesMatch)
 	mux.HandleFunc("/movies/match/review", h.movieMatchReview)
