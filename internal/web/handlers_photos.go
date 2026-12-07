@@ -411,6 +411,11 @@ func (h *Handler) photoArt(w http.ResponseWriter, r *http.Request) {
 // stored path: the same defense-in-depth guard tvArt/personArt apply (a
 // corrupted row must not read outside the data dir).
 func (h *Handler) serveGeneratedThumb(w http.ResponseWriter, r *http.Request, thumb string) {
+	h.serveGeneratedThumbCC(w, r, thumb, "private, max-age=86400")
+}
+
+// serveGeneratedThumbCC is serveGeneratedThumb with its Cache-Control.
+func (h *Handler) serveGeneratedThumbCC(w http.ResponseWriter, r *http.Request, thumb, cacheControl string) {
 	if thumb == "" || thumb == "unavailable" {
 		http.NotFound(w, r)
 		return
@@ -421,7 +426,7 @@ func (h *Handler) serveGeneratedThumb(w http.ResponseWriter, r *http.Request, th
 		return
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "private, max-age=86400")
+	w.Header().Set("Cache-Control", cacheControl)
 	http.ServeFile(w, r, clean)
 }
 

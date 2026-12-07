@@ -86,7 +86,8 @@ func (s *Scanner) GenerateThumbsMissing(ctx context.Context, jobID, libraryID in
 			}
 			mark = thumbUnavailable
 		}
-		_, _ = s.DB.ExecContext(ctx, "UPDATE books SET thumb_path=? WHERE id=?", mark, c.id)
+		// Only a row still pending: a cover the user picked while this ran wins.
+		_, _ = s.DB.ExecContext(ctx, "UPDATE books SET thumb_path=? WHERE id=? AND thumb_path='' AND cover_manual=0", mark, c.id)
 	}
 	return nil
 }

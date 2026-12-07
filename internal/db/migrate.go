@@ -589,6 +589,12 @@ func Migrate(db *sql.DB) error {
 	if err := ensureColumn(db, "movie_art", "manual", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
+	// books.cover_manual marks a cover the user picked from a PDF's pages
+	// (/books/cover): a rescan that sees the file's bytes change keeps it, and
+	// the cover job never overwrites it.
+	if err := ensureColumn(db, "books", "cover_manual", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
 	// people: filmography_json caches an actor's wider TV credits ("Other shows").
 	// Added here for DBs that created people before the column existed (the canonical
 	// CREATE TABLE carries it too); without it, personDetail's SELECT errors and the

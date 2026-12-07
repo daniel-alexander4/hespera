@@ -380,7 +380,11 @@ func TestComicsUploadFilesByContent(t *testing.T) {
 	}
 	for _, c := range cases {
 		rec := uploadComic(t, h, c.name, c.body)
-		if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/book/reader?id=") {
+		want := "/book/reader?id=" // a PDF goes to its cover first
+		if strings.HasSuffix(c.want, ".pdf") {
+			want = "/books/cover?"
+		}
+		if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, want) {
 			t.Fatalf("%s: %d %s", c.name, rec.Code, loc)
 		}
 		if _, err := os.Stat(filepath.Join(root, "Comics", c.want)); err != nil {

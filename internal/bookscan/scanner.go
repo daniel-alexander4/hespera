@@ -261,7 +261,7 @@ ON CONFLICT(library_id, abs_path) DO UPDATE SET
   page_count=excluded.page_count,
   file_size_bytes=excluded.file_size_bytes,
   mtime_unix=excluded.mtime_unix,
-  thumb_path='',
+  thumb_path=CASE WHEN books.cover_manual=1 THEN books.thumb_path ELSE '' END,
   updated_at=datetime('now')`,
 		libraryID, path, format, title, author, pages, size, mtime)
 	return err

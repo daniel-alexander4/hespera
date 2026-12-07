@@ -528,9 +528,10 @@ const maxUploadBatchBytes = 4 << 30
 
 // booksUpload files the files the user chose under the tab's folder in the
 // target library. Each body part is streamed straight into a hidden temp in
-// the destination folder, never held in memory. One book added and nothing
-// refused opens it; anything else returns to the tab saying how many were
-// added (?added=) and what wasn't (?error=).
+// the destination folder, never held in memory. Any PDF added goes to the
+// cover page first (/books/cover), which returns to the tab. Otherwise one
+// book added and nothing refused opens it; anything else returns to the tab
+// saying how many were added (?added=) and what wasn't (?error=).
 func (h *Handler) booksUpload(w http.ResponseWriter, r *http.Request, k intakeKind) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -553,7 +554,7 @@ func (h *Handler) booksUpload(w http.ResponseWriter, r *http.Request, k intakeKi
 		return
 	}
 	budget := int64(maxUploadBatchBytes)
-	var added []int64
+	var added, pdfs []int64
 	var failed []string
 	files := 0
 parts:
@@ -585,6 +586,9 @@ parts:
 					continue
 				}
 				added = append(added, id)
+				if strings.EqualFold(filepath.Ext(p.path), ".pdf") {
+					pdfs = append(pdfs, id)
+				}
 			}
 			if err != nil {
 				failed = append(failed, err.Error())
@@ -599,6 +603,12 @@ parts:
 		return
 	}
 	slog.Info("books upload", "kind", k.Key, "library_id", lib.ID, "files", files, "added", len(added), "refused", len(failed))
+	// A PDF has no cover until one of its pages is picked, so PDFs go to the
+	// cover page first; it returns to the tab with the outcome.
+	if len(pdfs) > 0 {
+		http.Redirect(w, r, coverHref(pdfs, uploadBack(back, k.Tab, len(added), failed)), http.StatusSeeOther)
+		return
+	}
 	if len(added) == 1 && len(failed) == 0 {
 		http.Redirect(w, r, bookReaderHref(added[0]), http.StatusSeeOther)
 		return

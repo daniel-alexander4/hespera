@@ -713,6 +713,13 @@ My books, and turns the button into **Read**. A short list also offers **Add
 all**, which adds the books one after another. If you have more than one Books
 library, the page has a menu to choose which one books are added to.
 
+Every Books tab also has a form for adding your own files. It takes several at
+once, or a zip of them, and the button shows a spinner while they go up. A PDF
+has no cover of its own that Hespera can read, so after you add PDFs a page
+shows the first five pages of each one and you pick the page to use as its
+cover. Leave it and the book keeps the plain cover. Any PDF's page has a
+**Choose cover** button to do it later.
+
 Searching and browsing use the local copy of the catalog, so they work at the
 speed of your own machine and send nothing to Gutenberg. The catalog refreshes
 itself when it is more than a month old, or when you press **Update catalog**.

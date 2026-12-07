@@ -175,6 +175,7 @@ func (h *Handler) bookView(w http.ResponseWriter, r *http.Request) {
 		"Completed":   completed,
 		"HasThumb":    thumb != "" && thumb != "unavailable",
 		"DeleteError": r.URL.Query().Get("error"),
+		"IsPDF":       b.format == "pdf",
 	})
 }
 
@@ -379,7 +380,9 @@ func (h *Handler) bookArt(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	h.serveGeneratedThumb(w, r, thumb)
+	// Revalidate rather than cache for a day: a cover chosen at /books/cover
+	// replaces the file behind this same URL.
+	h.serveGeneratedThumbCC(w, r, thumb, "no-cache")
 }
 
 // bookReadingProgress stores the reading position. Like the playback-progress

@@ -1,0 +1,32 @@
+{{define "content"}}
+{{/* Choose a PDF's cover from its first pages. book_cover.js draws each
+     book's pages with the reader's pdf.js once the book scrolls into view,
+     and a page picked is sent back as an image (handlers_books_cover.go).
+     The page buttons are made by the script, so the remote walks them like
+     any row of buttons. */}}
+<div id="bookCovers" class="book-covers" data-pages="{{.Pages}}"
+     data-pdfjs="{{staticv "/static/vendor/pdfjs/pdf.min.mjs"}}"
+     data-pdfjs-worker="{{staticv "/static/vendor/pdfjs/pdf.worker.min.mjs"}}">
+  {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+  {{template "upload-added" .}}
+  <p class="form-help">A PDF's cover is usually one of its first pages. Pick the one to show for each book, or leave it and the book keeps the plain cover.</p>
+  {{range .Books}}
+  <section class="cover-book" data-cover-book="{{.ID}}">
+    <div class="cover-book-current band-album-card--poster">
+      <div class="band-album-art">
+        <img data-cover-current alt=""{{if .HasThumb}} src="/art/book/{{.ID}}"{{else}} hidden{{end}} />
+        <div class="album-art-ph" data-cover-ph{{if .HasThumb}} hidden{{end}}>{{template "icon-book"}}</div>
+      </div>
+    </div>
+    <div class="cover-book-body">
+      <h2 class="section-title">{{.Title}}</h2>
+      {{if .Author}}<p class="form-help">{{.Author}}</p>{{end}}
+      <p class="form-help" data-cover-status aria-live="polite"><span class="free-spinner" aria-hidden="true"></span> Opening the PDF&hellip;</p>
+      <div class="cover-pages" data-cover-pages></div>
+      <a class="btn btn-sm" href="/book/reader?id={{.ID}}">Read</a>
+    </div>
+  </section>
+  {{end}}
+  <div class="form-actions"><a class="btn btn-primary" href="{{.Back}}">Done</a></div>
+</div>
+{{end}}

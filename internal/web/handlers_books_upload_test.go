@@ -40,6 +40,20 @@ func uploadFiles(t *testing.T, h *Handler, target, back string, files ...upFile)
 	return rec
 }
 
+// viaCover reads a redirect through the cover page: where its Done returns,
+// and how many PDFs it offers. Any other location comes back unchanged.
+func viaCover(t *testing.T, loc string) (string, int) {
+	t.Helper()
+	if !strings.HasPrefix(loc, "/books/cover?") {
+		return loc, 0
+	}
+	u, err := url.Parse(loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.Query().Get("back"), len(u.Query()["id"])
+}
+
 func zipOf(files ...upFile) []byte {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
@@ -75,8 +89,8 @@ func TestSheetUploadTakesSeveralPDFs(t *testing.T) {
 	h, _, root := readyTextbooksHandler(t)
 	rec := uploadFiles(t, h, "/books/sheet/upload", "/books/sheet?q=bach",
 		upFile{"Prelude.pdf", testPDF("1")}, upFile{"Fugue.pdf", testPDF("2")}, upFile{"Gigue.pdf", testPDF("3")})
-	if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || loc != "/books/sheet?q=bach&added=3" {
-		t.Fatalf("upload = %d %s", rec.Code, loc)
+	if back, n := viaCover(t, rec.Header().Get("Location")); rec.Code != http.StatusSeeOther || back != "/books/sheet?q=bach&added=3" || n != 3 {
+		t.Fatalf("upload = %d %s", rec.Code, rec.Header().Get("Location"))
 	}
 	for _, n := range []string{"Prelude.pdf", "Fugue.pdf", "Gigue.pdf"} {
 		if _, err := os.Stat(filepath.Join(root, "Sheet Music", n)); err != nil {
@@ -101,7 +115,7 @@ func TestSheetUploadUnpacksAZipOfPDFs(t *testing.T) {
 		upFile{"fake.pdf", []byte("<script>")},
 	)
 	rec := uploadFiles(t, h, "/books/sheet/upload", "/books/sheet", upFile{"scores.zip", z})
-	loc := rec.Header().Get("Location")
+	loc, _ := viaCover(t, rec.Header().Get("Location"))
 	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/books/sheet?error=") || !strings.HasSuffix(loc, "&added=2") {
 		t.Fatalf("upload = %d %s", rec.Code, loc)
 	}
@@ -135,8 +149,8 @@ func TestUploadZipEdges(t *testing.T) {
 		t.Fatalf("empty zip: %s", loc)
 	}
 	rec = uploadFiles(t, h, "/books/sheet/upload", "/books/sheet", upFile{"one.zip", zipOf(upFile{"Only.pdf", testPDF("x")})})
-	if loc := rec.Header().Get("Location"); !strings.HasPrefix(loc, "/book/reader?id=") {
-		t.Fatalf("one-book zip: %s", loc)
+	if back, n := viaCover(t, rec.Header().Get("Location")); back != "/books/sheet?added=1" || n != 1 {
+		t.Fatalf("one-book zip: %s", rec.Header().Get("Location"))
 	}
 	// Comics: a zip of comics is unpacked, but a zip of pages is one comic.
 	rec = uploadFiles(t, h, "/books/comics/upload", "/books/comics",
@@ -156,8 +170,8 @@ func TestUploadZipEdges(t *testing.T) {
 	// Textbooks: an EPUB stays one book; a zip of an EPUB and a PDF is two.
 	rec = uploadFiles(t, h, "/books/textbooks/upload", "/books/textbooks",
 		upFile{"both.zip", zipOf(upFile{"Algebra.epub", testEPUB()}, upFile{"Calculus.pdf", testPDF("c")})})
-	if loc := rec.Header().Get("Location"); loc != "/books/textbooks?added=2" {
-		t.Fatalf("zip of textbooks: %s", loc)
+	if back, n := viaCover(t, rec.Header().Get("Location")); back != "/books/textbooks?added=2" || n != 1 {
+		t.Fatalf("zip of textbooks (one PDF to cover): %s", rec.Header().Get("Location"))
 	}
 	noTemps(t, root)
 }
@@ -168,7 +182,7 @@ func TestMyBooksUpload(t *testing.T) {
 	h, _, root := readyTextbooksHandler(t)
 	rec := uploadFiles(t, h, "/books/upload", "/books",
 		upFile{"My Notes.pdf", testPDF("n")}, upFile{"A Novel.zip", testEPUB()}, upFile{"photo.jpg", []byte("\xff\xd8\xff")})
-	loc := rec.Header().Get("Location")
+	loc, _ := viaCover(t, rec.Header().Get("Location"))
 	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/books?error=") || !strings.HasSuffix(loc, "&added=2") {
 		t.Fatalf("upload = %d %s", rec.Code, loc)
 	}
@@ -177,15 +191,15 @@ func TestMyBooksUpload(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// One file opens it; Free books returns to Free books; an off-site back
-	// falls to My books.
-	rec = uploadFiles(t, h, "/books/upload", "/books/free?q=x", upFile{"Solo.pdf", testPDF("s")})
+	// One EPUB opens it; a PDF goes to its cover first; Free books returns to
+	// Free books; an off-site back falls to My books.
+	rec = uploadFiles(t, h, "/books/upload", "/books/free?q=x", upFile{"Solo.epub", testEPUB()})
 	if loc := rec.Header().Get("Location"); !strings.HasPrefix(loc, "/book/reader?id=") {
-		t.Fatalf("one file: %s", loc)
+		t.Fatalf("one EPUB: %s", loc)
 	}
 	rec = uploadFiles(t, h, "/books/upload", "/books/free?q=x", upFile{"a.pdf", testPDF("a")}, upFile{"b.pdf", testPDF("b")})
-	if loc := rec.Header().Get("Location"); loc != "/books/free?q=x&added=2" {
-		t.Fatalf("free books back: %s", loc)
+	if back, n := viaCover(t, rec.Header().Get("Location")); back != "/books/free?q=x&added=2" || n != 2 {
+		t.Fatalf("free books back: %s", rec.Header().Get("Location"))
 	}
 	rec = uploadFiles(t, h, "/books/upload", "//evil.example/books", upFile{"x.txt", []byte("x")})
 	if loc := rec.Header().Get("Location"); !strings.HasPrefix(loc, "/books?error=") {

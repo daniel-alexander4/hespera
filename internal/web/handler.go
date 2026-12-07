@@ -224,6 +224,7 @@ func New(d Deps) (*Handler, error) {
 		"books_textbooks.html",
 		"book_view.html",
 		"book_reader.html",
+		"book_cover.html",
 		"audiobooks_home.html",
 		"audiobooks_free.html",
 		"movies_free.html",

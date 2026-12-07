@@ -504,7 +504,11 @@ func TestTextbooksUploadTakesPDFAndEPUBOnly(t *testing.T) {
 			body = testEPUB()
 		}
 		rec := uploadTextbook(t, h, name, body)
-		if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/book/reader?id=") {
+		wantLoc := "/book/reader?id=" // a PDF goes to its cover first
+		if strings.HasSuffix(want, ".pdf") {
+			wantLoc = "/books/cover?"
+		}
+		if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, wantLoc) {
 			t.Fatalf("%s: %d %s", name, rec.Code, loc)
 		}
 		if _, err := os.Stat(filepath.Join(root, "Textbooks", want)); err != nil {

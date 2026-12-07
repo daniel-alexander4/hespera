@@ -29,6 +29,7 @@
     {{end}}
     {{if .DeleteError}}<p class="form-error" role="alert">{{.DeleteError}}</p>{{end}}
     <div class="book-actions book-actions--secondary">
+      {{if .IsPDF}}<a class="btn" href="/books/cover?id={{.ID}}&amp;back=%2Fbooks%2Fview%3Fid%3D{{.ID}}">{{template "icon-book"}} Choose cover</a>{{end}}
       <button type="button" class="btn" id="book-delete-btn">{{template "icon-trash"}} Delete book</button>
     </div>
   </div>
