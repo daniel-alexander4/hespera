@@ -22,7 +22,7 @@
      resumes server-side; |< in the transport restarts. */}}
 {{define "audiobook-cards"}}
 {{range .Cards}}
-<a href="/audiobook/player?file={{.ID}}" class="band-album-card band-album-card--poster audiobook-card" title="{{.Title}}{{if .Author}} · {{.Author}}{{end}}">
+<a href="/audiobook/player?file={{.ID}}" class="band-album-card audiobook-card" title="{{.Title}}{{if .Author}} · {{.Author}}{{end}}">
   <div class="band-album-art">
     {{if .HasThumb}}
     <img src="/art/audiobook/{{.ID}}" alt="{{.Title}}" loading="lazy" />

@@ -3008,6 +3008,12 @@ code {
 .free-category:hover, .free-category:focus-visible { background: var(--accent-bg); }
 .free-category-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .free-card .band-album-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Audiobook covers are square (LibriVox's, an m4b's embedded art), so their
+   cards keep the album card's square box, not the 2:3 poster that cropped
+   the sides off every one. A cover that isn't square (Open Yale's archive
+   tiles are wide strips) is shown whole on the dark box, never cropped. */
+.audiobook-card .band-album-art img,
+.audiobook-free-card .band-album-art img { object-fit: contain; background: var(--media-bg); }
 .free-card form { margin: 0; }
 .free-add { width: 100%; margin-top: 0.4rem; justify-content: center; }
 .free-add .icon { width: 1em; height: 1em; }

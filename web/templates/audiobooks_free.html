@@ -70,7 +70,7 @@
 {{else}}
 <div class="band-albums-grid audiobook-grid">
   {{range .YaleCourses}}
-  <div class="band-album-card band-album-card--poster free-card audiobook-free-card" data-free-card="{{.ID}}">
+  <div class="band-album-card free-card audiobook-free-card" data-free-card="{{.ID}}">
     <div class="band-album-art">
       <img src="{{.CoverURL}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />
       <div class="album-art-ph" hidden>{{template "icon-headphones"}}</div>
@@ -136,7 +136,7 @@
 {{else}}
 <div class="band-albums-grid audiobook-grid">
   {{range .Cards}}
-  <div class="band-album-card band-album-card--poster free-card audiobook-free-card" data-free-card="{{.ID}}">
+  <div class="band-album-card free-card audiobook-free-card" data-free-card="{{.ID}}">
     <div class="band-album-art">
       {{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />{{end}}
       <div class="album-art-ph"{{if .Cover}} hidden{{end}}>{{template "icon-headphones"}}</div>

@@ -316,7 +316,7 @@
 <h3 class="section-title">Recently Added Audiobooks</h3>
 <div class="home-carousel-row">
   {{range .RecentlyAddedAudiobooks}}
-  <a href="/audiobook/player?file={{.ID}}" class="band-album-card band-album-card--poster">
+  <a href="/audiobook/player?file={{.ID}}" class="band-album-card audiobook-card">
     <div class="band-album-art">
       {{if .HasThumb}}
       <img src="/art/audiobook/{{.ID}}" alt="{{.Title}}" loading="lazy" />
