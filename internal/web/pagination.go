@@ -3,7 +3,9 @@ package web
 import (
 	"html/template"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 )
 
 const (
@@ -69,4 +71,59 @@ func paginateBy(page, total, size int, basePath string) (nav pageNav, offset int
 		HasNext:    page < totalPages,
 		BasePath:   basePath,
 	}, (page - 1) * size
+}
+
+// pageItem is one entry in the pager's run of page numbers: a page (Current
+// when it is this one) or, with Gap set, the "…" between two runs.
+type pageItem struct {
+	N       int
+	Current bool
+	Gap     bool
+}
+
+// pageWindow is how many pages either side of this one the pager numbers.
+const pageWindow = 2
+
+// Window is the pager's page numbers: the first and last page, and the pages
+// within pageWindow of this one, with a gap where a run breaks. Page 6 of 120
+// reads 1 … 4 5 6 7 8 … 120; a gap never hides a single page (1 2 3, not
+// 1 … 3).
+func (p pageNav) Window() []pageItem {
+	var out []pageItem
+	last := 0
+	for n := 1; n <= p.TotalPages; n++ {
+		if n != 1 && n != p.TotalPages && (n < p.Page-pageWindow || n > p.Page+pageWindow) {
+			continue
+		}
+		if last > 0 && n-last == 2 {
+			out = append(out, pageItem{N: last + 1})
+		} else if last > 0 && n-last > 2 {
+			out = append(out, pageItem{Gap: true})
+		}
+		out = append(out, pageItem{N: n, Current: n == p.Page})
+		last = n
+	}
+	return out
+}
+
+// queryField is one of the list's own params, carried by the go-to form as a
+// hidden input so a jump keeps the tab, filter and order.
+type queryField struct{ Name, Value string }
+
+// QueryFields is Query as form fields, in the order Query has them.
+func (p pageNav) QueryFields() []queryField {
+	var out []queryField
+	for _, part := range strings.Split(string(p.Query), "&") {
+		if part == "" {
+			continue
+		}
+		k, v, _ := strings.Cut(part, "=")
+		k, err1 := url.QueryUnescape(k)
+		v, err2 := url.QueryUnescape(v)
+		if err1 != nil || err2 != nil || k == "" || k == "page" {
+			continue
+		}
+		out = append(out, queryField{k, v})
+	}
+	return out
 }

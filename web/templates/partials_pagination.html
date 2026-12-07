@@ -1,11 +1,28 @@
 {{/* Pagination controls for a paginated browse list. Pass a pageNav value.
-     Renders nothing when there's only one page. */}}
+     Renders nothing when there's only one page. Prev and Next, the pages
+     around this one with the first and last (pageNav.Window), and a go-to
+     box for a page further off: a GET form carrying the list's own params,
+     so a jump keeps the tab, filter and order. All one row, so the remote's
+     Left/Right walk it. */}}
 {{define "pagination"}}
 {{if gt .TotalPages 1}}
+{{$nav := .}}
 <nav class="pagination" aria-label="Pagination">
   {{if .HasPrev}}<a class="btn btn-sm" href="{{.BasePath}}?{{if .Query}}{{.Query}}&{{end}}page={{.PrevPage}}" rel="prev">{{template "icon-rewind"}}Prev</a>{{else}}<span class="btn btn-sm" aria-disabled="true">{{template "icon-rewind"}}Prev</span>{{end}}
-  <span class="pagination-info">Page {{.Page}} of {{.TotalPages}}</span>
+  <span class="pagination-pages">
+    {{range .Window}}{{if .Gap}}<span class="pagination-gap" aria-hidden="true">…</span>{{else if .Current}}<span class="btn btn-sm pagination-current" aria-current="page">{{.N}}</span>{{else}}<a class="btn btn-sm pagination-num" href="{{$nav.BasePath}}?{{if $nav.Query}}{{$nav.Query}}&{{end}}page={{.N}}" aria-label="Page {{.N}}">{{.N}}</a>{{end}}
+    {{end}}
+  </span>
   {{if .HasNext}}<a class="btn btn-sm" href="{{.BasePath}}?{{if .Query}}{{.Query}}&{{end}}page={{.NextPage}}" rel="next">Next{{template "icon-fast-forward"}}</a>{{else}}<span class="btn btn-sm" aria-disabled="true">Next{{template "icon-fast-forward"}}</span>{{end}}
+  {{if gt .TotalPages 7}}
+  <form class="pagination-jump" method="get" action="{{.BasePath}}">
+    {{range .QueryFields}}<input type="hidden" name="{{.Name}}" value="{{.Value}}" />{{end}}
+    <label>Page <input type="number" name="page" class="input" min="1" max="{{.TotalPages}}" value="{{.Page}}" inputmode="numeric" aria-label="Go to page" /> of {{.TotalPages}}</label>
+    <button type="submit" class="btn btn-sm">Go</button>
+  </form>
+  {{else}}
+  <span class="pagination-info">Page {{.Page}} of {{.TotalPages}}</span>
+  {{end}}
 </nav>
 {{end}}
 {{end}}

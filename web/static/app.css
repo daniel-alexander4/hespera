@@ -656,6 +656,14 @@ html[data-scale="tv"] .breadcrumb { display: none; }
   opacity: 0.4;
   pointer-events: none;
 }
+.pagination { flex-wrap: wrap; }
+.pagination-pages { display: inline-flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+.pagination-num, .pagination-current { min-width: 2.4rem; justify-content: center; font-variant-numeric: tabular-nums; }
+.pagination-current { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); }
+.pagination-gap { color: var(--text-muted); padding: 0 0.15rem; }
+.pagination-jump { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; font-size: 0.9rem; color: var(--text-muted); }
+.pagination-jump label { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; }
+.pagination-jump .input { width: 5.5rem; padding-block: 0.25rem; text-align: center; }
 
 /* Grid pager — the artist/movie/TV browse grids page in place (grid_pager.js):
    the remote/keyboard flips by moving off any grid edge (wrapping). These ‹ ›
