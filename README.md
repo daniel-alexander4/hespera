@@ -719,8 +719,8 @@ Every Books tab also has a form for adding your own files. It takes several at
 once, or a zip of them, and the button shows a spinner while they go up. A PDF
 has no cover of its own that Hespera can read, so after you add PDFs a page
 shows the first five pages of each one and you pick the page to use as its
-cover. Leave it and the book keeps the plain cover. Every book's page has a
-**Change cover** link: a comic offers its first five pages, an EPUB the
+cover. Leave it and the book keeps the plain cover. The reader's bar has a
+**Cover** button for every book: a comic offers its first five pages, an EPUB the
 pictures inside it, a PDF its first five pages, and any book takes a picture
 you upload. **Remove the chosen cover** puts the book's own cover back.
 

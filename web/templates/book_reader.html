@@ -29,6 +29,7 @@
     {{template "book-zoom"}}
     <button type="button" class="btn not-tv" id="pdfFindBtn" aria-expanded="false">{{template "icon-search"}} Search</button>
     <button type="button" class="btn" id="pdfOutlineBtn" hidden>{{template "icon-list"}} Contents</button>
+    {{template "book-cover-link" .ID}}
     <span class="pdf-tools not-tv">
       <button type="button" class="btn" data-pdf-tool="HIGHLIGHT" aria-pressed="false">{{template "icon-highlighter"}} Highlight</button>
       <button type="button" class="btn" data-pdf-tool="INK" aria-pressed="false">{{template "icon-pen-line"}} Draw</button>
@@ -74,6 +75,7 @@
     <span class="book-reader-pos" id="bookPos"></span>
     <button type="button" class="btn" id="bookNextBtn">Next {{template "icon-chevron-right"}}</button>
     {{if ne .Kind "epub"}}{{template "book-zoom"}}{{end}}
+    {{template "book-cover-link" .ID}}
   </div>
   {{if eq .Kind "epub"}}
   {{/* One spine document at a time; relative hrefs inside it resolve against
@@ -98,6 +100,9 @@
      page. Fit page shows the whole page with nothing to scroll and is the
      default; the fit is remembered per device by book_reader.js, a zoom level
      is not. */}}
+{{/* Every book opens straight into the reader, so the cover picker is
+     reached from here; it comes back to the reader when done. */}}
+{{define "book-cover-link"}}<a class="btn" id="bookCoverLink" href="/books/cover?id={{.}}&amp;back=%2Fbook%2Freader%3Fid%3D{{.}}">{{template "icon-image"}} Cover</a>{{end}}
 {{define "book-zoom"}}<span class="book-zoom" role="group" aria-label="Zoom">
   <button type="button" class="btn" id="bookZoomOut" title="Zoom out (Ctrl+-)" aria-label="Zoom out">{{template "icon-zoom-out"}}</button>
   <button type="button" class="btn book-zoom-pct" id="bookZoomPct" title="Actual size (100%)" aria-label="Zoom level; press for actual size">100%</button>

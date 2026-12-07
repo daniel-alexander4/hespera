@@ -52,6 +52,9 @@ func TestBookReaderOffersZoom(t *testing.T) {
 			}
 		}
 	}
+	if body := read(pdfID); !strings.Contains(body, `href="/books/cover?id=`+strconv.FormatInt(pdfID, 10)+`&amp;back=%2Fbook%2Freader%3Fid%3D`+strconv.FormatInt(pdfID, 10)+`"`) {
+		t.Fatal("the PDF reader has no way to change the cover")
+	}
 	epub := filepath.Join(media, "e.epub")
 	if err := os.WriteFile(epub, testEPUB(), 0o644); err != nil {
 		t.Fatal(err)
@@ -63,5 +66,8 @@ func TestBookReaderOffersZoom(t *testing.T) {
 	}
 	if strings.Contains(rr.Body.String(), "bookZoom") || strings.Contains(rr.Body.String(), "bookFit") {
 		t.Fatal("an EPUB (already paged) gets no zoom")
+	}
+	if !strings.Contains(rr.Body.String(), `id="bookCoverLink"`) {
+		t.Fatal("the EPUB reader has no way to change the cover")
 	}
 }

@@ -2779,6 +2779,9 @@ code {
 
 .book-reader { display: flex; flex-direction: column; gap: 0.6rem; }
 .book-reader-bar { display: flex; align-items: center; justify-content: center; gap: 1rem; }
+/* A link styled as a button (Cover) takes the page's line height; a button
+   has the UA's normal one, so match it or the link stands 4px taller. */
+.book-reader-bar a.btn { line-height: normal; }
 .book-reader-pos { color: var(--text-muted); font-variant-numeric: tabular-nums; min-width: 5rem; text-align: center; }
 /* EPUB documents assume a light page and rarely set a background — give the
    frame one so dark-theme chrome never bleeds black-on-black text. */
