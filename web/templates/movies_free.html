@@ -34,11 +34,34 @@
 
 {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
 
-<h2 class="section-title">Blender open movies <span class="free-count">short films · Creative Commons Attribution</span></h2>
+<div class="free-list-bar">
+  <h2 class="section-title">Blender open movies <span class="free-count">short films · Creative Commons Attribution</span></h2>
+  {{template "free-view-switch" .FreeList}}
+</div>
 
 {{/* Each card's Add downloads the film from the Internet Archive and checks
      it against the copy the list names. A film is up to 855 MB; the add
      carries on if the page is left (book_catalog.js shows Adding…). */}}
+{{if .FreeList.List}}
+<div class="free-list-wrap">
+<table class="free-list">
+  {{template "free-list-head" .FreeList}}
+  <tbody>
+  {{range .Cards}}
+  <tr data-free-card="{{.ArchiveID}}">
+    <td class="free-list-title">{{if .FileID}}<a href="/movie/player?file={{.FileID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
+    <td class="num">{{.Year}}</td>
+    <td class="num">{{.Minutes}} min</td>
+    <td>{{.Credit}}</td>
+    <td class="nw">{{.Licence}}</td>
+    <td class="num">{{humanBytes .Size}}</td>
+    <td class="free-list-act">{{template "openmovie-action" .}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
 <div class="band-albums-grid">
   {{range .Cards}}
   <div class="band-album-card band-album-card--poster free-card" data-free-card="{{.ArchiveID}}">
@@ -49,28 +72,34 @@
     <div class="band-album-meta">
       <div class="artist-card-name" title="{{.Title}} ({{.Year}})">{{.Title}} <span class="free-count">{{.Year}}</span></div>
       <div class="artist-card-stats" title="{{.Credit}} · {{.Licence}}">{{.Minutes}} min · {{.SizeMB}} MB · {{.Credit}} · {{.Licence}}</div>
-      {{if .FileID}}
-      <a class="btn free-add is-done" href="/movie/player?file={{.FileID}}">{{template "icon-check"}} Watch</a>
-      {{else if .InLibrary}}
-      <span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
-      {{else if .Downloading}}
-      <span class="btn free-add" aria-disabled="true"><span class="free-spinner" aria-hidden="true"></span> Adding…</span>
-      {{else}}
-      <form method="post" action="/movies/free/add" data-free-add data-free-done="Watch">
-        <input type="hidden" name="id" value="{{.ArchiveID}}" />
-        <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
-      </form>
-      <p class="form-error free-add-error" hidden></p>
-      {{end}}
+      {{template "openmovie-action" .}}
     </div>
   </div>
   {{end}}
 </div>
+{{end}}
 
 {{/* The films' pages and licences, for the credit CC BY asks for. Not on the
      TV: the remote cannot come back from another site (couch.js,
      leavesHespera). */}}
 <p class="not-tv form-help">From the Blender Foundation, under Creative Commons Attribution:
   {{range $i, $c := .Cards}}{{if $i}} · {{end}}<a href="{{$c.DetailsURL}}" target="_blank" rel="noopener noreferrer">{{$c.Title}}</a> (<a href="{{$c.LicenceURL}}" target="_blank" rel="noopener noreferrer">{{$c.Licence}}</a>){{end}}</p>
+{{end}}
+{{end}}
+
+{{/* A film's action, the same on its card and its list row. */}}
+{{define "openmovie-action"}}
+{{if .FileID}}
+<a class="btn free-add is-done" href="/movie/player?file={{.FileID}}">{{template "icon-check"}} Watch</a>
+{{else if .InLibrary}}
+<span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
+{{else if .Downloading}}
+<span class="btn free-add" aria-disabled="true"><span class="free-spinner" aria-hidden="true"></span> Adding…</span>
+{{else}}
+<form method="post" action="/movies/free/add" data-free-add data-free-done="Watch">
+  <input type="hidden" name="id" value="{{.ArchiveID}}" />
+  <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
+</form>
+<p class="form-error free-add-error" hidden></p>
 {{end}}
 {{end}}

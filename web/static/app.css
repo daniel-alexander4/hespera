@@ -3008,6 +3008,34 @@ code {
 .free-add[aria-disabled="true"], [data-free-add-all][aria-disabled="true"] { opacity: 0.6; cursor: progress; }
 .free-add.is-done { background: var(--accent-bg); color: var(--accent); border-color: transparent; }
 .free-add-error, .free-setup .form-error, .form-error[role="alert"] { color: var(--danger); font-size: 0.8rem; margin: 0.35rem 0 0; }
+
+/* Free Resources list view (free_list.go, the free-view-switch and
+   free-list-head defines): a text table, one row per title, the card's own
+   action in the last column. rem throughout so it scales with the TV. Each
+   row is one row for couch.js's row-locked move(): Up/Down land on the title
+   link, Right reaches the action. */
+.free-view { display: inline-flex; gap: 0.35rem; }
+.free-view .btn.is-on { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); }
+.free-view .icon { width: 1em; height: 1em; }
+.free-list-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; }
+.free-list-wrap { overflow-x: auto; margin-bottom: 1rem; }
+.free-list { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.free-list th { text-align: left; font-weight: 600; font-size: 0.8rem; color: var(--text-muted); padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border-default); white-space: nowrap; }
+.free-list th a { color: inherit; }
+.free-list th a:hover, .free-list th[aria-sort] a { color: var(--accent); }
+.free-list td { padding: 0.55rem 0.6rem; border-bottom: 1px solid rgba(69, 71, 90, 0.5); vertical-align: baseline; }
+.free-list tbody tr:hover td { background: rgba(255, 255, 255, 0.03); }
+.free-list .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.free-list .nw { white-space: nowrap; }
+.free-list .dim { color: var(--text-muted); }
+.free-list-title { font-weight: 600; }
+.free-list-title a { color: var(--page-fg); }
+.free-list-title a:hover { color: var(--link-hover-color); }
+.free-list-act { width: 1%; white-space: nowrap; }
+.free-list-act form { margin: 0; }
+.free-list-act .free-add { width: auto; margin: 0; padding-block: 0.3rem; }
+.free-list-act .free-add-error { white-space: normal; max-width: 16rem; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .free-catalog-note { display: flex; align-items: center; gap: 0.75rem; margin-top: 2rem; }
 .free-spinner {
   display: inline-block; width: 1em; height: 1em; vertical-align: -0.15em;

@@ -197,6 +197,42 @@ func (c *Client) Search(ctx context.Context, filter, terms string, rows int) ([]
 // SearchPage is Search's page-th page (from 1) of rows results, with the
 // number of items the whole search matches.
 func (c *Client) SearchPage(ctx context.Context, filter, terms string, rows, page int) ([]Doc, int, error) {
+	return c.SearchSorted(ctx, filter, terms, "", rows, page)
+}
+
+// Sort keys a list view may ask the archive to order by, mapped to the
+// archive's own sort fields. Anything else is the default, most downloaded
+// first, so a value from a URL can never reach the query as written.
+var sortFields = map[string]string{
+	"title":     "titleSorter",
+	"creator":   "creatorSorter",
+	"year":      "year",
+	"downloads": "downloads",
+}
+
+// SortParam is the archive's sort[] value for key (see sortFields), or
+// "downloads desc" for an unknown or empty key.
+func SortParam(key string, desc bool) string {
+	f, ok := sortFields[key]
+	if !ok {
+		return "downloads desc"
+	}
+	if desc {
+		return f + " desc"
+	}
+	return f + " asc"
+}
+
+// SearchSorted is SearchPage ordered by sort, a SortParam value; "" is
+// most downloaded first. Downloads break ties so a page boundary is stable.
+func (c *Client) SearchSorted(ctx context.Context, filter, terms, sort string, rows, page int) ([]Doc, int, error) {
+	if sort == "" {
+		sort = "downloads desc"
+	}
+	sorts := []string{sort}
+	if !strings.HasPrefix(sort, "downloads ") {
+		sorts = append(sorts, "downloads desc")
+	}
 	if page < 1 {
 		page = 1
 	}
@@ -207,7 +243,7 @@ func (c *Client) SearchPage(ctx context.Context, filter, terms string, rows, pag
 	v := url.Values{
 		"q":      {q},
 		"fl[]":   {"identifier", "title", "creator", "year", "language", "runtime", "downloads"},
-		"sort[]": {"downloads desc"},
+		"sort[]": sorts,
 		"rows":   {fmt.Sprint(rows)},
 		"page":   {fmt.Sprint(page)},
 		"output": {"json"},

@@ -212,3 +212,31 @@ func TestLookupFindsOnlyThatItemInsideTheFilter(t *testing.T) {
 		t.Fatalf("a bad id was looked up: ok %v err %v requests %d", ok, err, len(asked)-n)
 	}
 }
+
+func TestSearchSortedOrdersByAKnownFieldOnly(t *testing.T) {
+	var got url.Values
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL.Query()
+		w.Write([]byte(`{"response":{"numFound":0,"docs":[]}}`))
+	})
+	cases := []struct {
+		key  string
+		desc bool
+		want []string
+	}{
+		{"year", true, []string{"year desc", "downloads desc"}},
+		{"title", false, []string{"titleSorter asc", "downloads desc"}},
+		{"creator", false, []string{"creatorSorter asc", "downloads desc"}},
+		{"downloads", false, []string{"downloads asc"}},
+		{"", false, []string{"downloads desc"}},
+		{"identifier desc, title", true, []string{"downloads desc"}},
+	}
+	for _, tc := range cases {
+		if _, _, err := c.SearchSorted(context.Background(), "collection:(x)", "", SortParam(tc.key, tc.desc), 10, 1); err != nil {
+			t.Fatal(err)
+		}
+		if s := got["sort[]"]; strings.Join(s, "|") != strings.Join(tc.want, "|") {
+			t.Errorf("key %q desc %v: sort[] = %q, want %q", tc.key, tc.desc, s, tc.want)
+		}
+	}
+}

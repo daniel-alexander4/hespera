@@ -10,3 +10,22 @@
   {{end}}
 </nav>
 {{end}}
+
+{{/* The Cards / List switch on every free collection's page. Pass the
+     handler's freeList (free_list.go). Plain links: the server reads ?view=
+     and keeps the choice in a cookie, so the view is per device. */}}
+{{define "free-view-switch"}}
+<div class="free-view" role="group" aria-label="View">
+  <a class="btn btn-sm{{if not .List}} is-on{{end}}" href="{{.CardsHref}}"{{if not .List}} aria-current="true"{{end}}>{{template "icon-layout-grid"}} Cards</a>
+  <a class="btn btn-sm{{if .List}} is-on{{end}}" href="{{.ListHref}}"{{if .List}} aria-current="true"{{end}}>{{template "icon-list"}} List</a>
+</div>
+{{end}}
+
+{{/* The list's header row. Pass the freeList; a sortable heading is a link
+     that orders the whole collection, the active one marked ▲ or ▼. */}}
+{{define "free-list-head"}}
+<thead><tr>
+  {{range .Heads}}<th scope="col"{{if .Num}} class="num"{{end}}{{if .Sorted}} aria-sort="{{if .Desc}}descending{{else}}ascending{{end}}"{{end}}>{{if .Href}}<a href="{{.Href}}">{{.Label}}{{if .Sorted}} <span aria-hidden="true">{{if .Desc}}▼{{else}}▲{{end}}</span>{{end}}</a>{{else}}{{if .Label}}{{.Label}}{{else}}<span class="visually-hidden">Action</span>{{end}}{{end}}</th>
+  {{end}}
+</tr></thead>
+{{end}}

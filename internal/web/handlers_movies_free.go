@@ -22,6 +22,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -80,6 +81,8 @@ func (h *Handler) moviesFree(w http.ResponseWriter, r *http.Request) {
 	}
 	lib := libs[0]
 	data["Library"] = lib
+	fl := newFreeList(w, r, openMovieCols, "")
+	data["FreeList"] = fl
 	cards := make([]openMovieCard, 0, len(openmovies.Films))
 	for _, f := range openmovies.Films {
 		c := openMovieCard{Film: f}
@@ -93,8 +96,42 @@ func (h *Handler) moviesFree(w http.ResponseWriter, r *http.Request) {
 		}
 		cards = append(cards, c)
 	}
+	sortOpenMovies(cards, fl.Sort, fl.Desc)
 	data["Cards"] = cards
 	h.render(w, "movies_free.html", data)
+}
+
+// openMovieCols is Free movies' list: the film, then what CC BY asks to be
+// credited, then its download size. With no ?sort= the list keeps the
+// catalog's order, which is oldest first.
+var openMovieCols = []listCol{
+	{Label: "Title", Key: "title"},
+	{Label: "Year", Key: "year", Num: true},
+	{Label: "Length", Key: "length", Num: true},
+	{Label: "Made by", Key: "credit"},
+	{Label: "Licence", Key: "licence"},
+	{Label: "Size", Key: "size", Num: true, Desc: true},
+	{},
+}
+
+func sortOpenMovies(cards []openMovieCard, key string, desc bool) {
+	slices.SortStableFunc(cards, func(a, b openMovieCard) int {
+		switch key {
+		case "title":
+			return cmpText(a.Title, b.Title, desc)
+		case "year":
+			return cmpNum(a.Year, b.Year, desc)
+		case "length":
+			return cmpNum(a.Minutes, b.Minutes, desc)
+		case "credit":
+			return cmpText(a.Credit, b.Credit, desc)
+		case "licence":
+			return cmpText(a.Licence, b.Licence, desc)
+		case "size":
+			return cmpNum(a.Size, b.Size, desc)
+		}
+		return 0
+	})
 }
 
 // openMovieDestination is <library>/Blender/<Title> (<Year>).<ext>.
