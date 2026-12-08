@@ -718,6 +718,10 @@ it; click it again to reverse. The last column is the same Add, Read, Watch or
 Listen button the card has. Each device remembers its own choice, so a desk can
 use lists while the TV keeps covers.
 
+Below a long list, the page bar shows the first and last page and the pages
+near the one you're on, and a box where you type a page number and press Go.
+A jump keeps your search, filter and sort.
+
 ### Free books from Project Gutenberg
 
 Books has two tabs: **My books** and **Free books**. Free books is Project
