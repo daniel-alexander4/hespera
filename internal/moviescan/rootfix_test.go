@@ -117,6 +117,8 @@ func TestScanMoviesIgnoresDotfiles(t *testing.T) {
 	libID := seedLibrary(t, db, "movies", "movies", root)
 	presentMovieFile(t, db, libID, filepath.Join(root, "Film (2001)", "Film (2001).mkv"))
 	presentMovieFile(t, db, libID, filepath.Join(root, "Film (2001)", ".hespera-repair-Film (2001).mkv"))
+	// A free add's download in progress: a hidden folder, never walked.
+	presentMovieFile(t, db, libID, filepath.Join(root, "Classic Films", ".hespera-dl-123", "film.mp4"))
 	res, err := db.Exec("INSERT INTO scan_jobs (library_id, job_type, status, progress_current, progress_total, created_at) VALUES (?, 'movie_scan', 'running', 0, 0, datetime('now'))", libID)
 	if err != nil {
 		t.Fatal(err)

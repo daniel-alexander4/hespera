@@ -122,19 +122,20 @@ func TestClassicFilmAddRefusesWhatItShouldNotTake(t *testing.T) {
 	if code, res := postJSONAdd(t, h, context.Background(), "/movies/free/classic/add", "his_girl_friday"); code != http.StatusBadGateway || !strings.Contains(res.Message, "doesn't match") {
 		t.Fatalf("bad download answered %d %+v", code, res)
 	}
-	// Four shorts of different lengths: refused for good, not "try again".
-	fake.put("3stooges", iarchive.File{Name: "a.mp4", Format: "h.264", Length: "1014.36"}, []byte("one"))
-	fake.put("3stooges", iarchive.File{Name: "b.mp4", Format: "h.264", Length: "939.49"}, []byte("two"))
+	// Several files the archive gives no lengths for: refused for good, not
+	// "try again".
+	fake.put("3stooges", iarchive.File{Name: "a.mp4", Format: "h.264"}, []byte("one"))
+	fake.put("3stooges", iarchive.File{Name: "b.mp4", Format: "h.264"}, []byte("two"))
 	code, res := postJSONAdd(t, h, context.Background(), "/movies/free/classic/add", "3stooges")
-	if code != http.StatusUnprocessableEntity || !res.Final || !strings.Contains(res.Message, "several") {
-		t.Fatalf("a compilation answered %d %+v", code, res)
+	if code != http.StatusUnprocessableEntity || !res.Final || !strings.Contains(res.Message, "one film from several") {
+		t.Fatalf("an item of unknown parts answered %d %+v", code, res)
 	}
 	// The page remembers: no Add form for it any more, and the reason shown.
 	_, body := getPage(t, h, "/movies/free?src=classic")
 	// 3stooges is the last card, and its markup is well under 1,500 bytes.
 	card := body[strings.Index(body, `data-free-card="3stooges"`):]
 	card = card[:min(len(card), 1500)]
-	if strings.Contains(card, `name="id" value="3stooges"`) || !strings.Contains(card, "Can't add") || !strings.Contains(card, "several films") {
+	if strings.Contains(card, `name="id" value="3stooges"`) || !strings.Contains(card, "Can't add") || !strings.Contains(card, "one film from several") {
 		t.Fatalf("a refused film's card: %s", card)
 	}
 	// A transient failure is not remembered: his_girl_friday still offers Add.
@@ -148,6 +149,66 @@ func TestClassicFilmAddRefusesWhatItShouldNotTake(t *testing.T) {
 	before := fake.downloadCount()
 	if code, _ := postJSONAdd(t, h, context.Background(), "/movies/free/classic/add", "someone_elses_upload"); code != http.StatusNotFound || fake.downloadCount() != before {
 		t.Fatalf("an item outside the filter answered %d", code)
+	}
+}
+
+// An item of shorts (3stooges) becomes a local show in TV, one episode per
+// part, with a TV library made for it; nothing lands in Movies.
+func TestClassicFilmAddMakesAShowOfShorts(t *testing.T) {
+	h, fake, root := newClassicHandler(t, true)
+	fake.put("3stooges", iarchive.File{Name: "3stooges_NewMalice1.mp4", Format: "h.264", Length: "939.49"}, clip(t, "malice"))
+	fake.put("3stooges", iarchive.File{Name: "3stooges_NewApants2.mp4", Format: "h.264", Length: "1014.36"}, clip(t, "apants"))
+	fake.put("3stooges", iarchive.File{Name: "3stooges_512kb.mp4", Format: "512Kb MPEG4", Length: "1014.3"}, []byte("a lower copy"))
+	code, res := postJSONAdd(t, h, context.Background(), "/movies/free/classic/add", "3stooges")
+	if code != 200 || !res.OK || res.State != "added" || !strings.HasPrefix(res.Href, "/tv/series/local-") {
+		t.Fatalf("add %d %+v", code, res)
+	}
+	show := filepath.Join(h.cfg.MediaRoot, "TV", "Classic Films", "Three Stooges")
+	for _, name := range []string{"3stooges_NewMalice1.mp4", "3stooges_NewApants2.mp4"} {
+		b, _ := os.ReadFile(filepath.Join(show, name))
+		if string(b) != string(fake.bodies["3stooges/"+name]) {
+			t.Fatalf("%s isn't the archive's part", name)
+		}
+	}
+	if entries, _ := os.ReadDir(show); len(entries) != 2 {
+		t.Fatalf("show folder holds %d entries", len(entries))
+	}
+	sid := strings.TrimPrefix(res.Href, "/tv/series/")
+	var n int
+	if err := h.db.QueryRow(`SELECT count(*) FROM tv_series_identities WHERE series_id=? AND provider='local' AND status='matched'`, sid).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("show %s has %d episodes, %v", sid, n, err)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(root, "Classic Films")); len(entries) != 0 {
+		t.Fatalf("Movies got %v", entries)
+	}
+	_, body := getPage(t, h, "/movies/free?src=classic")
+	card := body[strings.Index(body, `data-free-card="3stooges"`):]
+	card = card[:min(len(card), 1500)]
+	if strings.Contains(card, `name="id" value="3stooges"`) || !strings.Contains(card, `href="`+res.Href+`"`) {
+		t.Fatalf("an added show's card: %s", card)
+	}
+	before := fake.downloadCount()
+	if code, res2 := postJSONAdd(t, h, context.Background(), "/movies/free/classic/add", "3stooges"); code != 200 || res2.State != "present" || res2.Href != res.Href || fake.downloadCount() != before {
+		t.Fatalf("re-add %d %+v, %d downloads", code, res2, fake.downloadCount()-before)
+	}
+}
+
+// One bad part leaves no show at all, and the item can be tried again.
+func TestClassicFilmShowIsAllPartsOrNone(t *testing.T) {
+	h, fake, _ := newClassicHandler(t, true)
+	fake.put("3stooges", iarchive.File{Name: "a.mp4", Format: "h.264", Length: "939.49"}, clip(t, "a"))
+	fake.put("3stooges", iarchive.File{Name: "b.mp4", Format: "h.264", Length: "1014.36"}, []byte("the archive's bytes"))
+	fake.bodies["3stooges/b.mp4"] = []byte("someone elses bytes")
+	code, res := postJSONAdd(t, h, context.Background(), "/movies/free/classic/add", "3stooges")
+	if code != http.StatusBadGateway || res.Final || !strings.Contains(res.Message, "b.mp4") {
+		t.Fatalf("a bad part answered %d %+v", code, res)
+	}
+	entries, _ := os.ReadDir(filepath.Join(h.cfg.MediaRoot, "TV", "Classic Films"))
+	if len(entries) != 0 {
+		t.Fatalf("left behind: %v", entries)
+	}
+	if _, body := getPage(t, h, "/movies/free?src=classic"); !strings.Contains(body, `name="id" value="3stooges"`) {
+		t.Fatal("a failed show add stopped offering Add")
 	}
 }
 

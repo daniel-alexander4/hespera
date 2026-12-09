@@ -70,7 +70,15 @@ func (s *Scanner) ScanMusic(ctx context.Context, jobID, libraryID int64) error {
 		if walkErr != nil {
 			return pathguard.WalkErrSkip(cleanRoot, p, d, walkErr, &skipped)
 		}
-		if d.IsDir() || !music.IsAudioExt(filepath.Ext(p)) {
+		if d.IsDir() {
+			// A dot-folder (.Trash, .stfolder, a download in progress) is
+			// never walked, like every other library's.
+			if p != cleanRoot && strings.HasPrefix(d.Name(), ".") {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !music.IsAudioExt(filepath.Ext(p)) {
 			return nil
 		}
 		// Dotfiles: AppleDouble ._x.mp3 and a crash-orphaned integrity-repair

@@ -913,10 +913,13 @@ Hespera's, and each film's page on the archive says where it came from.
 smaller 512 kb copy when that is all there is), checks its size and SHA-1 against
 the archive's, and saves it as `<library>/Classic Films/<Title> (<Year>).mp4`.
 The library scan then matches it to TMDB like any film you copied in yourself.
-When an item holds several copies of the same film, the largest is taken. An item
-that holds several different films or a film split into reels can't be added as
-one film; its card says so and stops offering Add. A feature is usually 400–850 MB, so an add takes a few minutes; it carries on
-if you leave the page.
+When an item holds several copies of the same film, the largest is taken, and a
+film that comes with its extras is added without them. An item of several shorts,
+or a film split into reels, goes to TV instead as a show with one episode per part,
+in the order the archive names them (Hespera makes a TV library if you have none).
+An item it can't sort out says so on its card and stops offering Add. A feature is
+usually 400–850 MB, so an add takes a few minutes; it carries on if you leave the
+page.
 
 ### Local shows: video TMDB doesn't know
 

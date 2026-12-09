@@ -197,6 +197,9 @@
 <a class="btn free-add is-done" href="/movie/player?file={{.FileID}}">{{template "icon-check"}} Watch</a>
 {{else if .InLibrary}}
 <span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
+{{else if .ShowHref}}
+<a class="btn free-add is-done" href="{{.ShowHref}}">{{template "icon-check"}} Watch</a>
+<p class="form-help">In TV, one episode per part.</p>
 {{else if .Downloading}}
 <span class="btn free-add" aria-disabled="true"><span class="free-spinner" aria-hidden="true"></span> Adding…</span>
 {{else}}

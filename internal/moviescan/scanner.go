@@ -65,6 +65,9 @@ func (s *Scanner) ScanMovies(ctx context.Context, jobID, libraryID int64) error 
 			return pathguard.WalkErrSkip(cleanRoot, p, d, walkErr, &skipped)
 		}
 		if d.IsDir() {
+			if p != cleanRoot && tvscan.IsHiddenDir(d.Name()) {
+				return fs.SkipDir
+			}
 			// Skip sample subdirectories, but only when nested — a top-level folder
 			// of that name is a real library entry. Extras-type dirs (Trailers/
 			// Featurettes/…) are walked: their files ingest as playable extras.

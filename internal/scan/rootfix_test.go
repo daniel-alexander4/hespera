@@ -129,6 +129,8 @@ func TestScanMusicIgnoresDotfiles(t *testing.T) {
 	artistID, albumID := seedArtistAlbum(t, db, libID)
 	insertPresentTrack(t, db, libID, artistID, albumID, filepath.Join(root, "keep.mp3"))
 	insertPresentTrack(t, db, libID, artistID, albumID, filepath.Join(root, ".hespera-repair-keep.mp3"))
+	// A hidden folder (.Trash, .stfolder) is never walked.
+	insertPresentTrack(t, db, libID, artistID, albumID, filepath.Join(root, ".Trash-1000", "files", "gone.mp3"))
 	res, err := db.Exec("INSERT INTO scan_jobs (library_id, job_type, status, progress_current, progress_total, created_at) VALUES (?, 'music_scan', 'running', 0, 0, datetime('now'))", libID)
 	if err != nil {
 		t.Fatal(err)

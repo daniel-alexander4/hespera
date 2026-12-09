@@ -141,6 +141,9 @@ func CountEligibleVideoFiles(root string) int {
 			return nil
 		}
 		if d.IsDir() {
+			if p != root && IsHiddenDir(d.Name()) {
+				return fs.SkipDir
+			}
 			if p != root && IsJunkDirName(d.Name()) {
 				if rel, relErr := filepath.Rel(root, p); relErr == nil && strings.ContainsRune(rel, filepath.Separator) {
 					return fs.SkipDir
@@ -187,6 +190,9 @@ func (s *Scanner) scanTVRoots(ctx context.Context, jobID, libraryID int64, roots
 				return pathguard.WalkErrSkip(walkRoot, p, d, walkErr, &skipped)
 			}
 			if d.IsDir() {
+				if p != walkRoot && IsHiddenDir(d.Name()) {
+					return fs.SkipDir
+				}
 				// Skip sample subdirectories, but only when nested inside the walked
 				// root — a top-level folder of that name is a real entry. Extras-type
 				// dirs (Trailers/Featurettes/…) are walked: their files ingest as
@@ -264,6 +270,12 @@ func (s *Scanner) scanTVRoots(ctx context.Context, jobID, libraryID int64, roots
 // (.hespera-repair-<name>, which keeps the media extension). Shared by the TV
 // and movie scanners.
 func IsHiddenFile(name string) bool { return strings.HasPrefix(name, ".") }
+
+// IsHiddenDir reports a folder no walk goes into: a dot-folder — the
+// .hespera-dl-* a free add downloads into, where a half-written file would
+// otherwise be ingested, probed and integrity-checked mid-download, and the
+// .Trash/.stfolder kind — like the books, audiobooks and photos walks.
+func IsHiddenDir(name string) bool { return strings.HasPrefix(name, ".") }
 
 // ingestTVFile probes (or fast-paths an unchanged file) and upserts a single
 // video file. extraCategory != "" marks the file a playable extra: no episode
