@@ -4,6 +4,7 @@
      Browse being the catalog page. */}}
 {{template "free-tabs-bar" .Col.Key}}
 {{template "free-collection-tabs" .Tabs}}
+{{if .Deleted}}<p class="form-help book-deleted" role="status">Deleted “{{.Deleted}}”.</p>{{end}}
 
 {{if .Col.Streamed}}
 {{if .Podcasts}}

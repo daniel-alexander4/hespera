@@ -9,6 +9,14 @@
 // grid, with its filter), elsewhere it goes Home. Arrow navigation still
 // replaces the history entry instead of pushing one per photo, so the
 // browser's own back button doesn't retrace every photo viewed.
+//
+// The viewer's buttons (Back, Slideshow from here, Delete) sit INSIDE the
+// focused container, so couch's row-locked ↓ never found them — nothing lies
+// below a box that covers the page — and a remote could not reach them
+// (found live, v0.72.3). So the container hands ↓ to the first of them
+// itself, ↑ from that row comes back to the picture, and ←/→ belong to the
+// container only when it is the one focused: pressed on a button they bubble
+// here too, and used to change the photo instead of moving along the row.
 (() => {
   const boot = () => {
     const view = document.getElementById('photoView');
@@ -16,7 +24,26 @@
     // Focus anchor for remote/keyboard users; a mouse-driven visit is never
     // focus-stolen (couch.js's using-mouse modality convention).
     if (!document.documentElement.classList.contains('using-mouse')) view.focus();
+    const actions = view.querySelector('.photo-view-actions');
     view.addEventListener('keydown', (e) => {
+      if (e.target !== view) {
+        // ↑ from the button row (not from an engaged control) back to the picture.
+        if (e.key === 'ArrowUp' && actions && actions.contains(e.target) && !e.target.hasAttribute('data-couch-engaged')) {
+          e.preventDefault();
+          e.stopPropagation();
+          view.focus();
+        }
+        return;
+      }
+      if (e.key === 'ArrowDown') {
+        const first = actions && actions.querySelector('a[href], button:not([disabled])');
+        if (first) {
+          e.preventDefault();
+          e.stopPropagation();
+          first.focus();
+        }
+        return;
+      }
       const href = e.key === 'ArrowLeft' ? view.dataset.prev
         : e.key === 'ArrowRight' ? view.dataset.next : null;
       if (href === null) return;

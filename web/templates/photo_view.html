@@ -25,6 +25,14 @@
   <div class="photo-view-actions">
     <a class="photo-view-back btn btn-sm" href="{{.BackHref}}">{{.BackLabel}}</a>
     {{if not .IsVideo}}<a class="btn btn-sm" href="/photos/slideshow?start={{.ID}}{{if .Ctx}}&{{.Ctx}}{{end}}">{{template "icon-play"}} Slideshow from here</a>{{end}}
+    {{/* Deletes the file from the library folder; lands on the next one. */}}
+    <form method="post" action="/photos/delete{{if .Ctx}}?{{.Ctx}}{{end}}" class="inline-form photo-delete"
+          data-confirm="Delete {{.Name}}?" data-confirm-detail="{{if .IsVideo}}The clip is deleted from your library folder, with your place in it.{{else}}The picture is deleted from your library folder.{{end}} This can't be undone." data-confirm-ok="Delete">
+      <input type="hidden" name="id" value="{{.ID}}" />
+      <button type="submit" class="btn btn-sm">{{template "icon-trash"}} Delete</button>
+    </form>
   </div>
+  {{if .Deleted}}<p class="form-help book-deleted" role="status">Deleted “{{.Deleted}}”.</p>{{end}}
+  {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
 </div>
 {{end}}

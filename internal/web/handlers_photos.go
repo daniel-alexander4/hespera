@@ -191,6 +191,7 @@ func (h *Handler) photosHome(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		data["Years"] = years
 	}
+	data["Deleted"] = r.URL.Query().Get("deleted")
 	h.render(w, "photos_home.html", data)
 }
 
@@ -374,6 +375,8 @@ FROM photos p JOIN libraries l ON l.id = p.library_id WHERE p.id=?`, id,
 		"NextHref":  viewHref(nextID),
 		"BackHref":  backHref,
 		"BackLabel": backLabel,
+		"Deleted":   r.URL.Query().Get("deleted"),
+		"Error":     r.URL.Query().Get("error"),
 	})
 }
 

@@ -62,6 +62,7 @@ func (h *Handler) freeHome(w http.ResponseWriter, r *http.Request) {
 		}
 		data["Tabs"] = freeTabsState{Col: col, Tab: "following"}
 		data["Podcasts"] = shows
+		data["Deleted"] = r.URL.Query().Get("deleted")
 		h.render(w, "free_home.html", data)
 		return
 	}
@@ -88,6 +89,7 @@ func (h *Handler) freeHome(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 500, "internal server error", "load free collection failed", "handler", "freeHome", "collection", col.Key, "err", err)
 		return
 	}
+	data["Deleted"] = r.URL.Query().Get("deleted")
 	h.render(w, "free_home.html", data)
 }
 

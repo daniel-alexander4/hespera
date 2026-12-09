@@ -215,6 +215,7 @@ func (h *Handler) Router() http.Handler {
 	mux.HandleFunc("/tv/free/film/add", h.tvFreeFilmAdd)
 	mux.HandleFunc("/audiobook/player", h.audiobookPlayer)
 	mux.HandleFunc("/audiobook/delete", h.audiobookDelete)
+	mux.HandleFunc("/photos/delete", h.photoDelete)
 	mux.HandleFunc("/audiobook/playback-session", h.audiobookPlaybackSession)
 
 	// Podcasts. No library routes and no scan endpoint — nothing here is a file

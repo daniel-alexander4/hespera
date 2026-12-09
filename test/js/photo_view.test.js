@@ -12,7 +12,12 @@ function boot({ prev = '', next = '', usingMouse = false } = {}) {
   const actions = [];
   const env = loadController('photo_view.js', {
     html: `<!DOCTYPE html><html${usingMouse ? ' class="using-mouse"' : ''}><body>
-      <div class="photo-view" id="photoView" tabindex="0" data-prev="${prev}" data-next="${next}"></div>
+      <div class="photo-view" id="photoView" tabindex="0" data-prev="${prev}" data-next="${next}">
+        <div class="photo-view-actions">
+          <a class="photo-view-back" href="/photos">Back</a>
+          <form class="photo-delete"><button type="submit">Delete</button></form>
+        </div>
+      </div>
     </body></html>`,
     url: 'http://localhost/photos/view?id=5',
     stubs: { Turbo: { visit: (u, o) => { visited.push(u); actions.push(o && o.action); } } },
@@ -63,4 +68,32 @@ test('non-arrow keys pass through untouched (Back stays couch\'s)', () => {
   const e = press(env, 'Escape');
   assert.strictEqual(e.defaultPrevented, false);
   assert.strictEqual(env.visited.length, 0);
+});
+
+// The buttons sit inside the focused container, so couch's ↓ found nothing
+// below it and a remote could never reach Delete (found live).
+test('down reaches the button row, up comes back, and arrows on a button are not photo steps', () => {
+  const env = boot({ prev: '/p', next: '/n' });
+  const doc = env.document;
+  const back = doc.querySelector('.photo-view-back');
+  const del = doc.querySelector('.photo-delete button');
+  let e = press(env, 'ArrowDown');
+  assert.strictEqual(e.defaultPrevented, true);
+  assert.strictEqual(doc.activeElement, back, 'the ring is on the first button');
+  // → on a button is couch's (along the row), never the next photo.
+  e = new env.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
+  back.dispatchEvent(e);
+  assert.strictEqual(env.visited.length, 0, 'a button\'s arrow changed the photo');
+  assert.strictEqual(e.defaultPrevented, false, 'left for couch');
+  // An engaged control keeps its ↑; a plain one hands back to the picture.
+  del.setAttribute('data-couch-engaged', '');
+  del.focus();
+  e = new env.window.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true });
+  del.dispatchEvent(e);
+  assert.strictEqual(doc.activeElement, del);
+  del.removeAttribute('data-couch-engaged');
+  e = new env.window.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true });
+  del.dispatchEvent(e);
+  assert.strictEqual(e.defaultPrevented, true);
+  assert.strictEqual(doc.activeElement.id, 'photoView', 'up returns to the picture');
 });

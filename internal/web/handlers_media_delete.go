@@ -27,7 +27,9 @@ import (
 	"strconv"
 	"strings"
 
+	"hespera/internal/museums"
 	"hespera/internal/pathguard"
+	"hespera/internal/photoscan"
 )
 
 // libraryFile is one media file to delete.
@@ -315,4 +317,80 @@ func (h *Handler) audiobookDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, withQuery("/audiobooks", "deleted", title), http.StatusSeeOther)
+}
+
+// photoDelete (POST /photos/delete?<the viewer's list>, form id) deletes one
+// picture or clip: its file (a clip's same-stem sidecars too), its row
+// (progress cascades), its grid thumbnail and cached rendition, and for a
+// museum's work the art_works credit line, so the Museum art card offers Add
+// again. It lands on the next photo of the same list (else the previous, else
+// the list) saying what went. The file rules are deleteLibraryFiles'.
+func (h *Handler) photoDelete(w http.ResponseWriter, r *http.Request) {
+	if !postOnly(w, r) {
+		return
+	}
+	ctx := r.Context()
+	id, err := strconv.ParseInt(strings.TrimSpace(r.FormValue("id")), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	var f libraryFile
+	var kind, takenAt, coll string
+	if err := h.db.QueryRowContext(ctx, `
+SELECT p.id, p.abs_path, l.root_path, p.thumb_path, p.kind, p.taken_at, l.collection
+FROM photos p JOIN libraries l ON l.id = p.library_id WHERE p.id=?`, id,
+	).Scan(&f.ID, &f.AbsPath, &f.LibRoot, &f.Thumb, &kind, &takenAt, &coll); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	filters := parsePhotoFilters(r)
+	filters.Coll = coll
+	ctxQ := filters.query("")
+	view := func(pid int64) string {
+		u := "/photos/view?id=" + strconv.FormatInt(pid, 10)
+		if ctxQ != "" {
+			u += "&" + ctxQ
+		}
+		return u
+	}
+	// The way on, found before the row goes.
+	prev, next := h.photoNeighbors(ctx, filters, id, takenAt)
+	name := filepath.Base(f.AbsPath)
+	key, rest := museums.KeyInName(strings.TrimSuffix(name, filepath.Ext(name)))
+	if key != "" {
+		name = rest
+	}
+	if _, msg := h.deleteLibraryFiles(ctx, []libraryFile{f}, kind == "video", func(id int64) error {
+		_, err := h.db.ExecContext(ctx, "DELETE FROM photos WHERE id=?", id)
+		return err
+	}); msg != "" {
+		http.Redirect(w, r, withQuery(view(id), "error", msg), http.StatusSeeOther)
+		return
+	}
+	rendition := filepath.Join(h.cfg.DataDir, "thumbs", "photos", photoscan.ThumbFileNames(id)[1])
+	if err := os.Remove(rendition); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		slog.Warn("photo delete: rendition not removed", "path", rendition, "err", err)
+	}
+	if source, sid, ok := museums.ParseKey(key); ok && coll == "art" {
+		if _, err := h.db.ExecContext(ctx, "DELETE FROM art_works WHERE source=? AND source_id=?", source, sid); err != nil {
+			slog.Warn("photo delete: credit line", "key", key, "err", err)
+		}
+	}
+	to := ""
+	switch {
+	case next > 0:
+		to = view(next)
+	case prev > 0:
+		to = view(prev)
+	default:
+		to = "/photos"
+		if ctxQ != "" {
+			to += "?" + ctxQ
+		}
+		if col, ok := freeCollectionByKey(coll); ok {
+			to = col.Home() + "?tab=added"
+		}
+	}
+	http.Redirect(w, r, withQuery(to, "deleted", name), http.StatusSeeOther)
 }

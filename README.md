@@ -44,7 +44,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   **local show**.
 - **Photos** — a capture-date timeline built from EXIF (with a folders view
   and year filters), and a slideshow you can set up; home-video clips play
-  through the same engine as TV.
+  through the same engine as TV, and **Delete** in the viewer removes a picture
+  or clip's file.
 - **Books** — EPUB, CBZ and CBR comics, and PDF in an in-app reader with covers,
   embedded metadata, page turns (arrows, a remote, or the wheel), per-book resume, a cover you can change, and a Delete button that removes the book's file (metadata comes from the files
   themselves). PDFs can be searched and marked up with highlights, drawings and
@@ -965,7 +966,8 @@ It is listed on the collection's own page, never among your photos in Home
 Media, and the viewer shows the credit line each museum asks for (artist, title,
 date, museum). **Add all** adds every work on the page you're looking at, one
 after another (a page of the Art Institute's 60 took about half a minute).
-Nothing reaches either museum until you press Set up.
+**Delete** in the viewer removes a work you added, and its card on the museum's
+page offers Add again. Nothing reaches either museum until you press Set up.
 
 ### Slideshow
 
