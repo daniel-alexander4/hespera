@@ -41,6 +41,7 @@
 <div class="free-list-bar">
   <h2 class="section-title">{{if eq .Src "met"}}The Met{{else}}Art Institute of Chicago{{end}} {{if .Searching}}<span class="free-count">for &ldquo;{{.Q}}&rdquo;</span>{{else}}<span class="free-count">{{if eq .Src "met"}}highlights · {{end}}public domain</span>{{end}}</h2>
   {{template "free-view-switch" .FreeList}}
+  {{with .AddAll}}<button type="button" class="btn btn-primary" data-free-add-all>{{template "icon-plus"}} Add all {{.}}</button>{{end}}
 </div>
 {{if .SearchError}}
 <p class="form-help">{{.SearchError}}</p>

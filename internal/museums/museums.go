@@ -62,7 +62,9 @@ const (
 
 // AICPreviewWidth and AICImageWidth are the IIIF widths asked for: AIC's
 // documentation names 843 and 1686 as the sizes its cache keeps, and the full
-// image is refused (403).
+// image is refused (403). A picture narrower than the width asked for is
+// refused too (IIIF won't enlarge: a 557-pixel work answered 403 to 1686,
+// measured 2026-12-09), so AICWidth asks for its own width instead.
 const (
 	AICPreviewWidth = 400
 	AICImageWidth   = 1686
@@ -78,6 +80,19 @@ type Work struct {
 	Title, Artist, Date  string
 	ImageID              string
 	ImageURL, PreviewURL string
+	// Width is an AIC picture's full width in pixels (thumbnail.width, which
+	// is the IIIF image's own), 0 when the museum didn't say.
+	Width int
+}
+
+// AICWidth is the IIIF width to ask for when want is wanted and the picture
+// is full pixels wide: want, or the picture's own width when it is narrower.
+// An unknown width (0) asks for want.
+func AICWidth(want, full int) int {
+	if full > 0 && full < want {
+		return full
+	}
+	return want
 }
 
 // Key is the work's id across both sources: "aic-<id>" or "met-<id>".
@@ -306,7 +321,7 @@ func (c *Client) Lookup(ctx context.Context, source, id string) (Work, bool, err
 // AICPageSize is one AIC page.
 const AICPageSize = 60
 
-const aicFields = "id,title,artist_title,artist_display,date_display,image_id,is_public_domain"
+const aicFields = "id,title,artist_title,artist_display,date_display,image_id,is_public_domain,thumbnail"
 
 type aicArtwork struct {
 	ID             int64  `json:"id"`
@@ -316,6 +331,9 @@ type aicArtwork struct {
 	DateDisplay    string `json:"date_display"`
 	ImageID        string `json:"image_id"`
 	IsPublicDomain bool   `json:"is_public_domain"`
+	Thumbnail      *struct {
+		Width int `json:"width"`
+	} `json:"thumbnail"`
 }
 
 func (a aicArtwork) work() (Work, bool) {
@@ -332,8 +350,15 @@ func (a aicArtwork) work() (Work, bool) {
 	return Work{
 		Source: AIC, ID: strconv.FormatInt(a.ID, 10),
 		Title: strings.TrimSpace(a.Title), Artist: artist, Date: strings.TrimSpace(a.DateDisplay),
-		ImageID: a.ImageID,
+		ImageID: a.ImageID, Width: a.width(),
 	}, true
+}
+
+func (a aicArtwork) width() int {
+	if a.Thumbnail == nil {
+		return 0
+	}
+	return a.Thumbnail.Width
 }
 
 func (c *Client) searchAIC(ctx context.Context, q string, page int) ([]Work, int, error) {
@@ -513,7 +538,8 @@ func (c *Client) remember(id string, e metEntry) {
 // --- pictures ----------------------------------------------------------------
 
 // Image copies the work's picture into w, refusing more than max bytes: AIC's
-// IIIF copy AICImageWidth wide, or the Met's original.
+// IIIF copy AICImageWidth wide (or its own width when narrower), or the Met's
+// original.
 func (c *Client) Image(ctx context.Context, wk Work, w io.Writer, max int64) error {
 	var u string
 	switch wk.Source {
@@ -521,7 +547,7 @@ func (c *Client) Image(ctx context.Context, wk Work, w io.Writer, max int64) err
 		if !ValidImageID(wk.ImageID) {
 			return errors.New("not an Art Institute of Chicago picture")
 		}
-		u = c.iiifBase + "/" + wk.ImageID + "/full/" + strconv.Itoa(AICImageWidth) + ",/0/default.jpg"
+		u = c.iiifBase + "/" + wk.ImageID + "/full/" + strconv.Itoa(AICWidth(AICImageWidth, wk.Width)) + ",/0/default.jpg"
 	case Met:
 		if !MetImageURL(wk.ImageURL) {
 			return errors.New("not one of The Met's pictures")
@@ -533,15 +559,17 @@ func (c *Client) Image(ctx context.Context, wk Work, w io.Writer, max int64) err
 	return c.copyURL(ctx, u, w, max)
 }
 
-// Preview copies AIC's AICPreviewWidth-wide picture for imageID into w. The
+// Preview copies AIC's AICPreviewWidth-wide picture for imageID into w, or one
+// width wide when the picture is narrower than that (width is the picture's
+// full width, 0 when unknown; a larger one never asks for more). The
 // browser can't load AIC's pictures itself (they answer 403 without the
 // AIC-User-Agent header, measured 2026-12-09), so the page's cards go through
 // Hespera.
-func (c *Client) Preview(ctx context.Context, imageID string, w io.Writer, max int64) error {
+func (c *Client) Preview(ctx context.Context, imageID string, width int, w io.Writer, max int64) error {
 	if !ValidImageID(imageID) {
 		return errors.New("not an Art Institute of Chicago picture")
 	}
-	return c.copyURL(ctx, c.iiifBase+"/"+imageID+"/full/"+strconv.Itoa(AICPreviewWidth)+",/0/default.jpg", w, max)
+	return c.copyURL(ctx, c.iiifBase+"/"+imageID+"/full/"+strconv.Itoa(AICWidth(AICPreviewWidth, width))+",/0/default.jpg", w, max)
 }
 
 func (c *Client) copyURL(ctx context.Context, u string, w io.Writer, max int64) error {

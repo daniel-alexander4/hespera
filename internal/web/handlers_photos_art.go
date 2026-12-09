@@ -47,7 +47,7 @@ type artFetcher interface {
 	Search(ctx context.Context, source, q string, page int) ([]museums.Work, int, error)
 	Lookup(ctx context.Context, source, id string) (museums.Work, bool, error)
 	Image(ctx context.Context, w museums.Work, out io.Writer, max int64) error
-	Preview(ctx context.Context, imageID string, out io.Writer, max int64) error
+	Preview(ctx context.Context, imageID string, width int, out io.Writer, max int64) error
 }
 
 func (h *Handler) artClient() artFetcher {
@@ -148,6 +148,10 @@ func (h *Handler) photosArt(w http.ResponseWriter, r *http.Request) {
 		c := artCard{Work: wk, Back: back}
 		if src == museums.AIC {
 			c.Picture = "/photos/art/preview/" + wk.ImageID
+			if museums.AICWidth(museums.AICPreviewWidth, wk.Width) < museums.AICPreviewWidth {
+				// Narrower than a preview: the museum sends only its own width.
+				c.Picture += "?w=" + strconv.Itoa(wk.Width)
+			}
 		} else {
 			c.Picture, c.Hotlinked = wk.PreviewURL, true
 		}
@@ -162,6 +166,17 @@ func (h *Handler) photosArt(w http.ResponseWriter, r *http.Request) {
 		cards = append(cards, c)
 	}
 	data["Works"] = cards
+	// Add all: every work on this page not yet added, posted one at a time by
+	// book_catalog.js's [data-free-add-all] (the Free books button).
+	addable := 0
+	for _, c := range cards {
+		if !c.InLibrary && !c.Busy {
+			addable++
+		}
+	}
+	if addable >= 2 {
+		data["AddAll"] = addable
+	}
 	for k, v := range query {
 		if len(v) == 0 || v[0] == "" {
 			delete(query, k)
@@ -305,9 +320,12 @@ ON CONFLICT(source, source_id) DO UPDATE SET title=excluded.title, artist=exclud
 		return fail(http.StatusInternalServerError, "The picture was saved but couldn't be added to the library: "+err.Error())
 	}
 	// The library scan finds the row already current and chains the
-	// thumbnail job, which makes the card picture.
-	if _, err := h.EnqueueLibraryScan(dctx, lib.ID, "user"); err != nil {
-		slog.Warn("museum art add: library scan failed to enqueue", "library_id", lib.ID, "err", err)
+	// thumbnail job, which makes the card picture. One already waiting will
+	// see this picture too, so Add all queues one scan, not one per work.
+	if !h.photoScanQueued(dctx, lib.ID) {
+		if _, err := h.EnqueueLibraryScan(dctx, lib.ID, "user"); err != nil {
+			slog.Warn("museum art add: library scan failed to enqueue", "library_id", lib.ID, "err", err)
+		}
 	}
 	slog.Info("museum art add", "key", key, "outcome", state, "library_id", lib.ID, "photo_id", photoID)
 	return addResult{OK: true, State: state, Href: "/photos/view?id=" + strconv.FormatInt(photoID, 10)}, http.StatusOK
@@ -384,7 +402,10 @@ func (h *Handler) photosArtPreview(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), artPreviewTimeout)
 	defer cancel()
 	var buf bytes.Buffer
-	if err := h.artClient().Preview(ctx, imageID, &buf, museums.MaxPreviewBytes); err != nil {
+	// ?w= is the picture's own width when it is narrower than a preview;
+	// Preview never asks for more than AICPreviewWidth whatever it says.
+	width, _ := strconv.Atoi(r.URL.Query().Get("w"))
+	if err := h.artClient().Preview(ctx, imageID, width, &buf, museums.MaxPreviewBytes); err != nil {
 		slog.Debug("museum art preview failed", "image_id", imageID, "err", err)
 		http.Error(w, "the museum didn't send the picture", http.StatusBadGateway)
 		return
@@ -412,4 +433,14 @@ func (h *Handler) artCaption(ctx context.Context, key string) string {
 		return ""
 	}
 	return museums.Caption(title, artist, date, museums.Work{Source: source}.Museum())
+}
+
+// photoScanQueued says whether a photo scan of the library is waiting to run
+// (not one already running: it may have walked past the new file).
+func (h *Handler) photoScanQueued(ctx context.Context, libID int64) bool {
+	var n int
+	err := h.db.QueryRowContext(ctx,
+		"SELECT EXISTS(SELECT 1 FROM scan_jobs WHERE job_type='photo_scan' AND library_id=? AND status='queued' AND cancel_requested=0)",
+		libID).Scan(&n)
+	return err == nil && n == 1
 }

@@ -24,7 +24,9 @@ type fakeArt struct {
 	searches []string // "<source>:<q>:<page>"
 	images   int
 	previews int
-	picture  []byte
+	// previewWidth is the width the last Preview was asked for.
+	previewWidth int
+	picture      []byte
 }
 
 func (f *fakeArt) Search(ctx context.Context, source, q string, page int) ([]museums.Work, int, error) {
@@ -60,9 +62,10 @@ func (f *fakeArt) Image(ctx context.Context, w museums.Work, out io.Writer, max 
 	return err
 }
 
-func (f *fakeArt) Preview(ctx context.Context, imageID string, out io.Writer, max int64) error {
+func (f *fakeArt) Preview(ctx context.Context, imageID string, width int, out io.Writer, max int64) error {
 	f.mu.Lock()
 	f.previews++
+	f.previewWidth = width
 	f.mu.Unlock()
 	if imageID == "00000000-0000-0000-0000-000000000000" {
 		return errors.New("no such picture")
@@ -275,5 +278,76 @@ func TestMuseumArtPreviewServesOnlyAICPictures(t *testing.T) {
 	}
 	if fake.previews != n+1 {
 		t.Fatal("preview not fetched")
+	}
+}
+
+func TestMuseumArtAddAllCountsWhatIsLeftAndQueuesOneScan(t *testing.T) {
+	h, fake := newArtHandler(t, true)
+	fake.works = append(fake.works,
+		museums.Work{Source: museums.AIC, ID: "27992", Title: "A Sunday on La Grande Jatte", Artist: "Georges Seurat", Date: "1884", ImageID: "2d484387-2509-5e8e-2c43-22f9981972eb"},
+		museums.Work{Source: museums.AIC, ID: "111628", Title: "Nighthawks", Artist: "Edward Hopper", Date: "1942", ImageID: "831a05de-d3f6-f4fa-a460-23008dd58dda"},
+	)
+	_, body := getPage(t, h, "/photos/art")
+	if !strings.Contains(body, "data-free-add-all") || !strings.Contains(body, "Add all 3") {
+		t.Fatal("a page of three new works has no Add all 3")
+	}
+	_, body = getPage(t, h, "/photos/art?view=list")
+	if !strings.Contains(body, "Add all 3") {
+		t.Fatal("the list view has no Add all")
+	}
+	// The Met tab holds one work: nothing to add "all" of.
+	if _, body = getPage(t, h, "/photos/art?src=met"); strings.Contains(body, "data-free-add-all") {
+		t.Fatal("Add all for a single work")
+	}
+
+	// A scan already waiting for the library takes the new pictures too:
+	// adding works queues no more of them.
+	art, _, _ := h.findOpenLibrary(context.Background(), "art", "home_media")
+	if _, err := h.db.Exec("INSERT INTO scan_jobs (library_id, job_type, status) VALUES (?, 'photo_scan', 'queued')", art.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"aic-28560", "aic-27992"} {
+		if code, res := postJSONAdd(t, h, context.Background(), "/photos/art/add", k); code != http.StatusOK || !res.OK {
+			t.Fatalf("add %s = %d %+v", k, code, res)
+		}
+	}
+	var scans int
+	_ = h.db.QueryRow("SELECT COUNT(*) FROM scan_jobs WHERE job_type='photo_scan' AND library_id=?", art.ID).Scan(&scans)
+	if scans != 1 {
+		t.Fatalf("%d photo scans for two adds behind a waiting one, want 1", scans)
+	}
+	// One left: no Add all.
+	if _, body = getPage(t, h, "/photos/art"); strings.Contains(body, "data-free-add-all") {
+		t.Fatal("Add all offered for the one work left")
+	}
+	// A scan that has already run (or is running) may have walked past the
+	// new file, so it doesn't stand in for one: the last add queues its own.
+	if _, err := h.db.Exec("UPDATE scan_jobs SET status='done' WHERE job_type='photo_scan' AND library_id=?", art.ID); err != nil {
+		t.Fatal(err)
+	}
+	if code, res := postJSONAdd(t, h, context.Background(), "/photos/art/add", "aic-111628"); code != http.StatusOK || !res.OK {
+		t.Fatalf("add = %d %+v", code, res)
+	}
+	_ = h.db.QueryRow("SELECT COUNT(*) FROM scan_jobs WHERE job_type='photo_scan' AND library_id=?", art.ID).Scan(&scans)
+	if scans != 2 {
+		t.Fatalf("%d photo scans after an add with none waiting, want 2", scans)
+	}
+}
+
+// A picture narrower than a preview: the card asks for its own width, which
+// the preview route passes on (the museum refuses to enlarge one).
+func TestMuseumArtNarrowPictureCardAsksForItsOwnWidth(t *testing.T) {
+	h, fake := newArtHandler(t, true)
+	fake.works = []museums.Work{
+		{Source: museums.AIC, ID: "11144", Title: "Narrow", Artist: "A", ImageID: "516d9e71-6e59-1e6d-2db0-f29f3b40dd6c", Width: 398},
+		{Source: museums.AIC, ID: "28", Title: "Wide", Artist: "B", ImageID: "72cc9b54-7549-dda8-9720-51c36e67ba3b", Width: 3000},
+	}
+	_, body := getPage(t, h, "/photos/art")
+	if !strings.Contains(body, `src="/photos/art/preview/516d9e71-6e59-1e6d-2db0-f29f3b40dd6c?w=398"`) ||
+		!strings.Contains(body, `src="/photos/art/preview/72cc9b54-7549-dda8-9720-51c36e67ba3b"`) {
+		t.Fatal("card picture URLs don't carry a narrow picture's width (and only its)")
+	}
+	if code, _ := getPage(t, h, "/photos/art/preview/516d9e71-6e59-1e6d-2db0-f29f3b40dd6c?w=398"); code != http.StatusOK || fake.previewWidth != 398 {
+		t.Fatalf("preview = %d, asked the museum for width %d, want 398", code, fake.previewWidth)
 	}
 }

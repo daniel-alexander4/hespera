@@ -99,6 +99,12 @@ func TestAICSearchReadsWorksAndSendsTheHeader(t *testing.T) {
 	if w.Key() != "aic-28560" || w.Title != "The Bedroom" || w.Artist != "Vincent van Gogh" || w.Date != "1889" || !ValidImageID(w.ImageID) {
 		t.Fatalf("first work = %+v", w)
 	}
+	if w.Width != 12614 || works[1].Width != 5085 {
+		t.Fatalf("widths = %d, %d, want thumbnail.width 12614, 5085", w.Width, works[1].Width)
+	}
+	if !strings.Contains(q0(f), "thumbnail") {
+		t.Fatal("the search doesn't ask for thumbnail (the picture's width)")
+	}
 	// No named artist: the display's first line is the maker.
 	if works[1].Artist != "India" {
 		t.Fatalf("second work's artist = %q, want India", works[1].Artist)
@@ -243,6 +249,37 @@ func TestNamesAndCaptions(t *testing.T) {
 	for k, want := range map[string]bool{"aic-28560": true, "met-1": true, "aic-0": false, "met-": false, "aic-1/../x": false, "xyz-1": false} {
 		if _, _, ok := ParseKey(k); ok != want {
 			t.Errorf("ParseKey(%q) = %v, want %v", k, ok, want)
+		}
+	}
+}
+
+func q0(f *fakeMuseums) string { return f.seen[0].URL.Query().Get("fields") }
+
+// IIIF won't enlarge: a picture narrower than the width asked for is refused
+// (403, measured on a 557-pixel work), so a narrow one is asked for at its own
+// width, and a width never raises what is asked for.
+func TestAICPicturesNeverAskForMoreThanTheirWidth(t *testing.T) {
+	for _, c := range []struct{ want, full, got int }{
+		{AICImageWidth, 557, 557}, {AICImageWidth, 3000, AICImageWidth}, {AICImageWidth, 0, AICImageWidth},
+		{AICPreviewWidth, 398, 398}, {AICPreviewWidth, 400, 400}, {AICPreviewWidth, -5, AICPreviewWidth},
+	} {
+		if g := AICWidth(c.want, c.full); g != c.got {
+			t.Errorf("AICWidth(%d, %d) = %d, want %d", c.want, c.full, g, c.got)
+		}
+	}
+	c, _ := newFake()
+	var b bytes.Buffer
+	narrow := Work{Source: AIC, ID: "4", ImageID: "1753b638-d4fb-8e45-3db9-92dde7f053da", Width: 557}
+	if err := c.Image(context.Background(), narrow, &b, MaxImageBytes); err != nil || !strings.Contains(b.String(), "/full/557,/0/default.jpg") {
+		t.Fatalf("narrow picture fetched %q (%v)", b.String(), err)
+	}
+	for _, x := range []struct {
+		width int
+		path  string
+	}{{398, "/full/398,/0/"}, {0, "/full/400,/0/"}, {99999, "/full/400,/0/"}} {
+		b.Reset()
+		if err := c.Preview(context.Background(), narrow.ImageID, x.width, &b, MaxPreviewBytes); err != nil || !strings.Contains(b.String(), x.path) {
+			t.Fatalf("preview width %d fetched %q (%v)", x.width, b.String(), err)
 		}
 	}
 }

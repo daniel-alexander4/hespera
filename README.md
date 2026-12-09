@@ -959,7 +959,9 @@ Institute (about 1 MB) and The Met's full-size original (usually 2–4 MB), and
 saves it as `Open Media/Museum Art/<Museum>/<Artist> - <Title> (<Date>) [<id>].jpg`.
 It is listed on the collection's own page, never among your photos in Home
 Media, and the viewer shows the credit line each museum asks for (artist, title,
-date, museum). Nothing reaches either museum until you press Set up.
+date, museum). **Add all** adds every work on the page you're looking at, one
+after another (a page of the Art Institute's 60 took about half a minute).
+Nothing reaches either museum until you press Set up.
 
 ### Slideshow
 
