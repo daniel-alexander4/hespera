@@ -978,7 +978,9 @@ the effect (fade, a slow pan and zoom that moves each picture its own way, or no
 or fills the screen, captions (the name and date, or a museum's credit line), and
 whether it starts over or stops at the end. The choices are kept on each device.
 On a remote, left and right step, OK pauses, down goes to the bar and Back
-leaves. A shuffled show started from the toolbar begins on a random picture.
+leaves. A shuffled show started from the toolbar begins on a random picture,
+and the counter shows each picture's number in the list, so you can see it
+jumping about.
 The bar hides 3 seconds after the last key press or mouse move, playing or
 paused, and the screen is kept awake while the slideshow plays.
 

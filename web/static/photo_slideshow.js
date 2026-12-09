@@ -5,7 +5,8 @@
 // localStorage['hespera.slideshow'] (the bookFit / skip_auto precedent): how
 // long each picture stays, the order (the list's or a shuffle), the effect
 // (fade, pan and zoom, none), how a picture fills the screen, captions, and
-// whether it starts over at the end.
+// whether it starts over at the end. An effect picked here wins over the
+// desktop's reduce-motion setting.
 //
 // Remote/keyboard: the stage's keydown runs before couch.js's document
 // listener (the photo_view seam) — ←/→ step, Enter/Space pause, ↓ puts the
@@ -129,6 +130,13 @@
       root.style.setProperty('--slide-secs', opts.interval + 's');
     };
 
+    // The picture's own number in the list, so a shuffle shows as numbers
+    // that jump about (its place in the shuffled order would count 1, 2, 3
+    // and look exactly like "In order").
+    const showPos = () => {
+      posEl.textContent = (order[pos] + 1) + ' / ' + slides.length + (opts.order === 'shuffle' ? ' · shuffled' : '');
+    };
+
     const show = () => {
       const i = order[pos];
       const s = slides[i];
@@ -149,7 +157,7 @@
       front = 1 - front;
       nameEl.textContent = s.name || '';
       creditEl.textContent = s.credit || s.when || '';
-      posEl.textContent = (pos + 1) + ' / ' + slides.length;
+      showPos();
       // Warm the next picture so the change is instant.
       if (slides.length > 1) {
         preload = new window.Image();
@@ -275,7 +283,7 @@
       opts[k] = e.target.value;
       saveOptions(opts);
       applyLook();
-      if (k === 'order') buildOrder(order[pos]);
+      if (k === 'order') { buildOrder(order[pos]); showPos(); }
       if (k === 'interval') schedule();
     };
     const onVisible = () => { if (document.visibilityState === 'visible') takeLock(); };

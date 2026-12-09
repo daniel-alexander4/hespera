@@ -3144,9 +3144,10 @@ code {
 .slideshow[data-effect="zoom"] .slideshow-img.is-moving { animation: slideshow-zoom calc(var(--slide-secs, 8s) + 2.4s) ease-in-out forwards; }
 .slideshow[data-effect="zoom"].is-paused .slideshow-img.is-moving { animation-play-state: paused; }
 @keyframes slideshow-zoom { from { transform: var(--kb-from, scale(1)); } to { transform: var(--kb-to, scale(1.25)); } }
-@media (prefers-reduced-motion: reduce) {
-  .slideshow[data-effect="zoom"] .slideshow-img.is-moving { animation: none; }
-}
+/* No prefers-reduced-motion override: pan and zoom is never the default
+   (fade is), so it runs only when someone picked it in the bar, and that
+   choice wins. danlap's Cinnamon desktop reports reduce (GTK animations off)
+   and the override kept the effect from ever running there (v0.72.2). */
 .slideshow-caption {
   position: absolute; left: 0; right: 0; bottom: 4.5rem; padding: 0.6rem 1.5rem; text-align: center;
   text-shadow: 0 1px 3px #000, 0 0 12px #000; transition: opacity 0.6s ease; pointer-events: none;

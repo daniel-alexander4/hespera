@@ -206,9 +206,14 @@ test('"At the end: Stop" stops on the last picture; a press still wraps', () => 
 test('shuffle keeps the starting picture first and shows each once a round', () => {
   const slides = Array.from({ length: 12 }, (_, i) => ({ id: 100 + i, name: 'p' + i }));
   const env = boot({ start: 5, picked: true, slides, storage: { 'hespera.slideshow': JSON.stringify({ order: 'shuffle' }) } });
+  // The counter is the picture's own number, so the jumps show: the 6th
+  // picture is first, and reads 6, not 1.
+  assert.strictEqual(env.pos(), '6 / 12 · shuffled');
   const seen = [env.shown()];
   for (let i = 1; i < slides.length; i++) { env.elapse(); seen.push(env.shown()); }
   assert.strictEqual(seen[0], '/photos/full/105');
+  env.choose('order', 'list');
+  assert.match(env.pos(), /^\d+ \/ 12$/, 'In order: no shuffled mark, at once');
   assert.strictEqual(new Set(seen).size, slides.length, 'every picture once, none twice');
 });
 
