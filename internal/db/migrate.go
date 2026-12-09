@@ -499,6 +499,20 @@ CREATE TABLE IF NOT EXISTS external_artists (
   fetched_at TEXT NOT NULL DEFAULT ''
 );
 
+-- Open Media → Museum art: the credit line of each work an add downloaded,
+-- keyed by the museum and its id — the "[aic-<id>]"/"[met-<id>]" a picture's
+-- file name carries, so the photo viewer shows the caption the museum asks
+-- for. Written by the add; a picture without a row just shows its name.
+CREATE TABLE IF NOT EXISTS art_works (
+  source TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  artist TEXT NOT NULL DEFAULT '',
+  date TEXT NOT NULL DEFAULT '',
+  added_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (source, source_id)
+);
+
 `
 
 func Migrate(db *sql.DB) error {

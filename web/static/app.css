@@ -2778,6 +2778,7 @@ code {
 .photo-view-name { font-weight: 600; }
 .photo-view-when, .photo-view-dir { color: var(--text-muted); font-size: 0.9rem; display: inline-flex; align-items: center; gap: 0.3rem; margin: 0 0.4rem; }
 .photo-view-dir .icon { width: 0.95rem; height: 0.95rem; }
+.photo-view-credit { color: var(--text-muted); font-size: 0.9rem; margin: 0.15rem 0.4rem 0; }
 
 /* --- Books (ebooks/comics vertical) --- */
 .book-detail { display: flex; gap: 1.5rem; align-items: flex-start; flex-wrap: wrap; }

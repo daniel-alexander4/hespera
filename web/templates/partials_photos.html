@@ -1,0 +1,20 @@
+{{/* Photo cards, shared by Home Media (photos_home.html) and an Open Media
+     collection's own page (free_home.html), so the full page and the ?grid=1
+     fragment render identical markup. `.` carries Cards + Filters (the viewer context). On the
+     By Date tab a card's Header renders as a full-width month divider. */}}
+{{define "photo-cards"}}
+{{$q := .Filters.CtxQuery}}
+{{range .Cards}}
+{{if .Header}}<h3 class="photo-date-header">{{.Header}}</h3>{{end}}
+<a href="{{if eq .Kind "video"}}/photo/player?file={{.ID}}{{else}}/photos/view?id={{.ID}}{{end}}{{if $q}}&{{$q}}{{end}}" class="band-album-card photo-card" title="{{.Name}} · {{.TakenAt}}">
+  <div class="band-album-art photo-thumb">
+    {{if .HasThumb}}
+    <img src="/art/photo/{{.ID}}" alt="{{.Name}}" loading="lazy" />
+    {{else}}
+    <div class="photo-thumb-ph">{{template "icon-image"}}</div>
+    {{end}}
+    {{if eq .Kind "video"}}<span class="photo-play-badge">{{template "icon-play"}}</span>{{end}}
+  </div>
+</a>
+{{end}}
+{{end}}

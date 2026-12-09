@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"hespera/internal/museums"
 	"hespera/internal/pathguard"
 	"hespera/internal/photoscan"
 )
@@ -45,6 +46,11 @@ type photoFilters struct {
 	Year  string // "" = all years, else "2019"
 	Dir   string // "" = everywhere, else a dir_rel exactly
 	Order string // desc (newest first, default) | asc
+	// Coll is the Open Media collection the photos are read from: "" = the
+	// user's own libraries (every Photos page), "art" = Museum art. Never
+	// from the query string: the viewer takes it from the photo's own
+	// library, so prev/next never cross from one into the other.
+	Coll string
 }
 
 func parsePhotoFilters(r *http.Request) photoFilters {
@@ -72,8 +78,10 @@ func parsePhotoFilters(r *http.Request) photoFilters {
 // where builds the SQL predicate + args for the filter state. kindOnly narrows
 // to one kind ("" = both).
 func (f photoFilters) where(kindOnly string) (string, []any) {
-	conds := []string{"1=1"}
-	var args []any
+	// Open Media's rule: a collection's photos are listed on its own page
+	// only, and the user's own never on it (internal/web/CLAUDE.md).
+	conds := []string{"library_id IN (SELECT id FROM libraries WHERE collection = ?)"}
+	args := []any{f.Coll}
 	if kindOnly != "" {
 		conds = append(conds, "kind=?")
 		args = append(args, kindOnly)
@@ -176,7 +184,7 @@ func (h *Handler) photosHome(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var total int
-	_ = h.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM photos").Scan(&total)
+	_ = h.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM photos WHERE library_id IN (SELECT id FROM libraries WHERE collection = '')").Scan(&total)
 	data["LibraryEmpty"] = total == 0
 
 	years, err := h.loadPhotoYears(ctx)
@@ -190,17 +198,23 @@ func (h *Handler) photosHome(w http.ResponseWriter, r *http.Request) {
 // Date tab each month transition gets a header label the grid renders as a
 // full-width divider.
 func (h *Handler) loadPhotoCards(ctx context.Context, f photoFilters, kindOnly string, page int) ([]photoCard, pageNav, error) {
+	return h.loadPhotoCardsAt(ctx, f, kindOnly, page, listPageSize, "/photos")
+}
+
+// loadPhotoCardsAt is loadPhotoCards paged at size under base (an Open Media
+// collection's own page, /free/<key>).
+func (h *Handler) loadPhotoCardsAt(ctx context.Context, f photoFilters, kindOnly string, page, size int, base string) ([]photoCard, pageNav, error) {
 	cond, args := f.where(kindOnly)
 	var total int
 	if err := h.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM photos WHERE "+cond, args...).Scan(&total); err != nil {
 		return nil, pageNav{}, err
 	}
-	nav, offset := paginate(page, total, "/photos")
+	nav, offset := paginateBy(page, total, size, base)
 	nav.Query = template.URL(f.query(""))
 
 	rows, err := h.db.QueryContext(ctx,
 		"SELECT id, kind, abs_path, taken_at, thumb_path FROM photos WHERE "+cond+" "+f.orderClause()+" LIMIT ? OFFSET ?",
-		append(args, listPageSize, offset)...)
+		append(args, size, offset)...)
 	if err != nil {
 		return nil, pageNav{}, err
 	}
@@ -208,14 +222,14 @@ func (h *Handler) loadPhotoCards(ctx context.Context, f photoFilters, kindOnly s
 
 	withHeaders := f.Tab == "date"
 	lastHeader := ""
-	out := make([]photoCard, 0, listPageSize)
+	out := make([]photoCard, 0, size)
 	for rows.Next() {
 		var c photoCard
 		var absPath, thumb string
 		if err := rows.Scan(&c.ID, &c.Kind, &absPath, &c.TakenAt, &thumb); err != nil {
 			return nil, pageNav{}, err
 		}
-		c.Name = strings.TrimSuffix(filepath.Base(absPath), filepath.Ext(absPath))
+		_, c.Name = museums.KeyInName(strings.TrimSuffix(filepath.Base(absPath), filepath.Ext(absPath)))
 		c.HasThumb = thumb != "" && thumb != "unavailable"
 		if withHeaders {
 			if hdr := monthLabel(c.TakenAt); hdr != lastHeader {
@@ -266,7 +280,7 @@ GROUP BY dir_rel ORDER BY dir_rel LIMIT ? OFFSET ?`, append(args, listPageSize, 
 
 func (h *Handler) loadPhotoYears(ctx context.Context) ([]string, error) {
 	rows, err := h.db.QueryContext(ctx,
-		"SELECT DISTINCT substr(taken_at,1,4) FROM photos WHERE taken_at<>'' ORDER BY 1 DESC")
+		"SELECT DISTINCT substr(taken_at,1,4) FROM photos WHERE taken_at<>'' AND library_id IN (SELECT id FROM libraries WHERE collection = '') ORDER BY 1 DESC")
 	if err != nil {
 		return nil, err
 	}
@@ -297,14 +311,16 @@ func (h *Handler) photoView(w http.ResponseWriter, r *http.Request) {
 	}
 	f := parsePhotoFilters(r)
 
-	var kind, absPath, takenAt, container, dirRel string
-	err = h.db.QueryRowContext(r.Context(),
-		"SELECT kind, abs_path, taken_at, container, dir_rel FROM photos WHERE id=?", id,
-	).Scan(&kind, &absPath, &takenAt, &container, &dirRel)
+	var kind, absPath, takenAt, container, dirRel, coll string
+	err = h.db.QueryRowContext(r.Context(), `
+SELECT p.kind, p.abs_path, p.taken_at, p.container, p.dir_rel, l.collection
+FROM photos p JOIN libraries l ON l.id = p.library_id WHERE p.id=?`, id,
+	).Scan(&kind, &absPath, &takenAt, &container, &dirRel, &coll)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
+	f.Coll = coll
 
 	prevID, nextID := h.photoNeighbors(r.Context(), f, id, takenAt)
 	ctxQ := f.query("")
@@ -327,22 +343,37 @@ func (h *Handler) photoView(w http.ResponseWriter, r *http.Request) {
 	if t, terr := time.Parse("2006-01-02 15:04:05", takenAt); terr == nil {
 		when = t.Format("Monday, January 2, 2006 · 3:04 PM")
 	}
+	name := filepath.Base(absPath)
+	crumbs := []crumb{bcHome, {Label: "Photos", Href: "/photos" + backQ}}
+	backHref, backLabel := "/photos"+backQ, "Back to Home Media"
+	caption := ""
+	if col, ok := freeCollectionByKey(coll); ok {
+		// An Open Media photo climbs to its collection's page, and a museum's
+		// work shows the credit line the museum asks for.
+		crumbs = []crumb{bcHome, bcFree, {Label: col.Name, Href: col.Home()}}
+		backHref, backLabel = col.Home()+"?tab=added", "Back to "+col.Name
+		key, rest := museums.KeyInName(strings.TrimSuffix(name, filepath.Ext(name)))
+		name, caption = rest, h.artCaption(r.Context(), key)
+		when = ""
+	}
 	h.render(w, "photo_view.html", map[string]any{
-		"Breadcrumb":  []crumb{bcHome, {Label: "Photos", Href: "/photos" + backQ}},
-		"Title":       filepath.Base(absPath),
+		"Breadcrumb":  crumbs,
+		"Title":       name,
 		"ID":          id,
 		"IsVideo":     kind == "video",
 		"Displayable": browserDisplayable(container),
 		// The clip Play link carries the filter context into the player so
 		// |< / >| step within the list the user was browsing (template.URL —
 		// same autoescaper reason as CtxQuery).
-		"Ctx":      template.URL(ctxQ),
-		"Name":     filepath.Base(absPath),
-		"When":     when,
-		"Dir":      dirRel,
-		"PrevHref": viewHref(prevID),
-		"NextHref": viewHref(nextID),
-		"BackHref": "/photos" + backQ,
+		"Ctx":       template.URL(ctxQ),
+		"Name":      name,
+		"Caption":   caption,
+		"When":      when,
+		"Dir":       dirRel,
+		"PrevHref":  viewHref(prevID),
+		"NextHref":  viewHref(nextID),
+		"BackHref":  backHref,
+		"BackLabel": backLabel,
 	})
 }
 

@@ -214,6 +214,58 @@ func (s *Scanner) ScanPhotos(ctx context.Context, jobID, libraryID int64) error 
 	return s.pruneMissingFiles(ctx, libraryID, cleanRoot, skipped...)
 }
 
+// ScanFile ingests one photo or clip in library libraryID — an add that put
+// the file there itself — and returns its row id. It reads the file whatever
+// its size and mtime, like a scan reading a changed file.
+func (s *Scanner) ScanFile(ctx context.Context, libraryID int64, path string) (int64, error) {
+	var root string
+	if err := s.DB.QueryRowContext(ctx,
+		"SELECT root_path FROM libraries WHERE id=? AND type='home_media'", libraryID,
+	).Scan(&root); err != nil {
+		return 0, fmt.Errorf("library %d not found or not home_media: %w", libraryID, err)
+	}
+	cleanRoot, mediaRoot, err := pathguard.ResolveLibraryRoot(s.Cfg.MediaRoot, root)
+	if err != nil {
+		return 0, err
+	}
+	resolved, err := pathguard.ResolveExistingUnderRoot(mediaRoot, path)
+	if err != nil {
+		return 0, err
+	}
+	if !pathguard.WithinRoot(resolved, cleanRoot) {
+		return 0, fmt.Errorf("%s is not inside library %d", path, libraryID)
+	}
+	ext := filepath.Ext(resolved)
+	kind := ""
+	switch {
+	case IsImageExt(ext):
+		kind = "photo"
+	case isClipExt(ext):
+		kind = "video"
+	default:
+		return 0, fmt.Errorf("%s is not a photo or a clip", path)
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return 0, err
+	}
+	if !info.Mode().IsRegular() {
+		return 0, fmt.Errorf("%s is not a file", path)
+	}
+	dirRel := "."
+	if rel, relErr := filepath.Rel(cleanRoot, filepath.Dir(resolved)); relErr == nil {
+		dirRel = rel
+	}
+	takenAt, takenSource, orientation, streamInfoJSON := s.deriveFileFacts(ctx, resolved, kind, info.ModTime())
+	if err := s.upsertPhoto(ctx, libraryID, resolved, kind, strings.TrimPrefix(strings.ToLower(ext), "."),
+		info.Size(), info.ModTime().UTC().Unix(), takenAt, takenSource, orientation, streamInfoJSON, dirRel); err != nil {
+		return 0, err
+	}
+	var id int64
+	err = s.DB.QueryRowContext(ctx, "SELECT id FROM photos WHERE library_id=? AND abs_path=?", libraryID, resolved).Scan(&id)
+	return id, err
+}
+
 // deriveFileFacts computes the capture timestamp (with its source), EXIF
 // orientation, and — for clips — the ffprobe stream info. The timestamp
 // cascade: EXIF DateTimeOriginal (photos) / container creation_time (clips)

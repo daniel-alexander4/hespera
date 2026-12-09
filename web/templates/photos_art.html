@@ -1,0 +1,116 @@
+{{define "content"}}
+{{template "free-tabs" .FreeTab}}
+{{/* Museum art's sources: two museums' own searches of their public-domain
+     works (handlers_photos_art.go). */}}
+<nav class="subtabs" aria-label="Museum">
+  {{range .ArtSources}}<a class="subtab{{if eq .Key $.Src}} active{{end}}" href="/photos/art{{if ne .Key "aic"}}?src={{.Key}}{{end}}"{{if eq .Key $.Src}} aria-current="page"{{end}}>{{.Name}}</a>
+  {{end}}
+</nav>
+
+{{if .NeedsSetup}}
+{{/* No library yet: one press makes it, under Open Media. Nothing reaches
+     either museum before it. */}}
+<section class="form-card free-setup">
+  <h2 class="section-title">Museum art</h2>
+  <p>The Art Institute of Chicago and The Metropolitan Museum of Art give pictures of their public-domain paintings, prints and objects away for any use. Each one can be added to your library in one press, and shows in Open Media rather than among your own photos.</p>
+  <form method="post" action="/photos/art/setup">
+    <input type="hidden" name="src" value="{{.Src}}" />
+    <p>Pictures will be saved in <strong>{{.SaveTo}}</strong>.</p>
+    {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">{{if .Error}}Try again{{else}}Set up{{end}}</button>
+    </div>
+  </form>
+</section>
+
+{{else}}
+<template data-free-icon="check">{{template "icon-check"}}</template>
+<form method="get" action="/photos/art" class="free-search" role="search">
+  {{if eq .Src "met"}}<input type="hidden" name="src" value="met" />{{end}}
+  <input type="search" name="q" class="input free-q" value="{{.Q}}"
+         placeholder="Search by artist, title or subject" aria-label="Search" autocomplete="off" />
+  <button type="submit" class="btn btn-primary">{{template "icon-search"}} Search</button>
+</form>
+
+<div class="free-target">
+  <span>Adding to <strong>{{.SaveTo}}</strong></span>
+</div>
+
+{{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+
+<div class="free-list-bar">
+  <h2 class="section-title">{{if eq .Src "met"}}The Met{{else}}Art Institute of Chicago{{end}} {{if .Searching}}<span class="free-count">for &ldquo;{{.Q}}&rdquo;</span>{{else}}<span class="free-count">{{if eq .Src "met"}}highlights · {{end}}public domain</span>{{end}}</h2>
+  {{template "free-view-switch" .FreeList}}
+</div>
+{{if .SearchError}}
+<p class="form-help">{{.SearchError}}</p>
+{{else if not .Works}}
+<p class="form-help">{{if .Searching}}No work matches &ldquo;{{.Q}}&rdquo;.{{else}}Nothing here.{{end}}</p>
+{{end}}
+{{if .Works}}
+{{if .FreeList.List}}
+<div class="free-list-wrap">
+<table class="free-list">
+  {{template "free-list-head" .FreeList}}
+  <tbody>
+  {{range .Works}}
+  <tr data-free-card="{{.Key}}">
+    <td class="free-list-title">{{if .PhotoID}}<a href="/photos/view?id={{.PhotoID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
+    <td{{if not .Artist}} class="dim"{{end}}>{{.Artist}}</td>
+    <td{{if not .Date}} class="dim"{{end}}>{{.Date}}</td>
+    <td class="free-list-act">{{template "art-action" .}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<div class="band-albums-grid">
+  {{range .Works}}
+  <div class="band-album-card free-card" data-free-card="{{.Key}}">
+    <div class="band-album-art">
+      {{if .Picture}}<img src="{{.Picture}}" alt="" loading="lazy"{{if .Hotlinked}} referrerpolicy="no-referrer"{{end}} data-free-cover />
+      <div class="album-art-ph" hidden>{{template "icon-image"}}</div>
+      {{else}}<div class="album-art-ph">{{template "icon-image"}}</div>{{end}}
+    </div>
+    <div class="band-album-meta">
+      <div class="artist-card-name" title="{{.Title}}">{{.Title}}</div>
+      <div class="artist-card-stats" title="{{.Caption}}">{{.Caption}}</div>
+      {{template "art-action" .}}
+    </div>
+  </div>
+  {{end}}
+</div>
+{{end}}
+{{template "pagination" .Pager}}
+{{end}}
+
+{{/* The credit each museum asks for. Not on the TV: the remote cannot come
+     back from another site (couch.js, leavesHespera). */}}
+{{if eq .Src "met"}}
+<p class="form-help">Pictures from The Metropolitan Museum of Art's Open Access collection, public domain (CC0). The Met's search can take a little while: each work is asked for one at a time.</p>
+<p class="not-tv"><a class="btn btn-sm" href="https://www.metmuseum.org/art/collection/search?showOnly=openAccess" target="_blank" rel="noopener noreferrer">More at The Met &#8599;</a></p>
+{{else}}
+<p class="form-help">Pictures from the Art Institute of Chicago, public domain (CC0). Each is credited as the museum asks: artist, title, date, The Art Institute of Chicago.</p>
+<p class="not-tv"><a class="btn btn-sm" href="https://www.artic.edu/collection?is_public_domain=1" target="_blank" rel="noopener noreferrer">More at the Art Institute &#8599;</a></p>
+{{end}}
+{{end}}
+{{end}}
+
+{{/* A work's action, the same on its card and its list row. */}}
+{{define "art-action"}}
+{{if .PhotoID}}
+<a class="btn free-add is-done" href="/photos/view?id={{.PhotoID}}">{{template "icon-check"}} View</a>
+{{else if .InLibrary}}
+<span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
+{{else if .Busy}}
+<span class="btn free-add" aria-disabled="true"><span class="free-spinner" aria-hidden="true"></span> Adding…</span>
+{{else}}
+<form method="post" action="/photos/art/add" data-free-add data-free-done="View">
+  <input type="hidden" name="id" value="{{.Key}}" />
+  <input type="hidden" name="back" value="{{.Back}}" />
+  <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
+</form>
+<p class="form-error free-add-error" hidden></p>
+{{end}}
+{{end}}

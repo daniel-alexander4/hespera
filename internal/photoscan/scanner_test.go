@@ -248,3 +248,39 @@ func TestRelinkMovedPhoto(t *testing.T) {
 		t.Fatalf("after prune rows = %d, want 1 (survivor only)", n)
 	}
 }
+
+// ScanFile ingests the one file an add put in the library, and nothing
+// outside the library's own folder.
+func TestScanFileIngestsOneFileInItsLibrary(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	media := t.TempDir()
+	root := filepath.Join(media, "Open Media", "Museum Art")
+	if err := os.MkdirAll(filepath.Join(root, "The Met"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	libID := seedLibrary(t, db, "art", "home_media", root)
+	s := newTestScanner(t, db, media)
+	p := filepath.Join(root, "The Met", "Repose [met-10065].jpg")
+	if err := os.WriteFile(p, []byte("\xff\xd8\xff\xe0jpeg"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.ScanFile(ctx, libID, p)
+	if err != nil || id == 0 {
+		t.Fatalf("ScanFile = %d, %v", id, err)
+	}
+	var dir, kind string
+	if err := db.QueryRow("SELECT dir_rel, kind FROM photos WHERE id=?", id).Scan(&dir, &kind); err != nil || dir != "The Met" || kind != "photo" {
+		t.Fatalf("row dir %q kind %q err %v", dir, kind, err)
+	}
+	if again, err := s.ScanFile(ctx, libID, p); err != nil || again != id {
+		t.Fatalf("second ScanFile = %d, %v, want the same row %d", again, err, id)
+	}
+	outside := filepath.Join(media, "elsewhere.jpg")
+	if err := os.WriteFile(outside, []byte("\xff\xd8\xff"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ScanFile(ctx, libID, outside); err == nil {
+		t.Fatal("ScanFile ingested a file outside its library")
+	}
+}

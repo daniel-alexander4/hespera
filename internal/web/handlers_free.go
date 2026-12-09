@@ -74,6 +74,7 @@ var freeSections = []freeSection{
 	{Title: "Watch", Items: []freeCollection{
 		{Key: "movies", Name: "Open movies", Source: "The Blender Foundation", Href: "/movies/free"},
 		{Key: "classic", Name: "Classic films", Source: "Public-domain features on the Internet Archive", Href: "/movies/free?src=classic"},
+		{Key: "art", Name: "Museum art", Source: "The Art Institute of Chicago and The Met", Href: "/photos/art"},
 	}},
 }
 

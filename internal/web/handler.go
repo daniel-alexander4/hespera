@@ -24,6 +24,7 @@ import (
 	"hespera/internal/gutenberg"
 	"hespera/internal/incoming"
 	"hespera/internal/jobs"
+	"hespera/internal/museums"
 	"hespera/internal/safego"
 	"hespera/internal/sheetmusic"
 	"hespera/internal/textbooks"
@@ -116,6 +117,11 @@ type Handler struct {
 	openMovieSrc archiveDownloader
 	// classicSrc reaches archive.org for Free movies → Classic films.
 	classicSrc classicFetcher
+	// artSrc reaches the two museums for Open Media → Museum art; nil → one
+	// real client (artDefault, made once so the Met's object cache lasts).
+	artSrc     artFetcher
+	artOnce    sync.Once
+	artDefault *museums.Client
 	// classicRefused is the classic films an add found can't be added (several
 	// films in one item, nothing playable), by id with the reason, so the page
 	// stops offering them; under freeAddMu, for the process's life.
@@ -248,6 +254,7 @@ func New(d Deps) (*Handler, error) {
 		"audiobook_player.html",
 		"free_resources.html",
 		"free_home.html",
+		"photos_art.html",
 		"podcasts_home.html",
 		"podcast_show.html",
 		"podcast_player.html",

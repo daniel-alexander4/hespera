@@ -16,11 +16,12 @@
     {{if .PrevHref}}<a class="photo-view-nav" href="{{.PrevHref}}" rel="prev" aria-label="Previous">{{template "icon-chevron-left"}}</a>{{else}}<span class="photo-view-nav is-off">{{template "icon-chevron-left"}}</span>{{end}}
     <div class="photo-view-caption">
       <div class="photo-view-name">{{.Name}}</div>
+      {{if .Caption}}<div class="photo-view-credit">{{.Caption}}</div>{{end}}
       {{if .When}}<div class="photo-view-when">{{.When}}</div>{{end}}
       {{if and .Dir (ne .Dir ".")}}<div class="photo-view-dir">{{template "icon-folder"}} {{.Dir}}</div>{{end}}
     </div>
     {{if .NextHref}}<a class="photo-view-nav" href="{{.NextHref}}" rel="next" aria-label="Next">{{template "icon-chevron-right"}}</a>{{else}}<span class="photo-view-nav is-off">{{template "icon-chevron-right"}}</span>{{end}}
   </div>
-  <a class="photo-view-back btn btn-sm" href="{{.BackHref}}">Back to Home Media</a>
+  <a class="photo-view-back btn btn-sm" href="{{.BackHref}}">{{.BackLabel}}</a>
 </div>
 {{end}}

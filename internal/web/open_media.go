@@ -57,6 +57,7 @@ var openLibs = []openLib{
 	{"movies", "movies", "Open Movies", "Open movies"},
 	{"classic", "movies", "Classic Films", "Classic films"},
 	{"classic", "tv", filepath.Join("Classic Films", "Shorts"), "Classic film shorts"},
+	{"art", "home_media", "Museum Art", "Museum art"},
 }
 
 func openLibFor(key, libType string) (openLib, bool) {

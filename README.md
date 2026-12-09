@@ -720,8 +720,8 @@ Stanford Engineering Everywhere), sheet music
 listen** has Project Gutenberg's books, LibriVox's audiobooks, Open Yale's
 lectures as audio, free comics, old-time radio and live concerts from the
 Live Music Archive.
-**Watch** has the Blender Foundation's open movies and classic films from the
-Internet Archive. Each collection has its own page with three tabs: **Recent**
+**Watch** has the Blender Foundation's open movies, classic films from the
+Internet Archive, and museum art from the Art Institute of Chicago and The Met. Each collection has its own page with three tabs: **Recent**
 (what you watched, read or added lately), **Added** (everything you have added
 from it) and **Browse** (the catalog, where you add more). Old-time radio and
 Concerts have **Following** instead of the first two, since they stream and
@@ -731,7 +731,7 @@ What you add is saved in a folder named `Open Media` inside your media folder,
 one folder per collection (`Open Media/Free Books`, `Open Media/College
 Courses`, `Open Media/Classic Films` and so on), and Hespera makes each one the
 first time you add something. Free items are listed only on their collection's
-page, so My books, TV, Movies and Audiobooks show only your own things. Search
+page, so My books, TV, Movies, Audiobooks and Home Media show only your own things. Search
 still finds both, and home's Continue watching includes a free lecture or film
 you are part way through. If you used an earlier version, the free folders it
 made inside your Books, TV, Movies and Audiobooks folders are moved into
@@ -943,6 +943,22 @@ order the archive names them, kept in `Open Media/Classic Films/Shorts`.
 An item it can't sort out says so on its card and stops offering Add. A feature is
 usually 400–850 MB, so an add takes a few minutes; it carries on if you leave the
 page.
+
+### Museum art from the Art Institute of Chicago and The Met
+
+**Museum art** searches the public-domain works of two museums that give their
+pictures away for any use (CC0): the Art Institute of Chicago, about 62,000
+works, and The Metropolitan Museum of Art. A row at the top switches between
+them. With no search the Art Institute shows its own order and The Met its
+highlights (about 2,000 works). The Met answers one work at a time, so its first
+page takes a few seconds; going back to it is quick.
+
+**Add** downloads one picture of the work, 1686 pixels wide from the Art
+Institute (about 1 MB) and The Met's full-size original (usually 2–4 MB), and
+saves it as `Open Media/Museum Art/<Museum>/<Artist> - <Title> (<Date>) [<id>].jpg`.
+It is listed on the collection's own page, never among your photos in Home
+Media, and the viewer shows the credit line each museum asks for (artist, title,
+date, museum). Nothing reaches either museum until you press Set up.
 
 ### Local shows: video TMDB doesn't know
 

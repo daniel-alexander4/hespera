@@ -26,6 +26,8 @@ func freeKinds(key string) []string {
 		return []string{"movies"}
 	case "classic":
 		return []string{"movies", "tv"}
+	case "art":
+		return []string{"photos"}
 	}
 	return nil
 }
@@ -136,6 +138,16 @@ func (h *Handler) freeHomeRecent(ctx context.Context, scope libScope, kinds []st
 			}
 			data["AudiobooksAdded"] = map[string]any{"Cards": added}
 			note(len(added))
+		case "photos":
+			// Newest first: a museum's picture carries no capture date, so
+			// its taken_at is when it was added.
+			f := photoFilters{Tab: "all", Order: "desc", Coll: scope.key}
+			added, _, err := h.loadPhotoCardsAt(ctx, f, "", 1, freeHomeCap, "/free/"+scope.key)
+			if err != nil {
+				return err
+			}
+			data["PhotosAdded"] = map[string]any{"Cards": added, "Filters": f}
+			note(len(added))
 		}
 	}
 	data["Empty"] = empty
@@ -188,6 +200,18 @@ func (h *Handler) freeHomeAdded(ctx context.Context, scope libScope, kinds []str
 			nav.Query = pagedQuery
 			grid := map[string]any{"Cards": cards}
 			data["Books"], data["BooksPage"], data["Grid"], frag = grid, nav, grid, "book-cards"
+			if len(cards) > 0 {
+				empty = false
+			}
+		case "photos":
+			f := photoFilters{Tab: "all", Order: "desc", Coll: scope.key}
+			cards, nav, err := h.loadPhotoCardsAt(ctx, f, "", page, listPageSize, base)
+			if err != nil {
+				return "", err
+			}
+			nav.Query = pagedQuery
+			grid := map[string]any{"Cards": cards, "Filters": f}
+			data["Photos"], data["PhotosPage"], data["Grid"], frag = grid, nav, grid, "photo-cards"
 			if len(cards) > 0 {
 				empty = false
 			}
