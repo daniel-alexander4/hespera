@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 
 	"hespera/internal/gutenberg"
@@ -86,9 +87,18 @@ func (f Film) FileName() string {
 // originals (MPEG-2, DivX, MPEG-1) would be transcoded on every play.
 var playable = []string{"h.264", "MPEG4", "512Kb MPEG4"}
 
-// PickFile is the copy of the film to download: the one file of the best
-// playable format, with a size and a SHA-1. An item with more than one file
-// at that format is a compilation or a film in reels (ErrSeveralParts).
+// copyTolerance is how far apart, as a fraction of the longest, the lengths
+// of several files may be for them to count as copies of one film. Copies
+// measured (2026-12-08) agree to within a second in 90 minutes; the closest
+// set of distinct films, the Three Stooges shorts, differs by 7%.
+const copyTolerance = 0.005
+
+// PickFile is the copy of the film to download, from the best playable
+// format the item has, each candidate with a size and a SHA-1. One file is
+// the film. Several whose lengths all agree are copies of one film (an
+// upload in two encodes, a 720p and a 1080p) and the largest is taken.
+// Several of different lengths are a compilation or a film in reels
+// (ErrSeveralParts) — so are several whose lengths the archive doesn't give.
 func PickFile(files []iarchive.File) (iarchive.File, error) {
 	for _, format := range playable {
 		var found []iarchive.File
@@ -97,16 +107,58 @@ func PickFile(files []iarchive.File) (iarchive.File, error) {
 				found = append(found, f)
 			}
 		}
-		switch len(found) {
-		case 0:
+		switch {
+		case len(found) == 0:
 			continue
-		case 1:
+		case len(found) == 1:
 			return found[0], nil
+		case sameLength(found):
+			best := found[0]
+			for _, f := range found[1:] {
+				if f.Size > best.Size {
+					best = f
+				}
+			}
+			return best, nil
 		default:
 			return iarchive.File{}, ErrSeveralParts
 		}
 	}
 	return iarchive.File{}, ErrNoVideo
+}
+
+// sameLength reports whether every file's length is within copyTolerance of
+// the longest. A length the archive doesn't give reads as 0, which never
+// agrees with a real one, so such a set is never taken for copies.
+func sameLength(files []iarchive.File) bool {
+	lo, hi := 0.0, 0.0
+	for i, f := range files {
+		n, _ := seconds(f.Length)
+		if i == 0 || n < lo {
+			lo = n
+		}
+		if n > hi {
+			hi = n
+		}
+	}
+	return hi > 0 && (hi-lo)/hi <= copyTolerance
+}
+
+// seconds reads an archive length: seconds ("1014.36") or h:m:s / m:s.
+func seconds(s string) (float64, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0, false
+	}
+	total := 0.0
+	for _, part := range strings.Split(s, ":") {
+		n, err := strconv.ParseFloat(part, 64)
+		if err != nil || n < 0 {
+			return 0, false
+		}
+		total = total*60 + n
+	}
+	return total, total > 0
 }
 
 // Client finds the public-domain feature films and fetches them.

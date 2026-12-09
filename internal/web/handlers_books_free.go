@@ -681,6 +681,9 @@ type addResult struct {
 	BookID  int64  `json:"book_id,omitempty"`
 	Href    string `json:"href,omitempty"`
 	Message string `json:"message,omitempty"`
+	// Final marks a refusal that pressing again can't change (the item itself
+	// can't be added), so the page offers no Retry.
+	Final bool `json:"final,omitempty"`
 }
 
 // booksFreeAdd copies one ebook into the target library and ingests it.

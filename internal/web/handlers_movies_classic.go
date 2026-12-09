@@ -65,8 +65,26 @@ type classicFilmCard struct {
 	classicfilms.Film
 	InLibrary, Downloading bool
 	FileID                 int64
+	// Refused is why an earlier add found the film can't be added, "" if not.
+	Refused string
 	// Back is the page an Add returns to without JavaScript.
 	Back string
+}
+
+// classicRefusal is why film id can't be added, "" when no add has said so.
+func (h *Handler) classicRefusal(id string) string {
+	h.freeAddMu.Lock()
+	defer h.freeAddMu.Unlock()
+	return h.classicRefused[id]
+}
+
+func (h *Handler) refuseClassic(id, why string) {
+	h.freeAddMu.Lock()
+	defer h.freeAddMu.Unlock()
+	if h.classicRefused == nil {
+		h.classicRefused = map[string]string{}
+	}
+	h.classicRefused[id] = why
 }
 
 func (c classicFilmCard) DownloadsText() string { return freeShowCount(c.Downloads) }
@@ -104,7 +122,7 @@ func (h *Handler) moviesFreeClassic(w http.ResponseWriter, r *http.Request, lib 
 	}
 	cards := make([]classicFilmCard, 0, len(films))
 	for _, f := range films {
-		c := classicFilmCard{Film: f, Back: back}
+		c := classicFilmCard{Film: f, Back: back, Refused: h.classicRefusal(f.ID)}
 		if dst, err := classicFilmDestination(lib, f); err == nil {
 			if _, err := os.Stat(dst); err == nil {
 				c.InLibrary = true
@@ -198,6 +216,13 @@ func (h *Handler) addClassicFilm(ctx context.Context, id string) (addResult, int
 		}
 		err := h.downloadClassicFilm(dctx, f, dst)
 		h.releaseFreeAdd(dst)
+		if errors.Is(err, classicfilms.ErrSeveralParts) || errors.Is(err, classicfilms.ErrNoVideo) {
+			// The item itself: no press will change it.
+			slog.Info("classic film add", "id", f.ID, "outcome", "refused", "err", err)
+			why := capitalize(err.Error()) + "."
+			h.refuseClassic(f.ID, why)
+			return addResult{Message: why, Final: true}, http.StatusUnprocessableEntity
+		}
 		if err != nil {
 			slog.Warn("classic film add", "id", f.ID, "outcome", "failed", "err", err)
 			return fail(http.StatusBadGateway, "Couldn't add this film: "+err.Error())
@@ -257,4 +282,12 @@ func (h *Handler) downloadClassicFilm(ctx context.Context, f classicfilms.Film, 
 		return nil
 	}
 	return os.Rename(part, dst)
+}
+
+// capitalize upper-cases s's first letter (an error string starts lower-case).
+func capitalize(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }

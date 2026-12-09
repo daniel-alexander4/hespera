@@ -113,8 +113,12 @@ type Handler struct {
 	openMovieSrc archiveDownloader
 	// classicSrc reaches archive.org for Free movies → Classic films.
 	classicSrc classicFetcher
-	freeAddMu  sync.Mutex
-	freeAdds   map[string]bool
+	// classicRefused is the classic films an add found can't be added (several
+	// films in one item, nothing playable), by id with the reason, so the page
+	// stops offering them; under freeAddMu, for the process's life.
+	classicRefused map[string]string
+	freeAddMu      sync.Mutex
+	freeAdds       map[string]bool
 	// ocwSrc and prelingerSrc reach archive.org for TV → Free shows (nil →
 	// the real client). courseAdds is each course add's progress, kept after
 	// it ends so the course page can say how it went; freeWG counts the

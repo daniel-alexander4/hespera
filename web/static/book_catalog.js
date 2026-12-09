@@ -59,9 +59,24 @@
     }
   }
 
+  // A refusal pressing again can't change (the server says final): the button
+  // stays — so the remote's ring stays on it — but reads "Can't add" and the
+  // form is spent, so it never posts again.
+  function showFinal(form, msg) {
+    const btn = form.querySelector('button');
+    btn.textContent = 'Can’t add';
+    btn.setAttribute('aria-disabled', 'true');
+    form.dataset.final = '1';
+    const err = form.parentElement && form.parentElement.querySelector('.free-add-error');
+    if (err) {
+      err.textContent = msg;   // textContent — never inject a server message as HTML
+      err.hidden = false;
+    }
+  }
+
   // addOne posts one card's form; resolves true when the book is in the library.
   async function addOne(form) {
-    if (form.dataset.busy) return false;
+    if (form.dataset.busy || form.dataset.final) return false;
     form.dataset.busy = '1';
     const hadFocus = form.contains(document.activeElement);
     const btn = form.querySelector('button');
@@ -78,6 +93,10 @@
       if (res.ok && data && data.ok) {
         markDone(form, data.href, hadFocus || form.contains(document.activeElement));
         return true;
+      }
+      if (data && data.final) {
+        showFinal(form, data.message || 'This can’t be added.');
+        return false;
       }
       showError(form, (data && data.message) || 'Couldn’t add this book.');
     } catch (_) {

@@ -190,7 +190,10 @@
 
 {{/* A classic film's action, the same on its card and its list row. */}}
 {{define "classic-film-action"}}
-{{if .FileID}}
+{{if .Refused}}
+<span class="btn free-add" aria-disabled="true">Can't add</span>
+<p class="form-error free-add-error">{{.Refused}}</p>
+{{else if .FileID}}
 <a class="btn free-add is-done" href="/movie/player?file={{.FileID}}">{{template "icon-check"}} Watch</a>
 {{else if .InLibrary}}
 <span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>

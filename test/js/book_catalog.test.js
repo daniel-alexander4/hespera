@@ -91,6 +91,30 @@ test('a refused add shows Retry and the message as text, and can be retried', as
   assert.ok(env.document.querySelector('[data-free-card="1"] a.free-add'), 'retry succeeded');
 });
 
+test('a final refusal reads Can’t add, keeps the ring, and never posts again', async () => {
+  let n = 0;
+  const fetch = async () => {
+    n++;
+    return { ok: false, json: async () => ({ ok: false, final: true, message: 'This item holds <i>several</i> films.' }) };
+  };
+  const env = boot({ fetch });
+  env.document.querySelector('[data-free-card="1"] button').focus();
+  const form = submit(env, 1);
+  await flush();
+  const btn = form.querySelector('button');
+  assert.strictEqual(btn.textContent, 'Can’t add', 'no Retry for what a retry cannot fix');
+  assert.strictEqual(btn.getAttribute('aria-disabled'), 'true');
+  assert.strictEqual(btn.disabled, false, 'never disabled — that drops the ring in Chrome');
+  assert.strictEqual(env.document.activeElement, btn, 'the ring stays on the card');
+  const err = env.document.querySelector('.free-add-error');
+  assert.strictEqual(err.hidden, false);
+  assert.strictEqual(err.textContent, 'This item holds <i>several</i> films.', 'message rendered as text');
+
+  submit(env, 1);
+  await flush();
+  assert.strictEqual(n, 1, 'a spent form posts nothing');
+});
+
 test('a second submit while one is in flight sends nothing', async () => {
   let resolve;
   const calls = [];

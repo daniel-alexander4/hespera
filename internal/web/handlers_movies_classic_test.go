@@ -122,11 +122,24 @@ func TestClassicFilmAddRefusesWhatItShouldNotTake(t *testing.T) {
 	if code, res := postJSONAdd(t, h, context.Background(), "/movies/free/classic/add", "his_girl_friday"); code != http.StatusBadGateway || !strings.Contains(res.Message, "doesn't match") {
 		t.Fatalf("bad download answered %d %+v", code, res)
 	}
-	// An item of several films.
-	fake.put("3stooges", iarchive.File{Name: "a.mp4", Format: "h.264"}, []byte("one"))
-	fake.put("3stooges", iarchive.File{Name: "b.mp4", Format: "h.264"}, []byte("two"))
-	if code, res := postJSONAdd(t, h, context.Background(), "/movies/free/classic/add", "3stooges"); code != http.StatusBadGateway || !strings.Contains(res.Message, "several") {
+	// Four shorts of different lengths: refused for good, not "try again".
+	fake.put("3stooges", iarchive.File{Name: "a.mp4", Format: "h.264", Length: "1014.36"}, []byte("one"))
+	fake.put("3stooges", iarchive.File{Name: "b.mp4", Format: "h.264", Length: "939.49"}, []byte("two"))
+	code, res := postJSONAdd(t, h, context.Background(), "/movies/free/classic/add", "3stooges")
+	if code != http.StatusUnprocessableEntity || !res.Final || !strings.Contains(res.Message, "several") {
 		t.Fatalf("a compilation answered %d %+v", code, res)
+	}
+	// The page remembers: no Add form for it any more, and the reason shown.
+	_, body := getPage(t, h, "/movies/free?src=classic")
+	// 3stooges is the last card, and its markup is well under 1,500 bytes.
+	card := body[strings.Index(body, `data-free-card="3stooges"`):]
+	card = card[:min(len(card), 1500)]
+	if strings.Contains(card, `name="id" value="3stooges"`) || !strings.Contains(card, "Can't add") || !strings.Contains(card, "several films") {
+		t.Fatalf("a refused film's card: %s", card)
+	}
+	// A transient failure is not remembered: his_girl_friday still offers Add.
+	if !strings.Contains(body, `name="id" value="his_girl_friday"`) {
+		t.Fatal("a failed download was remembered as a refusal")
 	}
 	if entries, _ := os.ReadDir(filepath.Join(root, "Classic Films")); len(entries) != 0 {
 		t.Fatalf("left behind: %v", entries)
