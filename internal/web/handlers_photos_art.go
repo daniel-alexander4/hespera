@@ -44,7 +44,7 @@ const (
 // artFetcher is the seam between the handlers and the museums: a Handler
 // field, so no test makes a live request.
 type artFetcher interface {
-	Search(ctx context.Context, source, q string, page int) ([]museums.Work, int, error)
+	Search(ctx context.Context, source string, q museums.Query, page int) ([]museums.Work, int, error)
 	Lookup(ctx context.Context, source, id string) (museums.Work, bool, error)
 	Image(ctx context.Context, w museums.Work, out io.Writer, max int64) error
 	Preview(ctx context.Context, imageID string, width int, out io.Writer, max int64) error
@@ -118,18 +118,22 @@ func (h *Handler) photosArt(w http.ResponseWriter, r *http.Request) {
 		h.render(w, "photos_art.html", data)
 		return
 	}
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	searching := len([]rune(q)) >= freeMinQuery
-	if !searching {
-		q = ""
+	aq := artQuery(r)
+	if src == museums.Met {
+		aq.Order = "" // The Met's search has no order
 	}
-	data["Q"], data["Searching"] = q, searching
+	searching := !aq.Browsing()
+	data["Q"], data["Searching"], data["Query"] = aq.Text, searching, aq
+	data["ArtTypes"], data["MinYear"], data["MaxYear"] = museums.Types, museums.MinYear, museums.MaxYear
+	// The panel is open whenever one of its choices is in use.
+	data["MoreOpen"] = aq.Filtered()
+	data["QueryLabel"] = artQueryLabel(aq)
 	fl := newFreeList(w, r, artCols, "")
 	data["FreeList"] = fl
 	page := pageParam(r)
-	query := url.Values{"src": {src}, "q": {q}}
-	if src == museums.AIC {
-		query.Del("src")
+	query := artQueryValues(aq)
+	if src == museums.Met {
+		query.Set("src", src)
 	}
 	back := withPage("/photos/art?"+encodeNonEmpty(query), page)
 	timeout, size := freeShowsSearchTimeout, museums.AICPageSize
@@ -138,7 +142,7 @@ func (h *Handler) photosArt(w http.ResponseWriter, r *http.Request) {
 	}
 	sctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	works, total, err := h.artClient().Search(sctx, src, q, page)
+	works, total, err := h.artClient().Search(sctx, src, aq, page)
 	if err != nil {
 		slog.Warn("museum art search failed", "source", src, "err", err)
 		data["SearchError"] = "The museum didn't answer. Try again in a moment."
@@ -443,4 +447,89 @@ func (h *Handler) photoScanQueued(ctx context.Context, libID int64) bool {
 		"SELECT EXISTS(SELECT 1 FROM scan_jobs WHERE job_type='photo_scan' AND library_id=? AND status='queued' AND cancel_requested=0)",
 		libID).Scan(&n)
 	return err == nil && n == 1
+}
+
+// artQuery reads a Museum art search from the URL: q (the words, used from
+// freeMinQuery characters), in, type, from, to, order — each kept only when it
+// is one of the choices (museums.Query.Clean).
+func artQuery(r *http.Request) museums.Query {
+	v := r.URL.Query()
+	year := func(k string) int {
+		n, err := strconv.Atoi(strings.TrimSpace(v.Get(k)))
+		if err != nil {
+			return 0
+		}
+		return n
+	}
+	q := museums.Query{
+		Text: strings.TrimSpace(v.Get("q")), In: v.Get("in"), Type: v.Get("type"),
+		From: year("from"), To: year("to"), Order: v.Get("order"),
+	}
+	if len([]rune(q.Text)) < freeMinQuery {
+		q.Text = ""
+	}
+	return q.Clean()
+}
+
+// artQueryValues is a search back as URL parameters, for the pager and each
+// Add's way back; empty ones are left out.
+func artQueryValues(q museums.Query) url.Values {
+	v := url.Values{}
+	set := func(k, val string) {
+		if val != "" {
+			v.Set(k, val)
+		}
+	}
+	year := func(y int) string {
+		if y == 0 {
+			return ""
+		}
+		return strconv.Itoa(y)
+	}
+	set("q", q.Text)
+	set("in", q.In)
+	set("type", q.Type)
+	set("from", year(q.From))
+	set("to", year(q.To))
+	set("order", q.Order)
+	return v
+}
+
+// artQueryLabel says what a search asked for: the words, then each choice
+// ("“monet” · artist · Paintings · 1880 to 1900 · oldest first").
+func artQueryLabel(q museums.Query) string {
+	var parts []string
+	if q.Text != "" {
+		parts = append(parts, "“"+q.Text+"”")
+	}
+	switch q.In {
+	case "artist":
+		parts = append(parts, "in the artist")
+	case "title":
+		parts = append(parts, "in the title")
+	}
+	if t, ok := museums.TypeByKey(q.Type); ok {
+		parts = append(parts, t.Label)
+	}
+	year := func(y int) string {
+		if y < 0 {
+			return strconv.Itoa(-y) + " BCE"
+		}
+		return strconv.Itoa(y)
+	}
+	switch {
+	case q.From != 0 && q.To != 0:
+		parts = append(parts, "made "+year(q.From)+" to "+year(q.To))
+	case q.From != 0:
+		parts = append(parts, "made "+year(q.From)+" or later")
+	case q.To != 0:
+		parts = append(parts, "made by "+year(q.To))
+	}
+	switch q.Order {
+	case "oldest":
+		parts = append(parts, "oldest first")
+	case "newest":
+		parts = append(parts, "newest first")
+	}
+	return strings.Join(parts, " · ")
 }

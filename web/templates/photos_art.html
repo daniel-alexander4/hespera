@@ -25,11 +25,50 @@
 
 {{else}}
 <template data-free-icon="check">{{template "icon-check"}}</template>
-<form method="get" action="/photos/art" class="free-search" role="search">
+{{/* One GET form: the words, and under More options where to look, the kind
+     of work, the years it was made between and (the Art Institute only) the
+     order. The panel opens itself while one of its choices is in use. */}}
+<form method="get" action="/photos/art" class="free-search art-search" role="search">
   {{if eq .Src "met"}}<input type="hidden" name="src" value="met" />{{end}}
   <input type="search" name="q" class="input free-q" value="{{.Q}}"
          placeholder="Search by artist, title or subject" aria-label="Search" autocomplete="off" />
   <button type="submit" class="btn btn-primary">{{template "icon-search"}} Search</button>
+  <details class="art-more"{{if .MoreOpen}} open{{end}}>
+    <summary class="btn btn-sm">More options</summary>
+    <div class="art-more-fields">
+      <label>Look in
+        <select name="in" class="input art-select">
+          <option value="">Everything</option>
+          <option value="artist"{{if eq .Query.In "artist"}} selected{{end}}>Artist</option>
+          <option value="title"{{if eq .Query.In "title"}} selected{{end}}>Title</option>
+        </select>
+      </label>
+      <label>Type
+        <select name="type" class="input art-select">
+          <option value="">Any</option>
+          {{range .ArtTypes}}<option value="{{.Key}}"{{if eq .Key $.Query.Type}} selected{{end}}>{{.Label}}</option>
+          {{end}}
+        </select>
+      </label>
+      <label>Made from
+        <input type="number" name="from" class="input art-year" min="{{.MinYear}}" max="{{.MaxYear}}" step="1" placeholder="year"{{with .Query.From}} value="{{.}}"{{end}} />
+      </label>
+      <label>to
+        <input type="number" name="to" class="input art-year" min="{{.MinYear}}" max="{{.MaxYear}}" step="1" placeholder="year"{{with .Query.To}} value="{{.}}"{{end}} />
+      </label>
+      {{if ne .Src "met"}}
+      <label>Order
+        <select name="order" class="input art-select">
+          <option value="">Best match</option>
+          <option value="oldest"{{if eq .Query.Order "oldest"}} selected{{end}}>Oldest first</option>
+          <option value="newest"{{if eq .Query.Order "newest"}} selected{{end}}>Newest first</option>
+        </select>
+      </label>
+      {{end}}
+      <a class="btn btn-sm" href="/photos/art{{if eq .Src "met"}}?src=met{{end}}">Clear</a>
+    </div>
+    <p class="form-help">Years before the common era take a minus sign (−500 is 500 BCE).{{if eq .Src "met"}} The Met's search has no order of its own.{{end}}</p>
+  </details>
 </form>
 
 <div class="free-target">
@@ -39,14 +78,14 @@
 {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
 
 <div class="free-list-bar">
-  <h2 class="section-title">{{if eq .Src "met"}}The Met{{else}}Art Institute of Chicago{{end}} {{if .Searching}}<span class="free-count">for &ldquo;{{.Q}}&rdquo;</span>{{else}}<span class="free-count">{{if eq .Src "met"}}highlights · {{end}}public domain</span>{{end}}</h2>
+  <h2 class="section-title">{{if eq .Src "met"}}The Met{{else}}Art Institute of Chicago{{end}} {{if .Searching}}<span class="free-count">{{.QueryLabel}}</span>{{else}}<span class="free-count">{{if eq .Src "met"}}highlights · {{end}}public domain</span>{{end}}</h2>
   {{template "free-view-switch" .FreeList}}
   {{with .AddAll}}<button type="button" class="btn btn-primary" data-free-add-all>{{template "icon-plus"}} Add all {{.}}</button>{{end}}
 </div>
 {{if .SearchError}}
 <p class="form-help">{{.SearchError}}</p>
 {{else if not .Works}}
-<p class="form-help">{{if .Searching}}No work matches &ldquo;{{.Q}}&rdquo;.{{else}}Nothing here.{{end}}</p>
+<p class="form-help">{{if .Searching}}No work matches {{.QueryLabel}}.{{else}}Nothing here.{{end}}</p>
 {{end}}
 {{if .Works}}
 {{if .FreeList.List}}

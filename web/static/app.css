@@ -3169,3 +3169,14 @@ code {
 .slideshow.is-idle .slideshow-bar { opacity: 0; }
 .slideshow.is-idle .slideshow-bar { pointer-events: none; }
 .slideshow.is-idle { cursor: none; }
+
+/* Museum art's More options (photos_art.html): a native <details> under the
+   search box, so Enter on its summary opens it on a remote with no JS. */
+.art-search { flex-wrap: wrap; }
+.art-more { flex-basis: 100%; }
+.art-more > summary { list-style: none; display: inline-flex; cursor: pointer; }
+.art-more > summary::-webkit-details-marker { display: none; }
+.art-more-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; margin-top: 0.6rem; }
+.art-more-fields label { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--text-muted); font-size: 0.9rem; }
+.art-year { width: 6.5rem; }
+.art-select { width: auto; }

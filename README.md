@@ -951,7 +951,11 @@ page.
 pictures away for any use (CC0): the Art Institute of Chicago, about 62,000
 works, and The Metropolitan Museum of Art. A row at the top switches between
 them. With no search the Art Institute shows its own order and The Met its
-highlights (about 2,000 works). The Met answers one work at a time, so its first
+highlights (about 2,000 works). A search finds works with all of its words.
+**More options** narrows it further: look only in the artist or the title, pick a
+kind of work (paintings, drawings and watercolors, prints, photographs,
+sculpture, textiles, ceramics), and give the years it was made between (a minus
+sign for BCE). The Art Institute can also list oldest or newest first. The Met answers one work at a time, so its first
 page takes a few seconds; going back to it is quick.
 
 **Add** downloads one picture of the work, 1686 pixels wide from the Art

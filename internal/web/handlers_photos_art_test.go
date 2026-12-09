@@ -22,6 +22,7 @@ type fakeArt struct {
 	mu       sync.Mutex
 	works    []museums.Work
 	searches []string // "<source>:<q>:<page>"
+	queries  []museums.Query
 	images   int
 	previews int
 	// previewWidth is the width the last Preview was asked for.
@@ -29,10 +30,11 @@ type fakeArt struct {
 	picture      []byte
 }
 
-func (f *fakeArt) Search(ctx context.Context, source, q string, page int) ([]museums.Work, int, error) {
+func (f *fakeArt) Search(ctx context.Context, source string, q museums.Query, page int) ([]museums.Work, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.searches = append(f.searches, source+":"+q+":"+strconv.Itoa(page))
+	f.searches = append(f.searches, source+":"+q.Text+":"+strconv.Itoa(page))
+	f.queries = append(f.queries, q)
 	var out []museums.Work
 	for _, w := range f.works {
 		if w.Source == source {
@@ -349,5 +351,48 @@ func TestMuseumArtNarrowPictureCardAsksForItsOwnWidth(t *testing.T) {
 	}
 	if code, _ := getPage(t, h, "/photos/art/preview/516d9e71-6e59-1e6d-2db0-f29f3b40dd6c?w=398"); code != http.StatusOK || fake.previewWidth != 398 {
 		t.Fatalf("preview = %d, asked the museum for width %d, want 398", code, fake.previewWidth)
+	}
+}
+
+func TestMuseumArtMoreOptionsReachTheMuseumAndStayOnThePage(t *testing.T) {
+	h, fake := newArtHandler(t, true)
+	_, body := getPage(t, h, "/photos/art?q=water+lilies&in=title&type=paintings&from=1900&to=1880&order=oldest&view=list")
+	want := museums.Query{Text: "water lilies", In: "title", Type: "paintings", From: 1880, To: 1900, Order: "oldest"}
+	if got := fake.queries[len(fake.queries)-1]; got != want {
+		t.Fatalf("searched %+v, want %+v", got, want)
+	}
+	for _, s := range []string{
+		`<details class="art-more" open>`,
+		`<option value="title" selected>Title</option>`,
+		`<option value="paintings" selected>Paintings</option>`,
+		`name="from" class="input art-year" min="-8000" max="2100" step="1" placeholder="year" value="1880"`,
+		`<option value="oldest" selected>Oldest first</option>`,
+		"“water lilies” · in the title · Paintings · made 1880 to 1900 · oldest first",
+		// Each Add comes back to the same search.
+		`name="back" value="/photos/art?from=1880&amp;in=title&amp;order=oldest&amp;q=water&#43;lilies&amp;to=1900&amp;type=paintings"`,
+	} {
+		if !strings.Contains(body, s) {
+			t.Errorf("page lacks %s", s)
+		}
+	}
+
+	// Filters alone are a search; a word under freeMinQuery isn't sent; the
+	// Met has no order, and its tab says so instead of offering one.
+	_, body = getPage(t, h, "/photos/art?src=met&q=a&type=prints&to=-500&order=newest")
+	want = museums.Query{Type: "prints", To: -500}
+	if got := fake.queries[len(fake.queries)-1]; got != want {
+		t.Fatalf("Met searched %+v, want %+v", got, want)
+	}
+	if strings.Contains(body, `name="order"`) || !strings.Contains(body, "Prints · made by 500 BCE") || !strings.Contains(body, `href="/photos/art?src=met">Clear`) {
+		t.Fatal("Met tab: an order offered, or the label/Clear wrong")
+	}
+
+	// Browsing: nothing chosen, the panel closed, garbage ignored.
+	_, body = getPage(t, h, "/photos/art?in=museum&type=spoons&from=soon")
+	if got := fake.queries[len(fake.queries)-1]; got != (museums.Query{}) {
+		t.Fatalf("garbage searched %+v, want browsing", got)
+	}
+	if !strings.Contains(body, `<details class="art-more">`) {
+		t.Fatal("the panel is open with nothing chosen")
 	}
 }

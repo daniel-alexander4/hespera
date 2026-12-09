@@ -3,6 +3,7 @@ package museums
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -88,7 +89,7 @@ func newFake() (*Client, *fakeMuseums) {
 
 func TestAICSearchReadsWorksAndSendsTheHeader(t *testing.T) {
 	c, f := newFake()
-	works, total, err := c.Search(context.Background(), AIC, "", 1)
+	works, total, err := c.Search(context.Background(), AIC, Query{}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,15 +113,102 @@ func TestAICSearchReadsWorksAndSendsTheHeader(t *testing.T) {
 	if f.headerOf(0, "AIC-User-Agent") == "" {
 		t.Fatal("no AIC-User-Agent header: AIC answers 403 without it")
 	}
-	q := f.seen[0].URL.Query()
-	if q.Get("query[term][is_public_domain]") != "true" || q.Get("q") != "" {
-		t.Fatalf("search query = %v, want the public-domain filter and no q", q)
+	if p := aicSent(t, f, 0); !strings.Contains(p, `"filter":[{"term":{"is_public_domain":true}}]`) || strings.Contains(p, "must") || strings.Contains(p, "sort") {
+		t.Fatalf("browse params = %s, want only the public-domain filter", p)
+	}
+	if f.seen[0].URL.Query().Get("q") != "" {
+		t.Fatal("q= sent: next to the filter it only ranks, never narrows")
+	}
+}
+
+// aicSent is the params JSON the i'th request sent to the Art Institute.
+func aicSent(t *testing.T, f *fakeMuseums, i int) string {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := f.seen[i].URL.Query().Get("params")
+	var v any
+	if err := json.Unmarshal([]byte(p), &v); err != nil {
+		t.Fatalf("params %q aren't JSON: %v", p, err)
+	}
+	return p
+}
+
+// A search's words must all match (AIC's plain q= only ranked, so every
+// search answered the whole collection); the rest are filters.
+func TestAICSearchMatchesTheWordsAndFilters(t *testing.T) {
+	c, f := newFake()
+	q := Query{Text: "monet water lilies", Type: "paintings", From: 1890, To: 1880, Order: "oldest"}
+	if _, _, err := c.Search(context.Background(), AIC, q, 1); err != nil {
+		t.Fatal(err)
+	}
+	p := aicSent(t, f, 0)
+	for _, want := range []string{
+		`"multi_match":{"fields":["title^3","artist_title^2",`, `"operator":"and"`, `"query":"monet water lilies"`, `"type":"cross_fields"`,
+		`{"term":{"is_public_domain":true}}`, `{"term":{"artwork_type_title.keyword":"Painting"}}`,
+		`{"range":{"date_start":{"lte":1890}}}`, `{"range":{"date_end":{"gte":1880}}}`,
+		`"sort":[{"date_start":"asc"}]`,
+	} {
+		if !strings.Contains(p, want) {
+			t.Errorf("params lack %s:\n%s", want, p)
+		}
+	}
+	if _, _, err := c.Search(context.Background(), AIC, Query{Text: "van gogh", In: "artist", Order: "newest", Type: "bogus"}, 1); err != nil {
+		t.Fatal(err)
+	}
+	p = aicSent(t, f, 1)
+	if !strings.Contains(p, `"fields":["artist_title","artist_display"]`) || !strings.Contains(p, `"date_start":"desc"`) || strings.Contains(p, "artwork_type_title") {
+		t.Fatalf("artist search params = %s", p)
+	}
+	if _, _, err := c.Search(context.Background(), AIC, Query{Text: "bedroom", In: "title", From: 1800}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if p = aicSent(t, f, 2); !strings.Contains(p, `"fields":["title"]`) || !strings.Contains(p, `"date_end":{"gte":1800}`) || strings.Contains(p, "date_start") {
+		t.Fatalf("title search params = %s", p)
+	}
+}
+
+// The Met's v1.1 search: words or "*", where to look, medium, and both
+// dates together; browsing alone is its highlights.
+func TestMetSearchAsksForTheFilters(t *testing.T) {
+	for _, c := range []struct {
+		q    Query
+		want map[string]string
+	}{
+		{Query{}, map[string]string{"isHighlight": "true", "q": "", "medium": "", "dateBegin": ""}},
+		{Query{Text: "flowers"}, map[string]string{"q": "flowers", "isHighlight": "", "artistOrCulture": "", "title": ""}},
+		{Query{Text: "van gogh", In: "artist"}, map[string]string{"q": "van gogh", "artistOrCulture": "true", "title": ""}},
+		{Query{Text: "sunflowers", In: "title"}, map[string]string{"title": "true", "artistOrCulture": ""}},
+		{Query{Type: "paintings"}, map[string]string{"q": "*", "medium": "Paintings", "isHighlight": ""}},
+		{Query{Text: "cat", From: 1700}, map[string]string{"dateBegin": "1700", "dateEnd": "2100"}},
+		{Query{To: -500}, map[string]string{"q": "*", "dateBegin": "-8000", "dateEnd": "-500"}},
+		{Query{Order: "oldest"}, map[string]string{"q": "*", "isHighlight": ""}},
+	} {
+		v := metParams(c.q.Clean())
+		if v.Get("hasImages") != "true" || v.Get("isPublicDomain") != "true" {
+			t.Errorf("%+v: %v lacks the picture and public-domain filters", c.q, v)
+		}
+		for k, want := range c.want {
+			if got := v.Get(k); got != want {
+				t.Errorf("%+v: %s = %q, want %q", c.q, k, got, want)
+			}
+		}
+	}
+}
+
+func TestQueryCleanKeepsOnlyTheChoices(t *testing.T) {
+	q := Query{Text: "  cat ", In: "museum", Type: "spoons", From: 3000, To: -99999, Order: "random"}.Clean()
+	if q != (Query{Text: "cat", From: MinYear, To: MaxYear}) {
+		t.Fatalf("Clean = %+v", q)
+	}
+	if !(Query{}).Browsing() || (Query{Type: "prints"}).Browsing() || (Query{Text: "x"}).Filtered() || !(Query{In: "title"}).Filtered() {
+		t.Fatal("Browsing/Filtered")
 	}
 }
 
 func TestAICSearchStopsAtItsLimit(t *testing.T) {
 	c, f := newFake()
-	works, total, err := c.Search(context.Background(), AIC, "monet", AICMaxResults/AICPageSize+1)
+	works, total, err := c.Search(context.Background(), AIC, Query{Text: "monet"}, AICMaxResults/AICPageSize+1)
 	if err != nil || len(works) != 0 || total != AICMaxResults {
 		t.Fatalf("past the limit: %d works, total %d, %v", len(works), total, err)
 	}
@@ -161,7 +249,7 @@ func TestLookupRefusesWorksNotPublicDomain(t *testing.T) {
 
 func TestMetSearchFansOutAndCaches(t *testing.T) {
 	c, f := newFake()
-	works, total, err := c.Search(context.Background(), Met, "", 1)
+	works, total, err := c.Search(context.Background(), Met, Query{}, 1)
 	if err != nil || total != 2079 || len(works) != 3 {
 		t.Fatalf("met highlights: %d works, total %d, %v", len(works), total, err)
 	}
@@ -172,7 +260,7 @@ func TestMetSearchFansOutAndCaches(t *testing.T) {
 		t.Fatalf("met order = %s … %s, want the search's", works[0].Key(), works[2].Key())
 	}
 	n := len(f.seen)
-	if _, _, err := c.Search(context.Background(), Met, "", 1); err != nil {
+	if _, _, err := c.Search(context.Background(), Met, Query{}, 1); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.seen) != n+1 {
