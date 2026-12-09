@@ -3124,3 +3124,48 @@ code {
 .cover-pick[aria-disabled="true"] { cursor: progress; }
 /* An upload button while its files go up. */
 .sheet-upload-form [type=submit][aria-disabled="true"] { opacity: 0.7; cursor: progress; }
+
+/* ---- Photo slideshow (/photos/slideshow, photo_slideshow.js) -------------
+   The page covers the whole window: two stacked <img> layers cross-fade, the
+   bar fades out while playing and idle (.is-idle). Options set
+   data-fit / data-effect / data-captions on #slideshow and --slide-secs. */
+.photo-view-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.slideshow { position: fixed; inset: 0; z-index: 900; background: #000; color: var(--page-fg); }
+.slideshow > .empty-state { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.slideshow-stage { position: absolute; inset: 0; outline: none; overflow: hidden; }
+.slideshow-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+.slideshow[data-fit="cover"] .slideshow-img { object-fit: cover; }
+.slideshow-img.is-on { opacity: 1; }
+.slideshow[data-effect="fade"] .slideshow-img,
+.slideshow[data-effect="zoom"] .slideshow-img { transition: opacity 1.2s ease; }
+.slideshow[data-effect="zoom"] .slideshow-img.is-on { animation: slideshow-zoom calc(var(--slide-secs, 8s) + 1.2s) linear forwards; }
+.slideshow[data-effect="zoom"].is-paused .slideshow-img.is-on { animation-play-state: paused; }
+@keyframes slideshow-zoom { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.12) translate(-2%, -1.5%); } }
+@media (prefers-reduced-motion: reduce) {
+  .slideshow[data-effect="zoom"] .slideshow-img.is-on { animation: none; }
+}
+.slideshow-caption {
+  position: absolute; left: 0; right: 0; bottom: 4.5rem; padding: 0.6rem 1.5rem; text-align: center;
+  text-shadow: 0 1px 3px #000, 0 0 12px #000; transition: opacity 0.6s ease; pointer-events: none;
+}
+.slideshow[data-captions="off"] .slideshow-caption { display: none; }
+.slideshow-name { font-weight: 600; font-size: 1.15rem; }
+.slideshow-credit { font-size: 0.95rem; opacity: 0.9; }
+.slideshow-paused {
+  position: absolute; top: 1.25rem; right: 1.25rem; display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.35rem 0.75rem; border-radius: 999px; background: rgb(17 17 27 / 0.75); font-size: 0.9rem;
+}
+.slideshow-paused[hidden] { display: none; }
+.slideshow-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
+  padding: 0.6rem 1rem; background: linear-gradient(transparent, rgb(17 17 27 / 0.92) 35%); transition: opacity 0.6s ease;
+}
+.slideshow-bar .btn { display: inline-flex; align-items: center; gap: 0.3rem; }
+.slideshow-bar .icon { width: 1.1rem; height: 1.1rem; }
+.slideshow:not(.is-paused) .ss-play, .slideshow.is-paused .ss-pause { display: none; }
+.slideshow-pos { color: var(--text-muted); font-size: 0.9rem; min-width: 5rem; }
+.slideshow-options { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-left: auto; }
+.slideshow-options label { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; color: var(--text-muted); }
+.slideshow.is-idle .slideshow-bar { opacity: 0; }
+.slideshow.is-idle .slideshow-bar { pointer-events: none; }
+.slideshow.is-idle { cursor: none; }

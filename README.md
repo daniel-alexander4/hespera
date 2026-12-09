@@ -43,7 +43,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   video TMDB doesn't know (a lecture series, your own films) can be kept as a
   **local show**.
 - **Photos** — a capture-date timeline built from EXIF (with a folders view
-  and year filters); home-video clips play through the same engine as TV.
+  and year filters), and a slideshow you can set up; home-video clips play
+  through the same engine as TV.
 - **Books** — EPUB, CBZ and CBR comics, and PDF in an in-app reader with covers,
   embedded metadata, page turns (arrows, a remote, or the wheel), per-book resume, a cover you can change, and a Delete button that removes the book's file (metadata comes from the files
   themselves). PDFs can be searched and marked up with highlights, drawings and
@@ -959,6 +960,20 @@ saves it as `Open Media/Museum Art/<Museum>/<Artist> - <Title> (<Date>) [<id>].j
 It is listed on the collection's own page, never among your photos in Home
 Media, and the viewer shows the credit line each museum asks for (artist, title,
 date, museum). Nothing reaches either museum until you press Set up.
+
+### Slideshow
+
+**Slideshow** on Home Media plays the pictures of the list you're looking at
+(a folder, a year, newest or oldest first) over the whole screen, one after
+another; clips are skipped. **Slideshow from here** in the photo viewer starts
+at that picture, and Museum art has its own. The bar at the bottom sets how long
+each picture stays (3 seconds to 5 minutes), the order (as listed or shuffled),
+the effect (fade, a slow pan and zoom, or none), whether a picture shows whole
+or fills the screen, captions (the name and date, or a museum's credit line), and
+whether it starts over or stops at the end. The choices are kept on each device.
+On a remote, left and right step, OK pauses, down goes to the bar and Back
+leaves. The bar hides after a few seconds, and the screen is kept awake while
+the slideshow plays.
 
 ### Local shows: video TMDB doesn't know
 

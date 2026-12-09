@@ -236,6 +236,7 @@ func New(d Deps) (*Handler, error) {
 		"person.html",
 		"photos_home.html",
 		"photo_view.html",
+		"photo_slideshow.html",
 		"photo_player.html",
 		"books_home.html",
 		"books_free.html",

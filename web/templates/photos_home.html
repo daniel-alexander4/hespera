@@ -38,6 +38,7 @@
     </select>
   </label>
   <button type="submit" class="btn btn-sm">Apply</button>
+  {{if ne .Filters.Tab "videos"}}<a class="btn btn-sm btn-primary" href="/photos/slideshow{{with .Filters.CtxQuery}}?{{.}}{{end}}">{{template "icon-play"}} Slideshow</a>{{end}}
   {{if .Filters.Dir}}
   <a class="btn btn-sm" href="/photos{{if ne .Filters.Tab "all"}}?tab={{.Filters.Tab}}{{end}}" title="Clear the folder filter">📁 {{.Filters.Dir}} ✕</a>
   {{end}}

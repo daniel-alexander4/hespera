@@ -22,6 +22,9 @@
     </div>
     {{if .NextHref}}<a class="photo-view-nav" href="{{.NextHref}}" rel="next" aria-label="Next">{{template "icon-chevron-right"}}</a>{{else}}<span class="photo-view-nav is-off">{{template "icon-chevron-right"}}</span>{{end}}
   </div>
-  <a class="photo-view-back btn btn-sm" href="{{.BackHref}}">{{.BackLabel}}</a>
+  <div class="photo-view-actions">
+    <a class="photo-view-back btn btn-sm" href="{{.BackHref}}">{{.BackLabel}}</a>
+    {{if not .IsVideo}}<a class="btn btn-sm" href="/photos/slideshow?start={{.ID}}{{if .Ctx}}&{{.Ctx}}{{end}}">{{template "icon-play"}} Slideshow from here</a>{{end}}
+  </div>
 </div>
 {{end}}

@@ -39,7 +39,7 @@ var stubPages = []string{
 	"music_match_review.html", "music_album_edit.html", "music_track_edit.html", "music_duplicates.html",
 	"settings_tags.html", "tv_home.html", "tv_series.html",
 	"tv_season.html", "tv_match_review.html", "tv_player.html", "person.html",
-	"photos_home.html", "photo_view.html", "photo_player.html",
+	"photos_home.html", "photo_view.html", "photo_slideshow.html", "photo_player.html",
 	"books_home.html", "books_free.html", "books_sheet.html", "books_sheet_imslp.html", "books_comics.html", "books_textbooks.html", "book_view.html", "book_reader.html", "book_cover.html",
 	"audiobooks_home.html", "audiobooks_free.html", "movies_free.html", "tv_free.html", "tv_free_course.html", "audiobook_player.html",
 	"free_resources.html", "free_home.html", "photos_art.html",
@@ -227,7 +227,7 @@ func TestNewValidTemplates(t *testing.T) {
 		t.Fatal("New() returned nil handler")
 	}
 	// Verify all page templates are compiled
-	expectedPages := 55
+	expectedPages := 56
 	if len(h.tpls) != expectedPages {
 		t.Fatalf("expected %d templates, got %d", expectedPages, len(h.tpls))
 	}

@@ -138,6 +138,7 @@ func (h *Handler) Router() http.Handler {
 	// thin clone of the TV layer, over photos + photo_playback_progress).
 	mux.HandleFunc("/photos", h.photosHome)
 	mux.HandleFunc("/photos/view", h.photoView)
+	mux.HandleFunc("/photos/slideshow", h.photoSlideshow)
 	mux.HandleFunc("/photos/full/", h.photoFull)
 	mux.HandleFunc("/art/photo/", h.photoArt)
 	mux.HandleFunc("/photo/player", h.photoPlayer)

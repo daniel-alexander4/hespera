@@ -1,0 +1,60 @@
+{{define "content"}}
+{{/* Slideshow: the pictures of one list (the Photos grid's filter, or an Open
+     Media picture collection), one after another over the whole window.
+     photo_slideshow.js turns the slides from the JSON below and keeps the
+     options per device. The stage takes ←/→ (step), Enter/Space (pause)
+     and ↓ (into the bar) before couch.js; it is tabindex=-1 so couch never
+     offers it — it covers the window, so couch would read it as part of
+     the bar's row. */}}
+<div class="slideshow" id="slideshow" data-start="{{.Start}}" data-count="{{.Count}}">
+  {{if .Count}}
+  <div class="slideshow-stage" id="slideshowStage" tabindex="-1" aria-label="Slideshow">
+    <img class="slideshow-img" alt="" />
+    <img class="slideshow-img" alt="" />
+    <div class="slideshow-caption" aria-live="polite">
+      <div class="slideshow-name"></div>
+      <div class="slideshow-credit"></div>
+    </div>
+    <div class="slideshow-paused" hidden>{{template "icon-pause"}} Paused</div>
+  </div>
+  <div class="slideshow-bar" id="slideshowBar">
+    <a class="btn btn-sm" href="{{.Back}}" data-couch-parent>Exit</a>
+    <button type="button" class="btn btn-sm" data-slide="prev" aria-label="Previous">{{template "icon-chevron-left"}}</button>
+    <button type="button" class="btn btn-sm btn-primary" data-slide="toggle" aria-label="Pause"><span class="ss-pause">{{template "icon-pause"}}</span><span class="ss-play">{{template "icon-play"}}</span></button>
+    <button type="button" class="btn btn-sm" data-slide="next" aria-label="Next">{{template "icon-chevron-right"}}</button>
+    <span class="slideshow-pos" aria-live="off"></span>
+    <form class="slideshow-options" onsubmit="return false">
+      <label>Every
+        <select name="interval">
+          <option value="3">3 s</option><option value="5">5 s</option><option value="8">8 s</option>
+          <option value="10">10 s</option><option value="15">15 s</option><option value="30">30 s</option>
+          <option value="60">1 min</option><option value="300">5 min</option>
+        </select>
+      </label>
+      <label>Order
+        <select name="order"><option value="list">In order</option><option value="shuffle">Shuffle</option></select>
+      </label>
+      <label>Effect
+        <select name="effect"><option value="fade">Fade</option><option value="zoom">Pan and zoom</option><option value="none">None</option></select>
+      </label>
+      <label>Picture
+        <select name="fit"><option value="contain">Whole picture</option><option value="cover">Fill the screen</option></select>
+      </label>
+      <label>Captions
+        <select name="captions"><option value="on">On</option><option value="off">Off</option></select>
+      </label>
+      <label>At the end
+        <select name="repeat"><option value="on">Start over</option><option value="off">Stop</option></select>
+      </label>
+    </form>
+    <button type="button" class="btn btn-sm" data-app-fullscreen aria-label="Full screen"><span class="fs-enter">{{template "icon-maximize"}}</span><span class="fs-exit">{{template "icon-minimize"}}</span></button>
+  </div>
+  <script type="application/json" id="slideshowData">{{.Slides}}</script>
+  {{else}}
+  <div class="empty-state">
+    <p>No pictures to show here.</p>
+    <p><a class="btn" href="{{.Back}}" data-couch-parent>Back</a></p>
+  </div>
+  {{end}}
+</div>
+{{end}}

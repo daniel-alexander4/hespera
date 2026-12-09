@@ -68,6 +68,7 @@
 {{end}}{{end}}
 {{with .PhotosAdded}}{{if .Cards}}
 <h3 class="section-title">Recently Added</h3>
+<p><a class="btn btn-sm btn-primary" href="/photos/slideshow?coll={{$.Col.Key}}">{{template "icon-play"}} Slideshow</a></p>
 <div class="home-carousel-row photo-grid">{{template "photo-cards" .}}</div>
 {{end}}{{end}}
 
@@ -97,6 +98,7 @@
 </div>
 {{template "grid-pager" .BooksPage}}
 {{else if .PhotosPage}}
+{{if .Photos}}<p><a class="btn btn-sm btn-primary" href="/photos/slideshow?coll={{.Col.Key}}">{{template "icon-play"}} Slideshow</a></p>{{end}}
 <div class="band-albums-grid photo-grid" data-grid-pager data-page="{{.PhotosPage.Page}}" data-total-pages="{{.PhotosPage.TotalPages}}">
   {{template "photo-cards" .Photos}}
 </div>
