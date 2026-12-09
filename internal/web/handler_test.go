@@ -42,7 +42,7 @@ var stubPages = []string{
 	"photos_home.html", "photo_view.html", "photo_player.html",
 	"books_home.html", "books_free.html", "books_sheet.html", "books_sheet_imslp.html", "books_comics.html", "books_textbooks.html", "book_view.html", "book_reader.html", "book_cover.html",
 	"audiobooks_home.html", "audiobooks_free.html", "movies_free.html", "tv_free.html", "tv_free_course.html", "audiobook_player.html",
-	"free_resources.html",
+	"free_resources.html", "free_home.html",
 	"podcasts_home.html", "podcast_show.html", "podcast_player.html", "podcasts_radio.html",
 	"movies_home.html", "movie_detail.html", "movie_match_review.html", "movie_player.html",
 }
@@ -109,7 +109,7 @@ func stubAssetsFS() fs.FS {
 		// Free books: which state the page is in, the search sections, and each
 		// card's button state.
 		"templates/books_free.html": `{{define "content"}}` +
-			`{{if .NeedsSetup}}<p id="setup">setup{{if .NeedsLibrary}} needs-library{{end}}{{if .Error}} err:{{.Error}}{{end}}</p>{{end}}` +
+			`{{if .NeedsSetup}}<p id="setup">setup saveto:{{.SaveTo}}{{if .Error}} err:{{.Error}}{{end}}</p>{{end}}` +
 			`{{if .CatalogPending}}<p id="pending">pending</p>{{end}}` +
 			`{{range .Authors}}<a class="author" href="{{.Href}}">{{.Label}} {{.Count}}</a>{{end}}` +
 			`{{range .Subjects}}<a class="subject" href="{{.Href}}">{{.Label}} {{.Count}}</a>{{end}}` +
@@ -121,7 +121,7 @@ func stubAssetsFS() fs.FS {
 		// Sheet music: the page's state, the three sources' sections, and
 		// each card's button state; the IMSLP work page's file rows.
 		"templates/books_sheet.html": `{{define "content"}}` +
-			`{{if .NeedsSetup}}<p id="setup">setup{{if .NeedsLibrary}} needs-library{{end}}{{if .Error}} err:{{.Error}}{{end}}</p>{{end}}` +
+			`{{if .NeedsSetup}}<p id="setup">setup saveto:{{.SaveTo}}{{if .Error}} err:{{.Error}}{{end}}</p>{{end}}` +
 			`{{if .CatalogPending}}<p id="pending">pending</p>{{end}}` +
 			`{{range .Composers}}<a class="composer" href="{{.Href}}">{{.Label}} {{.Count}}</a>{{end}}` +
 			`{{range .Instruments}}<a class="instrument" href="{{.Href}}">{{.Label}} {{.Count}}</a>{{end}}` +
@@ -136,7 +136,7 @@ func stubAssetsFS() fs.FS {
 		"templates/books_sheet_imslp.html": `{{define "content"}}<h1>{{.WorkName}}|{{.Composer}}</h1>` +
 			`{{if .WorkError}}<p id="err">{{.WorkError}}</p>{{end}}` +
 			`{{range .Files}}<a class="file" href="{{.Href}}">{{.Description}}|{{.Copyright}}{{if .PD}}|pd{{end}}</a>{{end}}` +
-			`{{if .HasLibrary}}<form id="upload"></form>{{end}}{{end}}`,
+			`{{if .SaveTo}}<form id="upload"></form>{{end}}{{end}}`,
 		// Comics: the page's state, the four sources' sections, each episode
 		// card's button state, and the Just-added tray (its own define, which
 		// /books/incoming renders on its own).
@@ -144,7 +144,7 @@ func stubAssetsFS() fs.FS {
 		// (handlers_books_textbooks_test.go); this stub only has to parse.
 		"templates/books_textbooks.html": `{{define "content"}}textbooks{{end}}`,
 		"templates/books_comics.html": `{{define "content"}}` +
-			`{{if .NeedsSetup}}<p id="setup">setup{{if .NeedsLibrary}} needs-library{{end}}{{if .Error}} err:{{.Error}}{{end}}</p>{{end}}` +
+			`{{if .NeedsSetup}}<p id="setup">setup saveto:{{.SaveTo}}{{if .Error}} err:{{.Error}}{{end}}</p>{{end}}` +
 			`{{if .Error}}<p id="error">{{.Error}}</p>{{end}}` +
 			`{{template "incoming-tray" .}}` +
 			`{{if .DCMAction}}<form id="dcm" action="{{.DCMAction}}"><input name="terms" value="{{.Q}}"></form>{{end}}` +
@@ -227,7 +227,7 @@ func TestNewValidTemplates(t *testing.T) {
 		t.Fatal("New() returned nil handler")
 	}
 	// Verify all page templates are compiled
-	expectedPages := 52
+	expectedPages := 53
 	if len(h.tpls) != expectedPages {
 		t.Fatalf("expected %d templates, got %d", expectedPages, len(h.tpls))
 	}

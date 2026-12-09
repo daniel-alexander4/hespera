@@ -97,10 +97,11 @@ type bookListRow struct {
 	title, author, thumb, path, format string
 }
 
-// loadBookList reads every books row in the given order.
-func (h *Handler) loadBookList(ctx context.Context, orderBy string) ([]bookListRow, error) {
-	rows, err := h.db.QueryContext(ctx,
-		"SELECT id, library_id, title, author, thumb_path, abs_path, format FROM books "+orderBy)
+// loadBookList reads every books row of the libraries in scope, in the given
+// order.
+func (h *Handler) loadBookList(ctx context.Context, scope libScope, orderBy string) ([]bookListRow, error) {
+	q, args := scope.scoped("SELECT id, library_id, title, author, thumb_path, abs_path, format FROM books f WHERE 1=1/*libscope*/ " + orderBy)
+	rows, err := h.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}

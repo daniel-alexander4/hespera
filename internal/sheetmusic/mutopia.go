@@ -328,11 +328,12 @@ func page(all []Piece, limit, offset int) ([]Piece, int) {
 
 // --- where a piece lands ----------------------------------------------------------
 
-// Folder is the top-level folder sheet music lands in inside a Books library.
+// Folder is where sheet music went inside the user's own Books library before
+// Open Media; Hespera moves it out once (internal/web).
 const Folder = "Sheet Music"
 
-// RelPath is where a piece lands inside a Books library:
-// "Sheet Music/<Composer>/<Title> (mutopia-<id>).pdf", or a folder of that
+// RelPath is where a piece lands inside the Sheet music library:
+// "<Composer>/<Title> (mutopia-<id>).pdf", or a folder of that
 // name (no extension) for a zipped multi-part piece. The Mutopia number keeps
 // two settings of one title apart and makes "already in your library" a stat.
 // name is the safe-name function (gutenberg.SafeName), passed in so the two
@@ -343,7 +344,7 @@ func RelPath(p Piece, name func(s, fallback string) string) []string {
 	if !p.Zipped() {
 		base += ".pdf"
 	}
-	return []string{Folder, dir, base}
+	return []string{dir, base}
 }
 
 // IsPDF reports whether b starts like a PDF file.

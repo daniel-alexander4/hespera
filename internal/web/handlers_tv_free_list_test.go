@@ -14,14 +14,15 @@ import (
 	"hespera/internal/prelinger"
 )
 
-// freeShowsLib is the handler's one TV library.
-func freeShowsLib(t *testing.T, h *Handler) bookLibrary {
+// freeShowsLib is the Open Media TV library the collection key adds to:
+// "ocw" (College courses) or "prelinger" (Archive films).
+func freeShowsLib(t *testing.T, h *Handler, key string) bookLibrary {
 	t.Helper()
-	libs, err := h.librariesOfType(context.Background(), "tv")
-	if err != nil || len(libs) != 1 {
-		t.Fatalf("tv libraries: %v %v", libs, err)
+	lib, ok, err := h.findOpenLibrary(context.Background(), key, "tv")
+	if err != nil || !ok {
+		t.Fatalf("%s library: %+v %v %v", key, lib, ok, err)
 	}
-	return libs[0]
+	return lib
 }
 
 // heads is the list's header row, as rendered.
@@ -42,7 +43,7 @@ func TestFreeShowsListViewForMIT(t *testing.T) {
 		{ID: "MIT8.01F16", Title: "MIT 8.01 Classical Mechanics", Year: "2016", Downloads: 42},
 	}
 	o.total = 200
-	lib := freeShowsLib(t, h)
+	lib := freeShowsLib(t, h, "ocw")
 	dir, err := courseDir(lib, o.courses[2])
 	if err != nil {
 		t.Fatal(err)
@@ -124,7 +125,7 @@ func TestFreeShowsListViewForPrelinger(t *testing.T) {
 		{ID: "Undated0000", Title: "Undated Film"},
 		{ID: "Watched1950", Title: "A Film In Hand", Year: "1950"},
 	}
-	lib := freeShowsLib(t, h)
+	lib := freeShowsLib(t, h, "prelinger")
 	inLib, err := filmDestination(lib, p.films[0])
 	if err != nil {
 		t.Fatal(err)
@@ -289,7 +290,7 @@ func TestFreeCourseListShowsLecturersAndActions(t *testing.T) {
 	if !ok {
 		t.Fatal("no stanford source")
 	}
-	lib := freeShowsLib(t, h)
+	lib := freeShowsLib(t, h, "ocw")
 	dir, err := catalogCourseDir(lib, s, s.Courses[0])
 	if err != nil {
 		t.Fatal(err)

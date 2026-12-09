@@ -18,6 +18,7 @@ import (
 
 	"hespera/internal/config"
 	"hespera/internal/fsutil"
+	"hespera/internal/libroots"
 	"hespera/internal/music"
 	"hespera/internal/pathguard"
 	"hespera/internal/video"
@@ -61,6 +62,7 @@ func (s *Scanner) ScanMusic(ctx context.Context, jobID, libraryID int64) error {
 	// enumeration itself honors cancellation.
 	var audioPaths []string
 	var skipped []string // unreadable dirs: their rows are unknown, never pruned
+	nested := libroots.Nested(ctx, s.DB, libraryID, cleanRoot)
 	if err := filepath.WalkDir(cleanRoot, func(p string, d fs.DirEntry, walkErr error) error {
 		select {
 		case <-ctx.Done():
@@ -74,6 +76,9 @@ func (s *Scanner) ScanMusic(ctx context.Context, jobID, libraryID int64) error {
 			// A dot-folder (.Trash, .stfolder, a download in progress) is
 			// never walked, like every other library's.
 			if p != cleanRoot && strings.HasPrefix(d.Name(), ".") {
+				return fs.SkipDir
+			}
+			if libroots.Skip(nested, p, d) {
 				return fs.SkipDir
 			}
 			return nil

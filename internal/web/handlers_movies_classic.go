@@ -126,7 +126,7 @@ func (h *Handler) moviesFreeClassic(w http.ResponseWriter, r *http.Request, lib 
 		slog.Warn("classic films search failed", "err", err)
 		data["SearchError"] = "The Internet Archive didn't answer. Try again in a moment."
 	}
-	tvLibs, _ := h.librariesOfType(ctx, "tv")
+	shorts, _ := h.openLibrary(ctx, "classic", "tv")
 	cards := make([]classicFilmCard, 0, len(films))
 	for _, f := range films {
 		c := classicFilmCard{Film: f, Back: back, Refused: h.classicRefusal(f.ID)}
@@ -134,7 +134,7 @@ func (h *Handler) moviesFreeClassic(w http.ResponseWriter, r *http.Request, lib 
 			if _, err := os.Stat(dst); err == nil {
 				c.InLibrary = true
 				c.FileID = h.movieFileIDAt(ctx, lib.ID, dst)
-			} else if len(tvLibs) > 0 && classicShowPresent(tvLibs[0], f) {
+			} else if classicShowPresent(shorts, f) {
 				c.ShowHref = h.classicShowHref(ctx, f)
 			} else {
 				c.Downloading = h.freeAddBusy(dst)
@@ -147,12 +147,12 @@ func (h *Handler) moviesFreeClassic(w http.ResponseWriter, r *http.Request, lib 
 	data["ArchiveSearchURL"] = "https://" + iarchive.Host + "/search?" + url.Values{"query": {q}, "and[]": {`collection:"` + classicfilms.CollectionID + `"`}}.Encode()
 }
 
-// classicFilmDestination is <library>/Classic Films/<Title> (<Year>).mp4.
+// classicFilmDestination is <Classic films library>/<Title> (<Year>).mp4.
 func classicFilmDestination(lib bookLibrary, f classicfilms.Film) (string, error) {
 	if !iarchive.ValidID(f.ID) {
 		return "", errors.New("not an Internet Archive identifier")
 	}
-	dst := filepath.Join(lib.Root, classicfilms.Folder, f.FileName())
+	dst := filepath.Join(lib.Root, f.FileName())
 	if !pathguard.WithinRoot(dst, lib.Root) {
 		return "", errors.New("destination escapes the library")
 	}
@@ -184,13 +184,13 @@ func (h *Handler) moviesFreeClassicAdd(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, moviesFreeClassicBack(r.FormValue("back"), res.Message), http.StatusSeeOther)
 }
 
-// classicShowDir is <TV library>/Classic Films/<Title>/, an item of parts.
+// classicShowDir is <Classic film shorts library>/<Title>/, an item of parts.
 func classicShowDir(lib bookLibrary, f classicfilms.Film) (string, error) {
 	if !iarchive.ValidID(f.ID) {
 		return "", errors.New("not an Internet Archive identifier")
 	}
-	dir := filepath.Join(lib.Root, classicfilms.Folder, f.ShowFolder())
-	if !pathguard.WithinRoot(dir, lib.Root) || dir == filepath.Join(lib.Root, classicfilms.Folder) {
+	dir := filepath.Join(lib.Root, f.ShowFolder())
+	if !pathguard.WithinRoot(dir, lib.Root) || dir == filepath.Clean(lib.Root) {
 		return "", errors.New("destination escapes the library")
 	}
 	return dir, nil
@@ -226,9 +226,10 @@ func (h *Handler) classicShowHref(ctx context.Context, f classicfilms.Film) stri
 	return "/tv"
 }
 
-// addClassicFilm adds one item: a film is downloaded into the Movies library
-// and the library scan chain matches it to TMDB when a key is set; an item
-// of shorts or reels becomes a local show in the TV library.
+// addClassicFilm adds one item: a film is downloaded into the Classic films
+// library and the library scan chain matches it to TMDB when a key is set; an
+// item of shorts or reels becomes a local show in the Classic film shorts
+// library (a TV library inside the films' folder).
 func (h *Handler) addClassicFilm(ctx context.Context, id string) (addResult, int) {
 	fail := func(code int, msg string) (addResult, int) { return addResult{Message: msg}, code }
 	// Only a film inside the filter is ever downloaded: the id comes from
@@ -243,15 +244,11 @@ func (h *Handler) addClassicFilm(ctx context.Context, id string) (addResult, int
 	if !ok {
 		return fail(http.StatusNotFound, "That isn't one of the Internet Archive's public-domain feature films.")
 	}
-	libs, err := h.librariesOfType(ctx, "movies")
+	lib, err := h.ensureOpenLibrary(ctx, "classic", "movies")
 	if err != nil {
-		slog.Error("classic film add: load libraries failed", "err", err)
-		return fail(http.StatusInternalServerError, "Couldn't read your libraries.")
+		slog.Error("classic film add: classic films library", "err", err)
+		return fail(http.StatusInternalServerError, "Couldn't make the Classic films library: "+err.Error())
 	}
-	if len(libs) == 0 {
-		return fail(http.StatusConflict, "Set up a Movies library first.")
-	}
-	lib := libs[0]
 	dst, err := classicFilmDestination(lib, f)
 	if err != nil {
 		slog.Error("classic film add: destination escaped the library", "id", f.ID, "err", err)
@@ -266,9 +263,9 @@ func (h *Handler) addClassicFilm(ctx context.Context, id string) (addResult, int
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fail(http.StatusInternalServerError, "Couldn't check your library: "+err.Error())
 	}
-	if tvLibs, _ := h.librariesOfType(ctx, "tv"); len(tvLibs) > 0 && classicShowPresent(tvLibs[0], f) {
-		dir, _ := classicShowDir(tvLibs[0], f)
-		return h.finishClassicShow(dctx, f, tvLibs[0], dir, "present")
+	if shorts, ok, _ := h.findOpenLibrary(ctx, "classic", "tv"); ok && classicShowPresent(shorts, f) {
+		dir, _ := classicShowDir(shorts, f)
+		return h.finishClassicShow(dctx, f, shorts, dir, "present")
 	}
 	// One claim per item, whichever it turns out to be.
 	if !h.claimFreeAdd(dst) {
@@ -299,19 +296,13 @@ func (h *Handler) addClassicFilm(ctx context.Context, id string) (addResult, int
 		}
 		return h.finishClassicFilm(ctx, dctx, f, lib, dst, "added")
 	}
-	// Shorts or reels: a show in the TV library, made if there is none.
-	if msg, err := h.ensureLibrary(ctx, "tv", "TV", ""); err != nil || msg != "" {
-		if err != nil {
-			slog.Error("classic film add: TV library", "err", err)
-			msg = "Couldn't set up a TV library."
-		}
-		return fail(http.StatusConflict, "This item is several films, which go to TV as a show. "+msg)
+	// Shorts or reels: a show in the Classic film shorts library.
+	shorts, err := h.ensureOpenLibrary(ctx, "classic", "tv")
+	if err != nil {
+		slog.Error("classic film add: shorts library", "err", err)
+		return fail(http.StatusInternalServerError, "Couldn't make the Classic film shorts library: "+err.Error())
 	}
-	tvLibs, err := h.librariesOfType(ctx, "tv")
-	if err != nil || len(tvLibs) == 0 {
-		return fail(http.StatusInternalServerError, "Couldn't read your libraries.")
-	}
-	dir, err := classicShowDir(tvLibs[0], f)
+	dir, err := classicShowDir(shorts, f)
 	if err != nil {
 		slog.Error("classic film add: show folder escaped the library", "id", f.ID, "err", err)
 		return fail(http.StatusInternalServerError, "Couldn't work out where to save this show.")
@@ -320,7 +311,7 @@ func (h *Handler) addClassicFilm(ctx context.Context, id string) (addResult, int
 		slog.Warn("classic film add", "id", f.ID, "outcome", "failed", "parts", len(choice.Parts), "err", err)
 		return fail(http.StatusBadGateway, "Couldn't add this film: "+err.Error())
 	}
-	return h.finishClassicShow(dctx, f, tvLibs[0], dir, "added")
+	return h.finishClassicShow(dctx, f, shorts, dir, "added")
 }
 
 // finishClassicFilm scans a film in place and queues the library scan chain,

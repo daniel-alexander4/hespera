@@ -34,9 +34,17 @@ func (f *fakeClassic) Lookup(ctx context.Context, id string) (classicfilms.Film,
 	return classicfilms.Film{}, false, nil
 }
 
+// newClassicHandler returns the Open Media folder: films land in its Classic
+// Films library, shorts in Classic Films/Shorts.
 func newClassicHandler(t *testing.T, withLibrary bool) (*Handler, *fakeClassic, string) {
 	t.Helper()
-	h, _, root := newOpenMoviesHandler(t, withLibrary)
+	h, _, _ := newOpenMoviesHandler(t, false)
+	if withLibrary {
+		if _, err := h.ensureOpenLibrary(context.Background(), "classic", "movies"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root := filepath.Join(h.cfg.MediaRoot, openMediaDir)
 	fake := &fakeClassic{
 		fakeArchive: &fakeArchive{files: map[string][]iarchive.File{}, bodies: map[string][]byte{}},
 		films: []classicfilms.Film{
@@ -152,8 +160,9 @@ func TestClassicFilmAddRefusesWhatItShouldNotTake(t *testing.T) {
 	}
 }
 
-// An item of shorts (3stooges) becomes a local show in TV, one episode per
-// part, with a TV library made for it; nothing lands in Movies.
+// An item of shorts (3stooges) becomes a local show, one episode per part, in
+// the Classic film shorts TV library made for it (Open Media/Classic
+// Films/Shorts); nothing lands among the films.
 func TestClassicFilmAddMakesAShowOfShorts(t *testing.T) {
 	h, fake, root := newClassicHandler(t, true)
 	fake.put("3stooges", iarchive.File{Name: "3stooges_NewMalice1.mp4", Format: "h.264", Length: "939.49"}, clip(t, "malice"))
@@ -163,7 +172,11 @@ func TestClassicFilmAddMakesAShowOfShorts(t *testing.T) {
 	if code != 200 || !res.OK || res.State != "added" || !strings.HasPrefix(res.Href, "/tv/series/local-") {
 		t.Fatalf("add %d %+v", code, res)
 	}
-	show := filepath.Join(h.cfg.MediaRoot, "TV", "Classic Films", "Three Stooges")
+	shorts, ok, err := h.findOpenLibrary(context.Background(), "classic", "tv")
+	if err != nil || !ok || shorts.Root != filepath.Join(root, "Classic Films", "Shorts") {
+		t.Fatalf("shorts library = %+v %v %v", shorts, ok, err)
+	}
+	show := filepath.Join(shorts.Root, "Three Stooges")
 	for _, name := range []string{"3stooges_NewMalice1.mp4", "3stooges_NewApants2.mp4"} {
 		b, _ := os.ReadFile(filepath.Join(show, name))
 		if string(b) != string(fake.bodies["3stooges/"+name]) {
@@ -178,8 +191,9 @@ func TestClassicFilmAddMakesAShowOfShorts(t *testing.T) {
 	if err := h.db.QueryRow(`SELECT count(*) FROM tv_series_identities WHERE series_id=? AND provider='local' AND status='matched'`, sid).Scan(&n); err != nil || n != 2 {
 		t.Fatalf("show %s has %d episodes, %v", sid, n, err)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(root, "Classic Films")); len(entries) != 0 {
-		t.Fatalf("Movies got %v", entries)
+	// The films' folder holds only the shorts library's own folder.
+	if entries, _ := os.ReadDir(filepath.Join(root, "Classic Films")); len(entries) != 1 || entries[0].Name() != "Shorts" {
+		t.Fatalf("the films' library got %v", entries)
 	}
 	_, body := getPage(t, h, "/movies/free?src=classic")
 	card := body[strings.Index(body, `data-free-card="3stooges"`):]

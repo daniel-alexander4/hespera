@@ -160,7 +160,6 @@ func (h *Handler) Router() http.Handler {
 	mux.HandleFunc("/books/free", h.booksFree)
 	mux.HandleFunc("/books/free/setup", h.booksFreeSetup)
 	mux.HandleFunc("/books/free/add", h.booksFreeAdd)
-	mux.HandleFunc("/books/free/library", h.booksFreeLibrary)
 	mux.HandleFunc("/books/free/refresh", h.booksFreeRefresh)
 	mux.HandleFunc("/books/free/status", h.booksFreeStatus)
 	mux.HandleFunc("/books/sheet", h.booksSheet)
@@ -216,6 +215,7 @@ func (h *Handler) Router() http.Handler {
 	// Podcasts. No library routes and no scan endpoint — nothing here is a file
 	// on disk, so there is nothing to scan.
 	mux.HandleFunc("/free", h.freeResources)
+	mux.HandleFunc("/free/", h.freeHome)
 	mux.HandleFunc("/podcasts", h.podcastsHome)
 	mux.HandleFunc("/podcasts/explore", h.podcastExplore)
 	mux.HandleFunc("/podcasts/subscribe", h.podcastSubscribe)

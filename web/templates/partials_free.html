@@ -4,10 +4,32 @@
      tabs. Server-driven links like the media tab bars; couch.js lands the
      remote's ring on the active one. Pass the collection's Key as the dot. */}}
 {{define "free-tabs"}}
+{{template "free-tabs-bar" .}}
+{{with freeBrowseTabs .}}{{template "free-collection-tabs" .}}{{end}}
+{{end}}
+
+{{/* The bar alone: each collection's home (/free/<key>). */}}
+{{define "free-tabs-bar"}}
 {{$cur := .}}
 <nav class="subtabs subtabs--wrap" aria-label="Free Resources">
-  {{range freeCollections}}<a class="subtab{{if eq .Key $cur}} active{{end}}" href="{{.Href}}"{{if eq .Key $cur}} aria-current="page"{{end}}>{{.Name}}</a>
+  {{range freeCollections}}<a class="subtab{{if eq .Key $cur}} active{{end}}" href="{{.Home}}"{{if eq .Key $cur}} aria-current="page"{{end}}>{{.Name}}</a>
   {{end}}
+</nav>
+{{end}}
+
+{{/* One collection's row: Recent / Added / Browse (Following / Browse for
+     old-time radio, which streams and keeps nothing). Browse is the catalog
+     page that adds from it. Pass a freeTabsState. */}}
+{{define "free-collection-tabs"}}
+{{$t := .Tab}}
+<nav class="subtabs" aria-label="{{.Col.Name}}">
+  {{if eq .Col.Key "radio"}}
+  <a class="subtab{{if eq $t "following"}} active{{end}}" href="{{.Col.Home}}"{{if eq $t "following"}} aria-current="page"{{end}}>Following</a>
+  {{else}}
+  <a class="subtab{{if eq $t "recent"}} active{{end}}" href="{{.Col.Home}}"{{if eq $t "recent"}} aria-current="page"{{end}}>Recent</a>
+  <a class="subtab{{if eq $t "added"}} active{{end}}" href="{{.Col.Home}}?tab=added"{{if eq $t "added"}} aria-current="page"{{end}}>Added</a>
+  {{end}}
+  <a class="subtab{{if eq $t "browse"}} active{{end}}" href="{{.Col.Href}}"{{if eq $t "browse"}} aria-current="page"{{end}}>Browse</a>
 </nav>
 {{end}}
 

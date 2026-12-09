@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"hespera/internal/config"
+	"hespera/internal/libroots"
 	"hespera/internal/pathguard"
 	"hespera/internal/video"
 )
@@ -88,7 +89,8 @@ func (s *Scanner) ScanPhotos(ctx context.Context, jobID, libraryID int64) error 
 		return err
 	}
 
-	totalFiles := countEligibleFiles(cleanRoot)
+	nested := libroots.Nested(ctx, s.DB, libraryID, cleanRoot)
+	totalFiles := countEligibleFiles(cleanRoot, nested)
 	if totalFiles > 0 {
 		_, _ = s.DB.ExecContext(ctx, "UPDATE scan_jobs SET progress_total=? WHERE id=?", totalFiles, jobID)
 	}
@@ -107,6 +109,9 @@ func (s *Scanner) ScanPhotos(ctx context.Context, jobID, libraryID int64) error 
 		}
 		if d.IsDir() {
 			if p != cleanRoot && skipDirName(d.Name()) {
+				return fs.SkipDir
+			}
+			if libroots.Skip(nested, p, d) {
 				return fs.SkipDir
 			}
 			return nil
@@ -273,7 +278,7 @@ ON CONFLICT(library_id, abs_path) DO UPDATE SET
 
 // countEligibleFiles pre-counts what the walk will process, for honest job
 // progress totals. Mirrors the walk's own filters exactly.
-func countEligibleFiles(root string) int {
+func countEligibleFiles(root string, nested map[string]bool) int {
 	count := 0
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -281,6 +286,9 @@ func countEligibleFiles(root string) int {
 		}
 		if d.IsDir() {
 			if p != root && skipDirName(d.Name()) {
+				return fs.SkipDir
+			}
+			if nested[p] {
 				return fs.SkipDir
 			}
 			return nil

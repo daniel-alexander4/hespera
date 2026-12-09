@@ -325,3 +325,33 @@ func TestScanFileMatchesTheLibraryWalk(t *testing.T) {
 		t.Fatal("a non-book file must be refused")
 	}
 }
+
+// A folder that is another library's root (Open Media inside a library at
+// the media folder) is never walked: its books belong to the inner library
+// alone, and the progress total doesn't count them either.
+func TestScanBooksSkipsAnotherLibrarysFolder(t *testing.T) {
+	db := openTestDB(t)
+	mediaRoot, libRoot := seedRoot(t)
+	libID := seedLibrary(t, db, libRoot)
+	inner := filepath.Join(libRoot, "Open Media", "Free Books")
+	if err := os.MkdirAll(inner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestEPUB(t, filepath.Join(inner, "free.epub"))
+	if _, err := db.Exec("INSERT INTO libraries (name, type, root_path, collection) VALUES ('Free Books', 'books', ?, 'books')", inner); err != nil {
+		t.Fatal(err)
+	}
+	s := New(config.Config{MediaRoot: mediaRoot, DataDir: t.TempDir()}, db)
+	job := seedScanJob(t, db, libID)
+	if err := s.ScanBooks(context.Background(), job, libID); err != nil {
+		t.Fatalf("ScanBooks: %v", err)
+	}
+	var n int
+	if err := db.QueryRow("SELECT COUNT(*) FROM books WHERE abs_path LIKE '%free.epub'").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("the inner library's book was ingested by the outer one: %d %v", n, err)
+	}
+	var total int
+	if err := db.QueryRow("SELECT progress_total FROM scan_jobs WHERE id=?", job).Scan(&total); err != nil || total != 5 {
+		t.Fatalf("progress_total = %d %v, want the outer library's 5", total, err)
+	}
+}

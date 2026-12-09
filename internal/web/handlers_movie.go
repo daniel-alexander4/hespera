@@ -51,7 +51,7 @@ func (h *Handler) moviesHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	movies, nav, unmatched, err := h.loadMovieList(r.Context(), pageParam(r))
+	movies, nav, unmatched, err := h.loadMovieList(r.Context(), ownLibraries, pageParam(r), "/movies")
 	if err != nil {
 		httpError(w, 500, "internal server error", "load movie list failed", "handler", "moviesHome", "err", err)
 		return
@@ -64,11 +64,11 @@ func (h *Handler) moviesHome(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// "Recent" sub-tab content — non-fatal so the page still renders if these fail.
-	continueWatching, err := h.loadMovieContinueWatching(r.Context(), 18)
+	continueWatching, err := h.loadMovieContinueWatching(r.Context(), ownLibraries, 18)
 	if err != nil {
 		slog.Warn("load movie continue-watching failed", "handler", "moviesHome", "err", err)
 	}
-	recentlyAdded, err := h.loadMovieRecentlyAdded(r.Context(), 18)
+	recentlyAdded, err := h.loadMovieRecentlyAdded(r.Context(), ownLibraries, 18)
 	if err != nil {
 		slog.Warn("load recently-added movies failed", "handler", "moviesHome", "err", err)
 	}
@@ -97,26 +97,28 @@ FROM (
          COALESCE(json_extract(c.payload_json, '$.title'), '') AS title,
          COALESCE(json_extract(c.payload_json, '$.release_date'), '') AS release_date
   FROM (
-    SELECT tmdb_id, MIN(id) AS file_id
-    FROM movie_files
-    WHERE match_status='matched' AND tmdb_id != 0
-    GROUP BY tmdb_id
+    SELECT f.tmdb_id, MIN(f.id) AS file_id
+    FROM movie_files f
+    WHERE f.match_status='matched' AND f.tmdb_id != 0/*libscope*/
+    GROUP BY f.tmdb_id
   ) sub
   LEFT JOIN movie_metadata_cache c ON c.entity_key = 'movie:' || sub.tmdb_id
 ) s`
 
-// loadMovieList returns one page of the matched films, sorted by title in SQL,
-// plus the count of unmatched title groups for the "needs matching" banner.
-func (h *Handler) loadMovieList(ctx context.Context, page int) ([]movieRow, pageNav, int, error) {
+// loadMovieList returns one page of the matched films in the libraries in
+// scope, sorted by title in SQL, plus the count of unmatched title groups for
+// the "needs matching" banner. base is the page the pager links to.
+func (h *Handler) loadMovieList(ctx context.Context, scope libScope, page int, base string) ([]movieRow, pageNav, int, error) {
 	var total int
-	if err := h.db.QueryRowContext(ctx, "SELECT COUNT(*) "+movieListBase).Scan(&total); err != nil {
+	countQ, args := scope.scoped("SELECT COUNT(*) " + movieListBase)
+	if err := h.db.QueryRowContext(ctx, countQ, args...).Scan(&total); err != nil {
 		return nil, pageNav{}, 0, err
 	}
-	nav, offset := paginate(page, total, "/movies")
+	nav, offset := paginate(page, total, base)
 
-	rows, err := h.db.QueryContext(ctx,
-		"SELECT s.tmdb_id, s.file_id, s.title, s.release_date "+movieListBase+
-			" ORDER BY lower(s.title), s.tmdb_id LIMIT ? OFFSET ?", listPageSize, offset)
+	listQ, args := scope.scoped("SELECT s.tmdb_id, s.file_id, s.title, s.release_date " + movieListBase +
+		" ORDER BY lower(s.title), s.tmdb_id LIMIT ? OFFSET ?")
+	rows, err := h.db.QueryContext(ctx, listQ, append(args, listPageSize, offset)...)
 	if err != nil {
 		return nil, pageNav{}, 0, err
 	}
@@ -140,12 +142,13 @@ func (h *Handler) loadMovieList(ctx context.Context, page int) ([]movieRow, page
 	}
 
 	var unmatched int
-	_ = h.db.QueryRowContext(ctx, `
+	unmatchedQ, args := scope.scoped(`
 SELECT COUNT(*) FROM (
-  SELECT 1 FROM movie_files
-  WHERE match_status IN ('', 'unmatched') AND guessed_title != ''
-  GROUP BY lower(guessed_title), year
-)`).Scan(&unmatched)
+  SELECT 1 FROM movie_files f
+  WHERE f.match_status IN ('', 'unmatched') AND f.guessed_title != ''/*libscope*/
+  GROUP BY lower(f.guessed_title), f.year
+)`)
+	_ = h.db.QueryRowContext(ctx, unmatchedQ, args...).Scan(&unmatched)
 
 	return out, nav, unmatched, nil
 }
@@ -214,13 +217,13 @@ func movieYear(releaseDate string) string {
 // resurface), 0.95 for not-completed ones (the belt for a missed completion
 // report — previously absent here, so such a film sat in the row as a
 // "resume the last second" card).
-func (h *Handler) loadMovieContinueWatching(ctx context.Context, limit int) ([]movieRow, error) {
-	rows, err := h.db.QueryContext(ctx, `
+func (h *Handler) loadMovieContinueWatching(ctx context.Context, scope libScope, limit int) ([]movieRow, error) {
+	q, args := scope.scoped(`
 WITH latest AS (
   SELECT f.tmdb_id AS tid, MAX(p.updated_at) AS last_watched
   FROM movie_playback_progress p
   JOIN movie_files f ON f.id = p.file_id
-  WHERE f.match_status='matched' AND f.tmdb_id != 0
+  WHERE f.match_status='matched' AND f.tmdb_id != 0/*libscope*/
   GROUP BY f.tmdb_id
 )
 SELECT f.id, f.tmdb_id,
@@ -236,7 +239,8 @@ WHERE f.match_status='matched'
 GROUP BY f.tmdb_id
 ORDER BY p.updated_at DESC
 LIMIT ?
-`, limit)
+`)
+	rows, err := h.db.QueryContext(ctx, q, append(args, limit)...)
 	if err != nil {
 		return nil, err
 	}
@@ -245,15 +249,16 @@ LIMIT ?
 
 // loadMovieRecentlyAdded returns matched films by newest file mtime (there's no
 // created_at on movie_files; mtime tracks when a download landed).
-func (h *Handler) loadMovieRecentlyAdded(ctx context.Context, limit int) ([]movieRow, error) {
-	rows, err := h.db.QueryContext(ctx, `
+func (h *Handler) loadMovieRecentlyAdded(ctx context.Context, scope libScope, limit int) ([]movieRow, error) {
+	q, args := scope.scoped(`
 SELECT MIN(f.id), f.tmdb_id, 0, MAX(f.mtime_unix)
 FROM movie_files f
-WHERE f.match_status='matched' AND f.tmdb_id != 0
+WHERE f.match_status='matched' AND f.tmdb_id != 0/*libscope*/
 GROUP BY f.tmdb_id
 ORDER BY MAX(f.mtime_unix) DESC
 LIMIT ?
-`, limit)
+`)
+	rows, err := h.db.QueryContext(ctx, q, append(args, limit)...)
 	if err != nil {
 		return nil, err
 	}

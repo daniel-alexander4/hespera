@@ -12,7 +12,7 @@
 
 {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
 {{template "upload-added" .}}
-{{if .HasLibrary}}{{template "incoming-tray" .}}{{end}}
+{{template "incoming-tray" .}}
 
 {{if .WorkError}}
 <div class="empty-state"><p>{{.WorkError}}</p></div>
@@ -34,5 +34,5 @@
 <div class="empty-state"><p>IMSLP lists no score files for this work.</p></div>
 {{end}}
 
-{{if .HasLibrary}}{{template "sheet-upload" .}}{{end}}
+{{template "sheet-upload" .}}
 {{end}}

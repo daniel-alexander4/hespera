@@ -147,7 +147,7 @@ func BenchmarkBrowseScaleTV(b *testing.B) {
 			ctx := context.Background()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				if _, _, _, err := h.loadTVSeriesList(ctx, 1); err != nil {
+				if _, _, _, err := h.loadTVSeriesList(ctx, ownLibraries, 1, "/tv"); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -159,7 +159,7 @@ func BenchmarkBrowseScaleTV(b *testing.B) {
 	ctx := context.Background()
 	b.Run("series=30000/deep-page", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			if _, _, _, err := h.loadTVSeriesList(ctx, 250); err != nil {
+			if _, _, _, err := h.loadTVSeriesList(ctx, ownLibraries, 250, "/tv"); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -174,7 +174,7 @@ func BenchmarkBrowseScaleMovies(b *testing.B) {
 			ctx := context.Background()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				if _, _, _, err := h.loadMovieList(ctx, 1); err != nil {
+				if _, _, _, err := h.loadMovieList(ctx, ownLibraries, 1, "/movies"); err != nil {
 					b.Fatal(err)
 				}
 			}

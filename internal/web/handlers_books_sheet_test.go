@@ -134,17 +134,12 @@ func newSheetHandler(t *testing.T) (*Handler, *fakeSheet, string) {
 	return h, fake, h.cfg.MediaRoot
 }
 
-// readySheetHandler adds a Books library and loads the catalog directly.
+// readySheetHandler loads the catalog directly. It returns where the Sheet
+// music library will be (Open Media/Sheet Music): the first add makes it.
 func readySheetHandler(t *testing.T) (*Handler, *fakeSheet, string) {
 	t.Helper()
 	h, fake, media := newSheetHandler(t)
-	root := filepath.Join(media, "Books")
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.createLibrary(context.Background(), "Books", "books", root); err != nil {
-		t.Fatal(err)
-	}
+	root := filepath.Join(media, openMediaDir, "Sheet Music")
 	if _, _, err := h.sheetCatalog.Replace(testMutopiaCatalog()); err != nil {
 		t.Fatal(err)
 	}
@@ -178,18 +173,18 @@ func addSheet(t *testing.T, h *Handler, id string) (int, addResult) {
 func TestSheetMusicContactsNothingBeforeSetup(t *testing.T) {
 	h, fake, _ := newSheetHandler(t)
 	body := getSheet(t, h, "q=bach")
-	if !strings.Contains(body, `id="setup">setup needs-library`) {
+	if !strings.Contains(body, `id="setup">setup saveto:Open Media/Sheet Music`) {
 		t.Fatalf("first visit should offer set up: %s", body)
 	}
-	// With a Books library already there (Free books set one up) the page
-	// still waits for Set up before it searches anything.
+	// With a Books library of the user's own the page still waits for Set
+	// up before it searches anything.
 	root := filepath.Join(h.cfg.MediaRoot, "Books")
 	_ = os.MkdirAll(root, 0o755)
 	if _, err := h.createLibrary(context.Background(), "Books", "books", root); err != nil {
 		t.Fatal(err)
 	}
-	if body := getSheet(t, h, "q=bach"); !strings.Contains(body, `id="setup">setup</p>`) {
-		t.Fatalf("library but no catalog should offer set up (no library to create): %s", body)
+	if body := getSheet(t, h, "q=bach"); !strings.Contains(body, `id="setup">setup saveto:Open Media/Sheet Music</p>`) {
+		t.Fatalf("library but no catalog should offer set up: %s", body)
 	}
 	var jobs int
 	_ = h.db.QueryRow("SELECT COUNT(*) FROM scan_jobs WHERE job_type=?", mutopiaCatalogJob).Scan(&jobs)
@@ -199,16 +194,19 @@ func TestSheetMusicContactsNothingBeforeSetup(t *testing.T) {
 	}
 }
 
-func TestSheetMusicSetupCreatesLibraryAndFetchesCatalog(t *testing.T) {
-	h, fake, media := newSheetHandler(t)
+// Set up fetches the catalog and makes no library: the first add makes the
+// Sheet music library under Open Media.
+func TestSheetMusicSetupFetchesTheCatalogOnly(t *testing.T) {
+	h, fake, _ := newSheetHandler(t)
 	rec := httptest.NewRecorder()
 	h.booksSheetSetup(rec, httptest.NewRequest(http.MethodPost, "/books/sheet/setup", nil))
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/books/sheet" {
 		t.Fatalf("setup = %d %s", rec.Code, rec.Header().Get("Location"))
 	}
-	libs, _ := h.bookLibraries(context.Background())
-	if len(libs) != 1 || libs[0].Root != filepath.Join(media, "Books") {
-		t.Fatalf("libraries: %+v", libs)
+	var libs int
+	_ = h.db.QueryRow("SELECT COUNT(*) FROM libraries").Scan(&libs)
+	if libs != 0 {
+		t.Fatalf("Set up made %d libraries, want none", libs)
 	}
 	waitForJobTerminal(t, h.db, mutopiaCatalogJob)
 	if !h.sheetCatalog.Ready() {
@@ -276,7 +274,7 @@ func TestSheetMusicAddPDFIsIdempotent(t *testing.T) {
 	if code != 200 || !res.OK || res.State != "added" || res.BookID == 0 {
 		t.Fatalf("add = %d %+v", code, res)
 	}
-	dst := filepath.Join(root, "Sheet Music", "J. S. Bach", "Air on the G String (mutopia-12).pdf")
+	dst := filepath.Join(root, "J. S. Bach", "Air on the G String (mutopia-12).pdf")
 	if b, err := os.ReadFile(dst); err != nil || !bytes.HasPrefix(b, []byte("%PDF-")) {
 		t.Fatalf("file: %v", err)
 	}
@@ -298,7 +296,7 @@ func TestSheetMusicAddZipUnpacksOnlyPDFsFlat(t *testing.T) {
 	if code != 200 || !res.OK || res.BookID == 0 {
 		t.Fatalf("add = %d %+v", code, res)
 	}
-	dir := filepath.Join(root, "Sheet Music", "J. S. Bach", "Cello Suite No. 1 (mutopia-359)")
+	dir := filepath.Join(root, "J. S. Bach", "Cello Suite No. 1 (mutopia-359)")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -310,7 +308,7 @@ func TestSheetMusicAddZipUnpacksOnlyPDFsFlat(t *testing.T) {
 	if strings.Join(names, ",") != "cs1-gigue-let.pdf,cs1-prelude-let.pdf,cs1-score-let.pdf,evil-let.pdf" {
 		t.Fatalf("unpacked %v", names)
 	}
-	if _, err := os.Stat(filepath.Join(root, "Sheet Music", "evil-let.pdf")); err == nil {
+	if _, err := os.Stat(filepath.Join(root, "evil-let.pdf")); err == nil {
 		t.Fatal("a zip entry escaped its folder")
 	}
 	var n int
@@ -351,7 +349,7 @@ func TestSheetMusicBadDownloadsLeaveNothingBehind(t *testing.T) {
 	if code, _ := addSheet(t, h, "2247"); code != http.StatusBadGateway {
 		t.Fatalf("network failure: %d", code)
 	}
-	_ = filepath.WalkDir(filepath.Join(root, "Sheet Music"), func(p string, d os.DirEntry, err error) error {
+	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			t.Errorf("left behind: %s", p)
 		}
@@ -373,7 +371,7 @@ func TestSheetMusicAddRefusals(t *testing.T) {
 		t.Fatalf("refused adds downloaded: %d", s)
 	}
 	// The hostile record's title ("../../../escape") and composer ("../..")
-	// land as plain names under Sheet Music, never above it.
+	// land as plain names inside the Sheet music library, never above it.
 	if code, res := addSheet(t, h, "666"); code != 200 || !res.OK {
 		t.Fatalf("hostile-named add = %d %+v", code, res)
 	}
@@ -384,7 +382,7 @@ func TestSheetMusicAddRefusals(t *testing.T) {
 		}
 		return nil
 	})
-	if !strings.HasPrefix(found, filepath.Join(root, "Sheet Music")+string(filepath.Separator)) {
+	if !strings.HasPrefix(found, root+string(filepath.Separator)) {
 		t.Fatalf("hostile piece landed at %q, outside Sheet Music", found)
 	}
 }
@@ -411,12 +409,12 @@ func TestSheetMusicUploadFilesAPDF(t *testing.T) {
 	if back, n := viaCover(t, loc); rec.Code != http.StatusSeeOther || back != "/books/sheet/imslp?title=X&added=1" || n != 1 {
 		t.Fatalf("upload = %d %s", rec.Code, loc)
 	}
-	if _, err := os.Stat(filepath.Join(root, "Sheet Music", "IMSLP12345-Bach.pdf")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "IMSLP12345-Bach.pdf")); err != nil {
 		t.Fatal(err)
 	}
 	// The same name again keeps both.
 	_ = uploadPDF(t, h, "IMSLP12345-Bach.pdf", testPDF("again"), "")
-	if _, err := os.Stat(filepath.Join(root, "Sheet Music", "IMSLP12345-Bach (2).pdf")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "IMSLP12345-Bach (2).pdf")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -442,10 +440,10 @@ func TestSheetMusicUploadRefusals(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("traversal name: %d", rec.Code)
 	}
-	if _, err := os.Stat(filepath.Join(root, "Sheet Music", "escape.pdf")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "escape.pdf")); err != nil {
 		t.Fatalf("a traversal name should land, as its base name, under Sheet Music: %v", err)
 	}
-	entries, _ := os.ReadDir(filepath.Join(root, "Sheet Music"))
+	entries, _ := os.ReadDir(root)
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), ".") {
 			t.Fatalf("temp left behind: %s", e.Name())

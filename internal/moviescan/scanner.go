@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"hespera/internal/config"
+	"hespera/internal/libroots"
 	"hespera/internal/pathguard"
 	"hespera/internal/tvscan"
 	"hespera/internal/video"
@@ -47,7 +48,8 @@ func (s *Scanner) ScanMovies(ctx context.Context, jobID, libraryID int64) error 
 	}
 
 	// Count the video files the ingest walk will actually process.
-	totalFiles := tvscan.CountEligibleVideoFiles(cleanRoot)
+	nested := libroots.Nested(ctx, s.DB, libraryID, cleanRoot)
+	totalFiles := tvscan.CountEligibleVideoFiles(cleanRoot, nested)
 	if totalFiles > 0 {
 		_, _ = s.DB.ExecContext(ctx, "UPDATE scan_jobs SET progress_total=? WHERE id=?", totalFiles, jobID)
 	}
@@ -66,6 +68,9 @@ func (s *Scanner) ScanMovies(ctx context.Context, jobID, libraryID int64) error 
 		}
 		if d.IsDir() {
 			if p != cleanRoot && tvscan.IsHiddenDir(d.Name()) {
+				return fs.SkipDir
+			}
+			if libroots.Skip(nested, p, d) {
 				return fs.SkipDir
 			}
 			// Skip sample subdirectories, but only when nested — a top-level folder

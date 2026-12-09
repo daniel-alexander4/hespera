@@ -2,35 +2,19 @@
 {{template "free-tabs" "textbooks"}}
 
 {{if .NeedsSetup}}
-{{/* First visit, the Free books shape: one press does whatever is missing —
-     the Books library and OpenStax's catalog. Nothing is contacted before
-     it. */}}
+{{/* First visit, the Free books shape: one press gets OpenStax's catalog. Nothing is
+     contacted before it; the library is made by the first Add. */}}
 <section class="form-card free-setup">
   <h2 class="section-title">Open textbooks</h2>
   <p><strong>OpenStax</strong>, from Rice University, publishes college textbooks anyone may read and share: calculus, physics, biology, chemistry, economics, history and more, some in Spanish. Each one can be added to your library in one press, as a PDF.</p>
   <p class="not-tv">Searching here also looks through <strong>the Open Textbook Library</strong>, about two thousand open textbooks from many publishers. Those open in your browser, on the site that publishes each book. When you download one there, it's added to your library by itself.</p>
   <p>Hespera downloads OpenStax's list of books once (about 1 MB).</p>
   <form method="post" action="/books/textbooks/setup">
-    {{if .NeedsLibrary}}
-    <p>Textbooks will be saved in <strong>{{.DefaultFolder}}</strong>, under Textbooks.</p>
-    {{else}}
-    <p>Textbooks will be saved in your <strong>{{.Library.Name}}</strong> library, under Textbooks.</p>
-    {{end}}
+    <p>Textbooks will be saved in <strong>{{.SaveTo}}</strong>.</p>
     {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">{{if .Error}}Try again{{else}}Set up{{end}}</button>
     </div>
-    {{if .NeedsLibrary}}
-    <details class="free-folder">
-      <summary>Save them somewhere else</summary>
-      <div class="form-group">
-        <label for="textbooks-folder">Folder</label>
-        <input type="text" id="textbooks-folder" name="folder" class="input" value="{{.DefaultFolder}}"
-               autocomplete="off" autocapitalize="off" spellcheck="false" />
-        <small class="form-help">It must be inside your media folder ({{.MediaRoot}}). A Books library is created for it.</small>
-      </div>
-    </details>
-    {{end}}
   </form>
 </section>
 
@@ -43,18 +27,7 @@
 </form>
 
 <div class="free-target">
-  {{if gt (len .Libraries) 1}}
-  <form method="post" action="/books/free/library" class="free-target-form">
-    <input type="hidden" name="back" value="{{$.Back}}" />
-    <label for="textbooks-library">Adding to</label>
-    <select id="textbooks-library" name="library" class="input" data-free-autosubmit>
-      {{range .Libraries}}<option value="{{.ID}}"{{if eq .ID $.Library.ID}} selected{{end}}>{{.Name}}</option>{{end}}
-    </select>
-    <noscript><button type="submit" class="btn btn-sm">Use</button></noscript>
-  </form>
-  {{else}}
-  <span>Adding to your <strong>{{.Library.Name}}</strong> library</span>
-  {{end}}
+  <span>Adding to <strong>{{.SaveTo}}</strong></span>
 </div>
 
 {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}

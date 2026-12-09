@@ -206,7 +206,7 @@ func (h *Handler) loadOCWCourse(ctx context.Context, lib bookLibrary, id string)
 	return fc, nil
 }
 
-// catalogCourseDir is <library>/<source folder>/<course title>.
+// catalogCourseDir is <College courses library>/<source folder>/<course title>.
 func catalogCourseDir(lib bookLibrary, s opencourses.Source, c opencourses.Course) (string, error) {
 	dir := filepath.Join(lib.Root, s.Folder, c.FolderName())
 	if !pathguard.WithinRoot(dir, lib.Root) {
@@ -246,23 +246,22 @@ func (h *Handler) tvFreeCourse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	libs, err := h.librariesOfType(ctx, "tv")
+	lib, hasLib, err := h.findOpenLibrary(ctx, "ocw", "tv")
 	if err != nil {
-		httpError(w, 500, "internal server error", "load tv libraries failed", "handler", "tvFreeCourse", "err", err)
+		httpError(w, 500, "internal server error", "load college courses library failed", "handler", "tvFreeCourse", "err", err)
 		return
 	}
-	if len(libs) == 0 {
-		http.Redirect(w, r, "/tv/free", http.StatusSeeOther)
+	if !hasLib {
+		http.Redirect(w, r, "/tv/free?src="+url.QueryEscape(courseSource(r)), http.StatusSeeOther)
 		return
 	}
-	lib := libs[0]
 	src, id := courseSource(r), strings.TrimSpace(r.URL.Query().Get("id"))
 	data := map[string]any{
 		"Breadcrumb": []crumb{bcHome, bcFree, {Label: "College courses", Href: "/tv/free?src=" + src}},
 		"Title":      "Course",
 		"Src":        src,
 		"Error":      r.URL.Query().Get("error"),
-		"Library":    lib,
+		"SaveTo":     openSaveTo("ocw", "tv"),
 		"Back":       courseHref(src, id),
 	}
 	c, err := h.loadFreeCourse(ctx, lib, src, id)
@@ -344,15 +343,11 @@ func (h *Handler) tvFreeCourseAdd(w http.ResponseWriter, r *http.Request) {
 // course page shows the add's progress.
 func (h *Handler) startCourseAdd(ctx context.Context, src, id string) (addResult, int) {
 	fail := func(code int, msg string) (addResult, int) { return addResult{Message: msg}, code }
-	libs, err := h.librariesOfType(ctx, "tv")
+	lib, err := h.ensureOpenLibrary(ctx, "ocw", "tv")
 	if err != nil {
-		slog.Error("course add: load libraries failed", "err", err)
-		return fail(http.StatusInternalServerError, "Couldn't read your libraries.")
+		slog.Error("course add: college courses library", "err", err)
+		return fail(http.StatusInternalServerError, "Couldn't make the College courses library: "+err.Error())
 	}
-	if len(libs) == 0 {
-		return fail(http.StatusConflict, "Set up a TV library first.")
-	}
-	lib := libs[0]
 	c, err := h.loadFreeCourse(ctx, lib, src, id)
 	if err != nil {
 		var ce *courseError

@@ -3,14 +3,34 @@ package web
 import "net/http"
 
 // freeCollection is one tile on /free: a free collection Hespera can add
-// from, and the existing page that does it. The hub only links — each
-// collection's page stays under its media card, because that is the library
-// an added item lands in.
+// from. Its home is /free/<Key> (handlers_free_home.go: what has been added,
+// in the collection's own Open Media library); Href is the catalog page that
+// adds from it, the home's Browse tab.
 type freeCollection struct {
 	Key    string // the free-tabs partial's dot on this collection's page
 	Name   string
 	Source string
 	Href   string
+}
+
+// Home is the collection's own page.
+func (c freeCollection) Home() string { return "/free/" + c.Key }
+
+// freeCollectionByKey is the collection with that key.
+func freeCollectionByKey(key string) (freeCollection, bool) {
+	for _, c := range freeCollections() {
+		if c.Key == key {
+			return c, true
+		}
+	}
+	return freeCollection{}, false
+}
+
+// freeTabsState is what the collection's tab row (Recent / Added / Browse,
+// or Following / Browse for radio) is given: the collection and the tab on.
+type freeTabsState struct {
+	Col freeCollection
+	Tab string
 }
 
 type freeSection struct {

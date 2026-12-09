@@ -157,11 +157,11 @@ func TestRelPathStaysOneComponentPerPart(t *testing.T) {
 	}
 	p := Piece{ID: 7, Title: "../../x", Composer: "a/b (1900–1950)", LetterPDF: "x-let.pdf"}
 	got := RelPath(p, safe)
-	if got[0] != Folder || got[1] != "a b" || got[2] != "x (mutopia-7).pdf" {
+	if len(got) != 2 || got[0] != "a b" || got[1] != "x (mutopia-7).pdf" {
 		t.Fatalf("RelPath = %q", got)
 	}
 	p.LetterPDF = "x-let-pdfs.zip"
-	if got := RelPath(p, safe); strings.HasSuffix(got[2], ".pdf") {
+	if got := RelPath(p, safe); strings.HasSuffix(got[1], ".pdf") {
 		t.Fatalf("a zipped piece lands as a folder: %q", got)
 	}
 }

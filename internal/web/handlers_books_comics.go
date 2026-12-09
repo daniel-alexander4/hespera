@@ -91,12 +91,11 @@ func (h *Handler) booksComics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	libs, err := h.bookLibraries(ctx)
+	target, err := h.openLibrary(ctx, "comics", "books")
 	if err != nil {
-		httpError(w, 500, "internal server error", "load book libraries failed", "handler", "booksComics", "err", err)
+		httpError(w, 500, "internal server error", "load comics library failed", "handler", "booksComics", "err", err)
 		return
 	}
-	target, hasLib := h.freeTarget(ctx, libs)
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	back := r.URL.Path
 	if q != "" {
@@ -109,18 +108,13 @@ func (h *Handler) booksComics(w http.ResponseWriter, r *http.Request) {
 		"Error":      r.URL.Query().Get("error"),
 		"Added":      uploadAdded(r),
 		"Back":       back,
+		"SaveTo":     openSaveTo("comics", "books"),
 	}
-	if !hasLib || !h.episodes.Ready() {
+	if !h.episodes.Ready() {
 		data["NeedsSetup"] = true
-		data["NeedsLibrary"] = !hasLib
-		data["DefaultFolder"] = filepath.Join(h.cfg.MediaRoot, "Books")
-		data["MediaRoot"] = h.cfg.MediaRoot
-		data["Library"] = target
 		h.render(w, "books_comics.html", data)
 		return
 	}
-	data["Library"] = target
-	data["Libraries"] = libs
 	data["ListDate"] = h.episodes.RefreshedAt().Format("2 Jan 2006")
 	data["Incoming"] = h.incomingTray(r, intakeComics.Key)
 	data["DCMHome"] = comics.DCMHome
@@ -253,9 +247,9 @@ func (h *Handler) comicCards(ctx context.Context, lib bookLibrary, eps []comics.
 	return out
 }
 
-// episodeDestination is <library>/Comics/Pepper&Carrot/Episode NN - Title.cbz.
+// episodeDestination is <Comics library>/Pepper&Carrot/Episode NN - Title.cbz.
 func episodeDestination(lib bookLibrary, e comics.Episode) (string, error) {
-	dst := filepath.Join(lib.Root, comics.Folder, comics.SeriesFolder,
+	dst := filepath.Join(lib.Root, comics.SeriesFolder,
 		gutenberg.SafeName(e.FileName(), fmt.Sprintf("Episode %02d", e.Number))+".cbz")
 	if !pathguard.WithinRoot(dst, lib.Root) {
 		return "", errors.New("destination escapes the library")
@@ -269,22 +263,15 @@ func comicsBack(r *http.Request, msg string) string {
 	return booksBack(r.FormValue("back"), "/books/comics", msg)
 }
 
-// booksComicsSetup is the tab's one-press start: the Books library if there
-// is none, then Pepper&Carrot's episode list (35 KB, fetched while the user
-// waits).
+// booksComicsSetup is the tab's one-press start: Pepper&Carrot's episode list
+// (35 KB, fetched while the user waits). The Comics library is made by the
+// first Add.
 func (h *Handler) booksComicsSetup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
 	ctx := r.Context()
-	if msg, err := h.ensureBooksLibrary(ctx, r.FormValue("folder")); err != nil {
-		httpError(w, 500, "internal server error", "create books library failed", "handler", "booksComicsSetup", "err", err)
-		return
-	} else if msg != "" {
-		http.Redirect(w, r, comicsBack(r, msg), http.StatusSeeOther)
-		return
-	}
 	if !h.episodes.Ready() {
 		if err := h.refreshEpisodes(ctx); err != nil {
 			http.Redirect(w, r, comicsBack(r, "Couldn't get Pepper&Carrot's episode list: "+err.Error()), http.StatusSeeOther)
@@ -345,14 +332,10 @@ func (h *Handler) addEpisode(ctx context.Context, rawID string) (addResult, int)
 	if !ok {
 		return fail(http.StatusNotFound, "That episode isn't in Pepper&Carrot's list.")
 	}
-	libs, err := h.bookLibraries(ctx)
+	lib, err := h.ensureOpenLibrary(ctx, "comics", "books")
 	if err != nil {
-		slog.Error("pepper&carrot add: load libraries failed", "err", err)
-		return fail(http.StatusInternalServerError, "Couldn't read your libraries.")
-	}
-	lib, ok := h.freeTarget(ctx, libs)
-	if !ok {
-		return fail(http.StatusConflict, "Set up a Books library first.")
+		slog.Error("pepper&carrot add: comics library", "err", err)
+		return fail(http.StatusInternalServerError, "Couldn't make the Comics library: "+err.Error())
 	}
 	dst, err := episodeDestination(lib, e)
 	if err != nil {

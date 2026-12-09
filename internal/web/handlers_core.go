@@ -44,19 +44,19 @@ func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		slog.Warn("home: load recently-added albums failed", "err", err)
 	}
-	recentlyAddedTV, err := h.recentTVSeries(ctx, tvRecentlyAddedQuery, 12)
+	recentlyAddedTV, err := h.recentTVSeries(ctx, ownLibraries, tvRecentlyAddedQuery, 12)
 	if err != nil {
 		slog.Warn("home: load recently-added tv failed", "err", err)
 	}
-	recentlyAddedMovies, err := h.loadMovieRecentlyAdded(ctx, 12)
+	recentlyAddedMovies, err := h.loadMovieRecentlyAdded(ctx, ownLibraries, 12)
 	if err != nil {
 		slog.Warn("home: load recently-added movies failed", "err", err)
 	}
-	recentlyAddedBooks, err := h.loadBookRecentlyAdded(ctx, 12)
+	recentlyAddedBooks, err := h.loadBookRecentlyAdded(ctx, ownLibraries, 12)
 	if err != nil {
 		slog.Warn("home: load recently-added books failed", "err", err)
 	}
-	recentlyAddedAudiobooks, err := h.loadAudiobookRecentlyAdded(ctx, 12)
+	recentlyAddedAudiobooks, err := h.loadAudiobookRecentlyAdded(ctx, ownLibraries, 12)
 	if err != nil {
 		slog.Warn("home: load recently-added audiobooks failed", "err", err)
 	}
@@ -133,11 +133,13 @@ type continueItem struct {
 // same limit, so the top `limit` overall are a subset of their union; the final
 // slice is capped to limit.
 func (h *Handler) loadContinueWatching(ctx context.Context, limit int) []continueItem {
-	tvRows, err := h.recentTVSeries(ctx, tvContinueWatchingQuery, limit)
+	// Every library, Open Media included: a lecture half watched is one to
+	// come back to from home.
+	tvRows, err := h.recentTVSeries(ctx, allLibraries, tvContinueWatchingQuery, limit)
 	if err != nil {
 		slog.Warn("home: load continue-watching tv failed", "err", err)
 	}
-	movieRows, err := h.loadMovieContinueWatching(ctx, limit)
+	movieRows, err := h.loadMovieContinueWatching(ctx, allLibraries, limit)
 	if err != nil {
 		slog.Warn("home: load continue-watching movies failed", "err", err)
 	}
@@ -177,18 +179,18 @@ func (h *Handler) loadHomeStats(ctx context.Context, musicLib int64) homeStats {
 			"SELECT COUNT(*) FROM music_albums WHERE library_id=? AND COALESCE(is_compilation,0)=0", musicLib,
 		).Scan(&s.Albums)
 	}
-	const matched = "i.status='matched' AND i.provider IN ('tmdb','local') AND i.series_id != ''"
-	_ = h.db.QueryRowContext(ctx,
-		"SELECT COUNT(DISTINCT i.series_id) FROM tv_series_identities i WHERE "+matched,
-	).Scan(&s.Series)
-	_ = h.db.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM tv_series_identities i WHERE "+matched,
-	).Scan(&s.Episodes)
-	_ = h.db.QueryRowContext(ctx,
-		"SELECT COUNT(DISTINCT tmdb_id) FROM movie_files WHERE match_status='matched' AND tmdb_id != 0",
-	).Scan(&s.Movies)
-	_ = h.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM books").Scan(&s.Books)
-	_ = h.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audiobooks").Scan(&s.Audiobooks)
+	// The user's own libraries only: Open Media is counted on its own pages.
+	count := func(dst *int, q string) {
+		q, args := ownLibraries.scoped(q)
+		_ = h.db.QueryRowContext(ctx, q, args...).Scan(dst)
+	}
+	const matched = "i.status='matched' AND i.provider IN ('tmdb','local') AND i.series_id != ''/*libscope*/"
+	const tvFrom = "FROM tv_series_identities i JOIN tv_series_files f ON f.id = i.file_id WHERE "
+	count(&s.Series, "SELECT COUNT(DISTINCT i.series_id) "+tvFrom+matched)
+	count(&s.Episodes, "SELECT COUNT(*) "+tvFrom+matched)
+	count(&s.Movies, "SELECT COUNT(DISTINCT f.tmdb_id) FROM movie_files f WHERE f.match_status='matched' AND f.tmdb_id != 0/*libscope*/")
+	count(&s.Books, "SELECT COUNT(*) FROM books f WHERE 1=1/*libscope*/")
+	count(&s.Audiobooks, "SELECT COUNT(*) FROM audiobooks f WHERE 1=1/*libscope*/")
 	return s
 }
 

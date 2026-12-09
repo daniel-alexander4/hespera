@@ -110,11 +110,11 @@ func TestSafeName(t *testing.T) {
 
 func TestRelPath(t *testing.T) {
 	got := RelPath(42183, "Queen of the Black Coast\nA Conan story", "Howard, Robert E. (Robert Ervin), 1906-1936")
-	want := []string{"Project Gutenberg", "Robert E. Howard", "Queen of the Black Coast (pg42183).epub"}
+	want := []string{"Robert E. Howard", "Queen of the Black Coast (pg42183).epub"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("RelPath = %q, want %q", got, want)
 	}
-	if got := RelPath(7, "", ""); got[1] != "Unknown author" || got[2] != "Untitled (pg7).epub" {
+	if got := RelPath(7, "", ""); got[0] != "Unknown author" || got[1] != "Untitled (pg7).epub" {
 		t.Fatalf("fallbacks = %q", got)
 	}
 }

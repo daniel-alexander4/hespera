@@ -14,7 +14,7 @@ func TestRecentTVSeries(t *testing.T) {
 	ctx := context.Background()
 
 	// Empty DB → nil, no error.
-	if rows, err := h.recentTVSeries(ctx, tvRecentlyWatchedQuery, 18); err != nil || rows != nil {
+	if rows, err := h.recentTVSeries(ctx, allLibraries, tvRecentlyWatchedQuery, 18); err != nil || rows != nil {
 		t.Fatalf("empty: rows=%v err=%v, want nil,nil", rows, err)
 	}
 
@@ -46,7 +46,7 @@ func TestRecentTVSeries(t *testing.T) {
 		{"recently watched", tvRecentlyWatchedQuery},
 		{"recently added", tvRecentlyAddedQuery},
 	} {
-		rows, err := h.recentTVSeries(ctx, c.query, 18)
+		rows, err := h.recentTVSeries(ctx, allLibraries, c.query, 18)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -123,7 +123,7 @@ func TestContinueWatchingTargetSeason(t *testing.T) {
 	addEp("C", 1, 1, true, true) // most-recent watch for C
 	seedTVMetadata(t, db, "C")
 
-	rows, err := h.recentTVSeries(ctx, tvRecentlyWatchedQuery, 18)
+	rows, err := h.recentTVSeries(ctx, allLibraries, tvRecentlyWatchedQuery, 18)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,13 +1,13 @@
 {{define "content"}}
 {{/* The Free Resources hub: every free collection Hespera can add from, one
-     link each to the page that already does it (handlers_free.go). */}}
+     link each to the collection's own page (handlers_free.go). */}}
 <h2 class="section-title">Free Resources</h2>
-<p class="form-help">Free and openly licensed books, courses, music and films. Anything you add goes into your own library.</p>
+<p class="form-help">Free and openly licensed books, courses, music and films. Anything you add is saved in the Open Media folder and listed on its collection's page.</p>
 {{range .Sections}}
 <h3 class="section-title">{{.Title}}</h3>
 <div class="card-grid">
   {{range .Items}}
-  <a href="{{.Href}}" class="card">
+  <a href="{{.Home}}" class="card">
     <h3>{{.Name}}</h3>
     <p>{{.Source}}</p>
   </a>

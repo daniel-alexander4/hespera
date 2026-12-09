@@ -119,12 +119,10 @@ func newLibrivoxHandler(t *testing.T, withLibrary bool) (*Handler, *fakeLibrivox
 		{ID: "faust_librivox", Title: "Faust", Author: "Goethe", Language: "ger", Runtime: "4:05:00"},
 	}}
 	h.librivoxSrc = fake
-	root := filepath.Join(h.cfg.MediaRoot, "Audiobooks")
+	// The Free audiobooks library, under Open Media (Set up makes it).
+	root := filepath.Join(h.cfg.MediaRoot, openMediaDir, "Free Audiobooks")
 	if withLibrary {
-		if err := os.MkdirAll(root, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := h.createLibrary(context.Background(), "Audiobooks", "audiobooks", root); err != nil {
+		if _, err := h.ensureOpenLibrary(context.Background(), "audiobooks", "audiobooks"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -161,7 +159,7 @@ func postJSONAdd(t *testing.T, h *Handler, ctx context.Context, path, id string)
 func TestFreeAudiobooksSetupCreatesTheLibraryAndContactsNothing(t *testing.T) {
 	h, fake, root := newLibrivoxHandler(t, false)
 	code, body := getPage(t, h, "/audiobooks/free")
-	if code != 200 || !strings.Contains(body, `action="/audiobooks/free/setup"`) || !strings.Contains(body, root) {
+	if code != 200 || !strings.Contains(body, `action="/audiobooks/free/setup"`) || !strings.Contains(body, filepath.Join(openMediaDir, "Free Audiobooks")) {
 		t.Fatalf("setup page %d: %s", code, body)
 	}
 	if len(fake.searches) != 0 {
@@ -174,9 +172,12 @@ func TestFreeAudiobooksSetupCreatesTheLibraryAndContactsNothing(t *testing.T) {
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/audiobooks/free" {
 		t.Fatalf("setup answered %d %s", rec.Code, rec.Header().Get("Location"))
 	}
-	libs, err := h.librariesOfType(context.Background(), "audiobooks")
-	if err != nil || len(libs) != 1 || libs[0].Root != root {
-		t.Fatalf("libraries = %+v %v", libs, err)
+	lib, ok, err := h.findOpenLibrary(context.Background(), "audiobooks", "audiobooks")
+	if err != nil || !ok || lib.Root != root {
+		t.Fatalf("free audiobooks library = %+v %v %v", lib, ok, err)
+	}
+	if libs, _ := h.librariesOfType(context.Background(), "audiobooks"); len(libs) != 0 {
+		t.Fatalf("Set up made a library of the user's own: %+v", libs)
 	}
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
 		t.Fatalf("folder not created: %v", err)

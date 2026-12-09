@@ -2,34 +2,19 @@
 {{template "free-tabs" "sheet"}}
 
 {{if .NeedsSetup}}
-{{/* First visit, the Free books shape: one press does whatever is missing —
-     the Books library and Mutopia's catalog. Nothing is contacted before it. */}}
+{{/* First visit, the Free books shape: one press gets Mutopia's catalog. Nothing is
+     contacted before it; the library is made by the first Add. */}}
 <section class="form-card free-setup">
   <h2 class="section-title">Free sheet music</h2>
   <p><span class="not-tv">Search three free sheet-music libraries at once. </span>Scores from <strong>the Mutopia Project</strong> (over 2,000 pieces, all public domain or Creative Commons) can be added to your library in one press.</p>
   <p class="not-tv"><strong>IMSLP</strong> and <strong>CPDL</strong> have far more, but they only let people download, not apps. Hespera shows what they have and opens the score on their site; you can then add the PDF you download.</p>
   <p>Hespera downloads Mutopia's catalog once (about 1&nbsp;MB) so you can browse and search it here.</p>
   <form method="post" action="/books/sheet/setup">
-    {{if .NeedsLibrary}}
-    <p>Scores will be saved in <strong>{{.DefaultFolder}}</strong>, under Sheet Music.</p>
-    {{else}}
-    <p>Scores will be saved in your <strong>{{.Library.Name}}</strong> library, under Sheet Music.</p>
-    {{end}}
+    <p>Scores will be saved in <strong>{{.SaveTo}}</strong>.</p>
     {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">{{if .Error}}Try again{{else}}Set up{{end}}</button>
     </div>
-    {{if .NeedsLibrary}}
-    <details class="free-folder">
-      <summary>Save them somewhere else</summary>
-      <div class="form-group">
-        <label for="sheet-folder">Folder</label>
-        <input type="text" id="sheet-folder" name="folder" class="input" value="{{.DefaultFolder}}"
-               autocomplete="off" autocapitalize="off" spellcheck="false" />
-        <small class="form-help">It must be inside your media folder ({{.MediaRoot}}). A Books library is created for it.</small>
-      </div>
-    </details>
-    {{end}}
   </form>
 </section>
 
@@ -48,18 +33,7 @@
 </form>
 
 <div class="free-target">
-  {{if gt (len .Libraries) 1}}
-  <form method="post" action="/books/free/library" class="free-target-form">
-    <input type="hidden" name="back" value="{{$.Back}}" />
-    <label for="sheet-library">Adding to</label>
-    <select id="sheet-library" name="library" class="input" data-free-autosubmit>
-      {{range .Libraries}}<option value="{{.ID}}"{{if eq .ID $.Library.ID}} selected{{end}}>{{.Name}}</option>{{end}}
-    </select>
-    <noscript><button type="submit" class="btn btn-sm">Use</button></noscript>
-  </form>
-  {{else}}
-  <span>Adding to your <strong>{{.Library.Name}}</strong> library</span>
-  {{end}}
+  <span>Adding to <strong>{{.SaveTo}}</strong></span>
 </div>
 
 {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}

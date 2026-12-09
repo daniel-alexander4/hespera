@@ -285,15 +285,19 @@ func SafeName(s, fallback string) string {
 	return out
 }
 
-// RelPath is where a book lands inside a Books library:
-// "Project Gutenberg/<Author>/<Title> (pg<id>).epub". The ebook number in the
-// name keeps two editions of one title apart and makes "already in your
-// library" a stat, not a search.
+// Folder is where books from Project Gutenberg went inside the user's own
+// Books library before Open Media; Hespera moves it out once (internal/web).
+const Folder = "Project Gutenberg"
+
+// RelPath is where a book lands inside the Free books library:
+// "<Author>/<Title> (pg<id>).epub". The ebook number in the name keeps two
+// editions of one title apart and makes "already in your library" a stat, not
+// a search.
 func RelPath(id int, title, author string) []string {
 	dir := "Unknown author"
 	if author != "" {
 		dir = SafeName(DisplayName(author), dir)
 	}
 	name := SafeName(ShortTitle(title), "Untitled")
-	return []string{"Project Gutenberg", dir, fmt.Sprintf("%s (pg%d).epub", name, id)}
+	return []string{dir, fmt.Sprintf("%s (pg%d).epub", name, id)}
 }

@@ -43,7 +43,7 @@ func TestLoadTVSeriesListSQLPagination(t *testing.T) {
 	seedTVSeries(t, db, libID, "200", "apple show", 1)
 	seedTVSeries(t, db, libID, "300", "Mango", 3)
 
-	rows, _, unmatched, err := h.loadTVSeriesList(ctx, 1)
+	rows, _, unmatched, err := h.loadTVSeriesList(ctx, ownLibraries, 1, "/tv")
 	if err != nil {
 		t.Fatalf("loadTVSeriesList: %v", err)
 	}
@@ -80,7 +80,7 @@ func TestLoadTVSeriesListPaginatesInSQL(t *testing.T) {
 		seedTVSeries(t, db, libID, fmt.Sprintf("%d", 1000+i), fmt.Sprintf("Show %03d", i), 1)
 	}
 
-	p1, nav1, _, err := h.loadTVSeriesList(ctx, 1)
+	p1, nav1, _, err := h.loadTVSeriesList(ctx, ownLibraries, 1, "/tv")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestLoadTVSeriesListPaginatesInSQL(t *testing.T) {
 		t.Fatalf("page 1 first: %q", p1[0].Name)
 	}
 
-	p2, nav2, _, err := h.loadTVSeriesList(ctx, 2)
+	p2, nav2, _, err := h.loadTVSeriesList(ctx, ownLibraries, 2, "/tv")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestLoadMovieListSQLPagination(t *testing.T) {
 	add(20, "Amelie")
 	add(30, "matrix")
 
-	rows, _, unmatched, err := h.loadMovieList(ctx, 1)
+	rows, _, unmatched, err := h.loadMovieList(ctx, ownLibraries, 1, "/movies")
 	if err != nil {
 		t.Fatalf("loadMovieList: %v", err)
 	}

@@ -119,6 +119,9 @@ type Handler struct {
 	classicRefused map[string]string
 	freeAddMu      sync.Mutex
 	freeAdds       map[string]bool
+	// openMu makes finding-or-making an Open Media library one step, so two
+	// adds never make the same collection's library twice.
+	openMu sync.Mutex
 	// ocwSrc and prelingerSrc reach archive.org for TV → Free shows (nil →
 	// the real client). courseAdds is each course add's progress, kept after
 	// it ends so the course page can say how it went; freeWG counts the
@@ -241,6 +244,7 @@ func New(d Deps) (*Handler, error) {
 		"tv_free_course.html",
 		"audiobook_player.html",
 		"free_resources.html",
+		"free_home.html",
 		"podcasts_home.html",
 		"podcast_show.html",
 		"podcast_player.html",
@@ -276,6 +280,14 @@ func New(d Deps) (*Handler, error) {
 		"humanBytes":      humanBytes,
 		"appVersion":      func() string { return assetVersion },
 		"freeCollections": freeCollections,
+		// A catalog page's collection row, Browse on; nil for an unknown key.
+		"freeBrowseTabs": func(key string) any {
+			c, ok := freeCollectionByKey(key)
+			if !ok {
+				return nil
+			}
+			return freeTabsState{Col: c, Tab: "browse"}
+		},
 	}).ParseFS(webRoot, "templates/layout.html")
 	if err != nil {
 		return nil, fmt.Errorf("layout template: %w", err)
@@ -339,6 +351,9 @@ func New(d Deps) (*Handler, error) {
 	// Boot auto-resume: re-kick the scan chain of any library whose jobs the
 	// startup reconcile (inside jobs.New above) marked "interrupted by restart".
 	// Synchronous but cheap — it only inserts job rows; the worker runs them.
+	// The one-time move of the free collections' folders into Open Media,
+	// before anything can queue a scan of the libraries it touches.
+	h.moveToOpenMedia(context.Background())
 	h.resumeInterruptedJobs(context.Background())
 
 	go h.pruneTVCacheLoop()

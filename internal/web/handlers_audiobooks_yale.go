@@ -159,20 +159,16 @@ const yaleJoinMargin = 256 << 20
 // shows the add's progress.
 func (h *Handler) startYaleAudioAdd(ctx context.Context, id string) (addResult, int) {
 	fail := func(code int, msg string) (addResult, int) { return addResult{Message: msg}, code }
-	libs, err := h.librariesOfType(ctx, "audiobooks")
-	if err != nil {
-		slog.Error("yale audio add: load libraries failed", "err", err)
-		return fail(http.StatusInternalServerError, "Couldn't read your libraries.")
-	}
-	if len(libs) == 0 {
-		return fail(http.StatusConflict, "Set up an Audiobooks library first.")
-	}
-	lib := libs[0]
 	// Only a course the list names is downloaded: the id comes from the
 	// browser.
 	c, ok := opencourses.AudioByID(id)
 	if !ok {
 		return fail(http.StatusNotFound, "That isn't one of the Open Yale courses this tab lists.")
+	}
+	lib, err := h.ensureOpenLibrary(ctx, "audiobooks", "audiobooks")
+	if err != nil {
+		slog.Error("yale audio add: free audiobooks library", "err", err)
+		return fail(http.StatusInternalServerError, "Couldn't make the Free audiobooks library: "+err.Error())
 	}
 	dst, err := yaleAudioDestination(lib, c)
 	if err != nil {

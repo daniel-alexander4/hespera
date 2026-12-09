@@ -51,23 +51,11 @@ func (h *Handler) booksHome(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	// Every row, grouped: a folder of comics is one card (a series), so the
-	// grid can't be paged in SQL — the page is cut from the grouped list.
-	// Same sort key as Free books, so a quote-led Gutenberg title files under
-	// its first word in both tabs.
-	all, err := h.loadBookList(ctx, "ORDER BY "+gutenberg.TitleSort("title")+", id")
+	cards, nav, total, err := h.bookCardsPage(ctx, ownLibraries, pageParam(r), "/books")
 	if err != nil {
 		httpError(w, 500, "internal server error", "load books failed", "handler", "booksHome", "err", err)
 		return
 	}
-	cards := groupSeries(all)
-	// Stable: equal keys keep the query's id order.
-	sort.SliceStable(cards, func(i, j int) bool {
-		return gutenberg.TitleSortKey(cards[i].Title) < gutenberg.TitleSortKey(cards[j].Title)
-	})
-	total := len(all)
-	nav, offset := paginate(pageParam(r), len(cards), "/books")
-	cards = cards[min(offset, len(cards)):min(offset+listPageSize, len(cards))]
 
 	if r.URL.Query().Get("grid") == "1" {
 		h.renderFragment(w, "books_home.html", "book-cards", map[string]any{"Cards": cards})
@@ -436,11 +424,30 @@ ON CONFLICT(book_id) DO UPDATE SET
 	_, _ = w.Write([]byte(`{"ok":true}`))
 }
 
-// loadBookRecentlyAdded feeds home's Recently Added Books carousel — newest
-// rows across every books library, a series as one card placed at its newest
+// bookCardsPage is one page of the cover grid over the libraries in scope:
+// every row, grouped — a folder of comics is one card (a series), so the grid
+// can't be paged in SQL; the page is cut from the grouped list. Same sort key
+// as Free books, so a quote-led Gutenberg title files under its first word in
+// both tabs. total counts rows, not cards.
+func (h *Handler) bookCardsPage(ctx context.Context, scope libScope, page int, base string) ([]bookCard, pageNav, int, error) {
+	all, err := h.loadBookList(ctx, scope, "ORDER BY "+gutenberg.TitleSort("title")+", id")
+	if err != nil {
+		return nil, pageNav{}, 0, err
+	}
+	cards := groupSeries(all)
+	// Stable: equal keys keep the query's id order.
+	sort.SliceStable(cards, func(i, j int) bool {
+		return gutenberg.TitleSortKey(cards[i].Title) < gutenberg.TitleSortKey(cards[j].Title)
+	})
+	nav, offset := paginate(page, len(cards), base)
+	return cards[min(offset, len(cards)):min(offset+listPageSize, len(cards))], nav, len(all), nil
+}
+
+// loadBookRecentlyAdded feeds the Recently Added Books carousels — newest rows
+// across the libraries in scope, a series as one card placed at its newest
 // episode (so adding 39 episodes adds one card, not the whole row).
-func (h *Handler) loadBookRecentlyAdded(ctx context.Context, limit int) ([]bookCard, error) {
-	all, err := h.loadBookList(ctx, "ORDER BY created_at DESC, id DESC")
+func (h *Handler) loadBookRecentlyAdded(ctx context.Context, scope libScope, limit int) ([]bookCard, error) {
+	all, err := h.loadBookList(ctx, scope, "ORDER BY created_at DESC, id DESC")
 	if err != nil {
 		return nil, err
 	}

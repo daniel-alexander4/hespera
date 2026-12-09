@@ -694,6 +694,12 @@ DROP INDEX IF EXISTS idx_photos_library_dir;
 	if err := migrateLibraryTypeBooks(db); err != nil {
 		return err
 	}
+	// Which Open Media collection a library holds ('' = the user's own). Added
+	// after the two rebuilds above, whose new table copies only the original
+	// columns. Rules: internal/web/CLAUDE.md, Open Media.
+	if err := ensureColumn(db, "libraries", "collection", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
 	// Retired feature tables — drop on existing DBs (the CREATEs are gone from the
 	// schema). year_journey_*: the old "Rediscover a Year" build cache.
 	// youtube_lookups/itunes_art: the removed Top-100 YouTube playback + its

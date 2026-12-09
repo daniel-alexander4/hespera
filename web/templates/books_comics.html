@@ -2,35 +2,19 @@
 {{template "free-tabs" "comics"}}
 
 {{if .NeedsSetup}}
-{{/* First visit, the Free books shape: one press does whatever is missing —
-     the Books library and Pepper&Carrot's episode list. Nothing is contacted
-     before it. */}}
+{{/* First visit, the Free books shape: one press gets Pepper&Carrot's episode list. Nothing is
+     contacted before it; the library is made by the first Add. */}}
 <section class="form-card free-setup">
   <h2 class="section-title">Free comics</h2>
   <p><span class="not-tv">Search four free comic libraries at once. </span>Episodes of <strong>Pepper&amp;Carrot</strong>, David Revoy's webcomic (Creative Commons), can be added to your library in one press.</p>
   <p class="not-tv"><strong>The Digital Comic Museum</strong> and <strong>Comic Book Plus</strong> hold thousands of public-domain Golden Age comics, and <strong>the Internet Archive</strong> has more. They only let people download, after signing in or passing a check, so Hespera opens them in your browser. When you download a comic there, it's added to your library by itself.</p>
   <p>Hespera downloads Pepper&amp;Carrot's episode list once (a few KB).</p>
   <form method="post" action="/books/comics/setup">
-    {{if .NeedsLibrary}}
-    <p>Comics will be saved in <strong>{{.DefaultFolder}}</strong>, under Comics.</p>
-    {{else}}
-    <p>Comics will be saved in your <strong>{{.Library.Name}}</strong> library, under Comics.</p>
-    {{end}}
+    <p>Comics will be saved in <strong>{{.SaveTo}}</strong>.</p>
     {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">{{if .Error}}Try again{{else}}Set up{{end}}</button>
     </div>
-    {{if .NeedsLibrary}}
-    <details class="free-folder">
-      <summary>Save them somewhere else</summary>
-      <div class="form-group">
-        <label for="comics-folder">Folder</label>
-        <input type="text" id="comics-folder" name="folder" class="input" value="{{.DefaultFolder}}"
-               autocomplete="off" autocapitalize="off" spellcheck="false" />
-        <small class="form-help">It must be inside your media folder ({{.MediaRoot}}). A Books library is created for it.</small>
-      </div>
-    </details>
-    {{end}}
   </form>
 </section>
 
@@ -43,18 +27,7 @@
 </form>
 
 <div class="free-target">
-  {{if gt (len .Libraries) 1}}
-  <form method="post" action="/books/free/library" class="free-target-form">
-    <input type="hidden" name="back" value="{{$.Back}}" />
-    <label for="comics-library">Adding to</label>
-    <select id="comics-library" name="library" class="input" data-free-autosubmit>
-      {{range .Libraries}}<option value="{{.ID}}"{{if eq .ID $.Library.ID}} selected{{end}}>{{.Name}}</option>{{end}}
-    </select>
-    <noscript><button type="submit" class="btn btn-sm">Use</button></noscript>
-  </form>
-  {{else}}
-  <span>Adding to your <strong>{{.Library.Name}}</strong> library</span>
-  {{end}}
+  <span>Adding to <strong>{{.SaveTo}}</strong></span>
 </div>
 
 {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}

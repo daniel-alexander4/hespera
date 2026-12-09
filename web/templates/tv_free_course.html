@@ -15,7 +15,7 @@
 <p class="form-help">{{.LoadError}}</p>
 {{else if .Lectures}}
 <section class="form-card free-course">
-  <p>{{len .Lectures}} lectures · {{.TotalSize}}{{if .Captioned}} · captions for {{.Captioned}}{{end}}{{if .Present}} · {{.Present}} in your <strong>{{.Library.Name}}</strong> library{{end}}</p>
+  <p>{{len .Lectures}} lectures · {{.TotalSize}}{{if .Captioned}} · captions for {{.Captioned}}{{end}}{{if .Present}} · {{.Present}} in <strong>{{.SaveTo}}</strong>{{end}}</p>
   {{if .Course.ArchiveCopies}}<p class="form-help">MIT published this course before it used MP4, so these are the Internet Archive's own copies of its old videos, at a low resolution.</p>{{end}}
   <div class="form-actions">
     {{if .State.Running}}

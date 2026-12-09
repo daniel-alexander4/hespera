@@ -118,7 +118,7 @@ func TestKeepAFolderAsALocalShow(t *testing.T) {
 	}
 
 	// Recently Added, and Continue Watching once Lecture 2 is half watched.
-	added, err := h.recentTVSeries(ctx, tvRecentlyAddedQuery, 18)
+	added, err := h.recentTVSeries(ctx, allLibraries, tvRecentlyAddedQuery, 18)
 	if err != nil || len(added) != 1 || added[0].SeriesID != "local-1" || added[0].Name != "My Course" {
 		t.Errorf("Recently Added = %+v, %v", added, err)
 	}
@@ -126,7 +126,7 @@ func TestKeepAFolderAsALocalShow(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, q := range map[string]string{"Continue Watching": tvContinueWatchingQuery, "Recently Watched": tvRecentlyWatchedQuery} {
-		rows, err := h.recentTVSeries(ctx, q, 18)
+		rows, err := h.recentTVSeries(ctx, allLibraries, q, 18)
 		if err != nil || len(rows) != 1 || rows[0].SeriesID != "local-1" || rows[0].SeasonNumber != 1 || rows[0].Name != "My Course" {
 			t.Errorf("%s = %+v, %v", name, rows, err)
 		}

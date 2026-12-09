@@ -77,23 +77,3 @@
 
 {{end}}
 {{end}}
-
-{{/* TV series cards, factored out so the full page and the ?grid=1 fragment
-     render identical markup. `.` is the series slice. */}}
-{{define "tv-cards"}}
-{{range .}}
-<a href="/tv/series/{{.SeriesID}}" class="band-album-card band-album-card--poster">
-  <div class="band-album-art">
-    {{if .PosterPath}}
-    <img src="/art/tv/poster/{{.SeriesID}}" alt="{{.Name}}" loading="lazy" />
-    {{else}}
-    <div class="album-art-ph">{{template "icon-tv"}}</div>
-    {{end}}
-  </div>
-  <div class="band-album-meta">
-    <div class="artist-card-name">{{.Name}}</div>
-    <div class="artist-card-stats">{{if .Year}}{{.Year}} · {{end}}{{.EpisodeCount}} episodes</div>
-  </div>
-</a>
-{{end}}
-{{end}}

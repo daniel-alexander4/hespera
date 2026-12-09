@@ -225,12 +225,13 @@ func (h *Handler) tvFree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	libs, err := h.librariesOfType(ctx, "tv")
+	src := freeShowsSource(r)
+	key := tvFreeCollection(src)
+	lib, hasLib, err := h.findOpenLibrary(ctx, key, "tv")
 	if err != nil {
-		httpError(w, 500, "internal server error", "load tv libraries failed", "handler", "tvFree", "err", err)
+		httpError(w, 500, "internal server error", "load free shows library failed", "handler", "tvFree", "err", err)
 		return
 	}
-	src := freeShowsSource(r)
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	data := map[string]any{
 		"Breadcrumb": []crumb{bcHome, bcFree},
@@ -239,22 +240,17 @@ func (h *Handler) tvFree(w http.ResponseWriter, r *http.Request) {
 		"Q":          q,
 		"Error":      r.URL.Query().Get("error"),
 		// The Free Resources tab: every course source is College courses.
-		"FreeTab": "ocw",
+		"FreeTab": key,
+		"SaveTo":  openSaveTo(key, "tv"),
 	}
-	if src == "prelinger" {
-		data["FreeTab"] = "prelinger"
-	} else {
+	if src != "prelinger" {
 		data["CourseSources"] = courseSourceTabs()
 	}
-	if len(libs) == 0 {
+	if !hasLib {
 		data["NeedsSetup"] = true
-		data["DefaultFolder"] = filepath.Join(h.cfg.MediaRoot, "TV")
-		data["MediaRoot"] = h.cfg.MediaRoot
 		h.render(w, "tv_free.html", data)
 		return
 	}
-	lib := libs[0]
-	data["Library"] = lib
 	if s, ok := opencourses.SourceByKey(src); ok {
 		// A fixed list: every course, from the binary.
 		fl := newFreeList(w, r, catalogCourseCols, "title")
@@ -365,7 +361,7 @@ func (h *Handler) filmCards(ctx context.Context, lib bookLibrary, films []prelin
 	return out
 }
 
-// courseDir is <library>/MIT OpenCourseWare/<Title> [<id>].
+// courseDir is <College courses library>/MIT OpenCourseWare/<Title> [<id>].
 func courseDir(lib bookLibrary, c ocw.Course) (string, error) {
 	if !iarchive.ValidID(c.ID) {
 		return "", errors.New("not an Internet Archive identifier")
@@ -377,12 +373,12 @@ func courseDir(lib bookLibrary, c ocw.Course) (string, error) {
 	return dir, nil
 }
 
-// filmDestination is <library>/Prelinger Archives/<Year> - <Title> [<id>].mp4.
+// filmDestination is <Archive films library>/<Year> - <Title> [<id>].mp4.
 func filmDestination(lib bookLibrary, f prelinger.Film) (string, error) {
 	if !iarchive.ValidID(f.ID) {
 		return "", errors.New("not an Internet Archive identifier")
 	}
-	dst := filepath.Join(lib.Root, prelinger.Folder, f.FileName())
+	dst := filepath.Join(lib.Root, f.FileName())
 	if !pathguard.WithinRoot(dst, lib.Root) {
 		return "", errors.New("destination escapes the library")
 	}
@@ -426,16 +422,26 @@ func tvFreeBack(back, msg string) string {
 	return back + sep + "error=" + url.QueryEscape(msg)
 }
 
-// tvFreeSetup creates the TV library when there is none.
+// tvFreeCollection is the Open Media collection a Free shows source adds to:
+// Prelinger's films, or College courses for every course source.
+func tvFreeCollection(src string) string {
+	if src == "prelinger" {
+		return "prelinger"
+	}
+	return "ocw"
+}
+
+// tvFreeSetup makes the source's Open Media library: the press that lets the
+// tab reach archive.org.
 func (h *Handler) tvFreeSetup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	msg, err := h.ensureLibrary(r.Context(), "tv", "TV", r.FormValue("folder"))
-	if err != nil {
-		httpError(w, 500, "internal server error", "create tv library failed", "handler", "tvFreeSetup", "err", err)
-		return
+	msg := ""
+	if _, err := h.ensureOpenLibrary(r.Context(), tvFreeCollection(r.FormValue("src")), "tv"); err != nil {
+		slog.Warn("free shows setup", "err", err)
+		msg = "Couldn't make the library: " + err.Error()
 	}
 	http.Redirect(w, r, tvFreeBack(r.FormValue("back"), msg), http.StatusSeeOther)
 }
@@ -493,15 +499,11 @@ func (h *Handler) addFilm(ctx context.Context, id string) (addResult, int) {
 	if !ok {
 		return fail(http.StatusNotFound, "That isn't one of the Prelinger Archives' public-domain films.")
 	}
-	libs, err := h.librariesOfType(ctx, "tv")
+	lib, err := h.ensureOpenLibrary(ctx, "prelinger", "tv")
 	if err != nil {
-		slog.Error("film add: load libraries failed", "err", err)
-		return fail(http.StatusInternalServerError, "Couldn't read your libraries.")
+		slog.Error("film add: archive films library", "err", err)
+		return fail(http.StatusInternalServerError, "Couldn't make the Archive films library: "+err.Error())
 	}
-	if len(libs) == 0 {
-		return fail(http.StatusConflict, "Set up a TV library first.")
-	}
-	lib := libs[0]
 	dst, err := filmDestination(lib, f)
 	if err != nil {
 		slog.Error("film add: destination escaped the library", "id", f.ID, "err", err)

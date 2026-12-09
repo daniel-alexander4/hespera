@@ -44,20 +44,20 @@ import (
 	"time"
 
 	"hespera/internal/bookscan"
-	"hespera/internal/comics"
 	"hespera/internal/gutenberg"
 	"hespera/internal/incoming"
 	"hespera/internal/pathguard"
-	"hespera/internal/sheetmusic"
 	"hespera/internal/textbooks"
 )
 
 // intakeKind is one tab's rules for files coming in.
 type intakeKind struct {
-	Key      string // "comics" | "sheet" — the watcher's kind
-	Folder   string // under the library root; "" = the root itself
-	Tab      string // the tab's page, where uploads return to
-	MaxBytes int64
+	Key string // "comics" | "sheet" — the watcher's kind
+	// Collection is the Open Media collection whose library the files go
+	// into; "" = the user's own Books library, at its top level.
+	Collection string
+	Tab        string // the tab's page, where uploads return to
+	MaxBytes   int64
 	// Fallback names a file whose own name sanitizes to nothing.
 	Fallback string
 	// Choose / NotIt are the upload's two refusals.
@@ -71,18 +71,18 @@ type intakeKind struct {
 
 var (
 	intakeSheet = intakeKind{
-		Key: "sheet", Folder: sheetmusic.Folder, Tab: "/books/sheet", MaxBytes: maxUploadBytes,
+		Key: "sheet", Collection: "sheet", Tab: "/books/sheet", MaxBytes: maxUploadBytes,
 		Fallback: "Sheet music", Choose: "Choose a PDF file to add.", NotIt: "that file isn't a PDF",
 		What: "PDFs", Exts: []string{".pdf"},
 	}
 	intakeComics = intakeKind{
-		Key: "comics", Folder: comics.Folder, Tab: "/books/comics", MaxBytes: maxComicBytes,
+		Key: "comics", Collection: "comics", Tab: "/books/comics", MaxBytes: maxComicBytes,
 		Fallback: "Comic", Choose: "Choose a comic (CBZ, CBR or PDF) to add.",
 		NotIt: "that file isn't a comic (CBZ or CBR) or a PDF",
 		What:  "comics or PDFs", Exts: []string{".cbz", ".cbr", ".zip", ".rar", ".pdf"},
 	}
 	intakeTextbooks = intakeKind{
-		Key: "textbooks", Folder: textbooks.Folder, Tab: "/books/textbooks", MaxBytes: textbooks.MaxPDFBytes,
+		Key: "textbooks", Collection: "textbooks", Tab: "/books/textbooks", MaxBytes: textbooks.MaxPDFBytes,
 		Fallback: "Textbook", Choose: "Choose a textbook (PDF or EPUB) to add.",
 		NotIt: "that file isn't a PDF or an EPUB",
 		What:  "PDFs or EPUBs", Exts: []string{".pdf", ".epub"},
@@ -90,7 +90,7 @@ var (
 	// intakeBooks is My books' and Free books' upload: the user's own books,
 	// at the library's top level. Upload-only (see the file comment).
 	intakeBooks = intakeKind{
-		Key: "books", Folder: "", Tab: "/books", MaxBytes: textbooks.MaxPDFBytes,
+		Key: "books", Tab: "/books", MaxBytes: textbooks.MaxPDFBytes,
 		Fallback: "Book", Choose: "Choose a book (PDF or EPUB) to add.",
 		NotIt: "that file isn't a PDF or an EPUB",
 		What:  "PDFs or EPUBs", Exts: []string{".pdf", ".epub"},
@@ -129,20 +129,32 @@ func (k intakeKind) extFor(p string) (string, error) {
 	return ext, nil
 }
 
-// intakeDir is the tab's folder in the target library, created and checked
-// to resolve inside the media folder.
+// intakeDir is where kind k's files go, created and checked to resolve inside
+// the media folder: a catalog tab's Open Media library (Sheet music, Comics,
+// Textbooks), or — for "Add your own books" — the user's own Books library, at
+// its top level.
 func (h *Handler) intakeDir(ctx context.Context, k intakeKind) (bookLibrary, string, error) {
-	libs, err := h.bookLibraries(ctx)
-	if err != nil {
-		return bookLibrary{}, "", fmt.Errorf("couldn't read your libraries: %w", err)
+	var lib bookLibrary
+	if k.Collection != "" {
+		l, err := h.ensureOpenLibrary(ctx, k.Collection, "books")
+		if err != nil {
+			return bookLibrary{}, "", fmt.Errorf("couldn't make the library: %w", err)
+		}
+		lib = l
+	} else {
+		libs, err := h.bookLibraries(ctx)
+		if err != nil {
+			return bookLibrary{}, "", fmt.Errorf("couldn't read your libraries: %w", err)
+		}
+		l, ok := h.freeTarget(ctx, libs)
+		if !ok {
+			return bookLibrary{}, "", errors.New("set up a Books library first")
+		}
+		lib = l
 	}
-	lib, ok := h.freeTarget(ctx, libs)
-	if !ok {
-		return bookLibrary{}, "", errors.New("set up a Books library first")
-	}
-	dir := filepath.Join(lib.Root, k.Folder)
+	dir := lib.Root
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return bookLibrary{}, "", fmt.Errorf("couldn't create the %s folder: %w", k.Folder, err)
+		return bookLibrary{}, "", fmt.Errorf("couldn't create the folder: %w", err)
 	}
 	if _, err := pathguard.ResolveExistingUnderRoot(h.cfg.MediaRoot, dir); err != nil {
 		return bookLibrary{}, "", errors.New("the library folder leads outside your media folder")

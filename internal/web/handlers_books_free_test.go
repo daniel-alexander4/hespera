@@ -113,17 +113,12 @@ func newFreeHandler(t *testing.T) (*Handler, *fakeGutenberg, string) {
 	return h, fake, h.cfg.MediaRoot
 }
 
-// readyFreeHandler adds a Books library and builds the catalog directly.
+// readyFreeHandler builds the catalog directly. It returns where the Free
+// books library will be (Open Media/Free Books): the first add makes it.
 func readyFreeHandler(t *testing.T) (*Handler, *fakeGutenberg, string) {
 	t.Helper()
 	h, fake, media := newFreeHandler(t)
-	root := filepath.Join(media, "Books")
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.createLibrary(context.Background(), "Books", "books", root); err != nil {
-		t.Fatal(err)
-	}
+	root := filepath.Join(media, openMediaDir, "Free Books")
 	var buf bytes.Buffer
 	_ = fake.Catalog(context.Background(), &buf)
 	if _, _, err := h.catalog.Replace(context.Background(), &buf); err != nil {
@@ -160,7 +155,7 @@ func addFree(t *testing.T, h *Handler, id string) (int, addResult) {
 func TestFreeBooksContactsNothingBeforeSetup(t *testing.T) {
 	h, fake, _ := newFreeHandler(t)
 	body := getFree(t, h, "")
-	if !strings.Contains(body, `id="setup">setup needs-library`) {
+	if !strings.Contains(body, `id="setup">setup saveto:Open Media/Free Books`) {
 		t.Fatalf("first visit should offer set up with a library to create: %s", body)
 	}
 	// The job runs asynchronously, so a call count alone could read 0 before a
@@ -172,8 +167,10 @@ func TestFreeBooksContactsNothingBeforeSetup(t *testing.T) {
 	}
 }
 
-func TestFreeBooksSetupCreatesLibraryAndFetchesCatalog(t *testing.T) {
-	h, fake, media := newFreeHandler(t)
+// Set up fetches the catalog and nothing else: the Free books library is made
+// by the first add, under Open Media.
+func TestFreeBooksSetupFetchesTheCatalogOnly(t *testing.T) {
+	h, fake, _ := newFreeHandler(t)
 	post := func() *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		h.booksFreeSetup(rec, httptest.NewRequest(http.MethodPost, "/books/free/setup", nil))
@@ -184,45 +181,23 @@ func TestFreeBooksSetupCreatesLibraryAndFetchesCatalog(t *testing.T) {
 	}
 	waitForJobTerminal(t, h.db, gutenbergCatalogJob)
 
-	libs, _ := h.bookLibraries(context.Background())
-	if len(libs) != 1 || libs[0].Root != filepath.Join(media, "Books") {
-		t.Fatalf("libraries = %+v, want one at <media>/Books", libs)
-	}
-	if st, err := os.Stat(libs[0].Root); err != nil || !st.IsDir() {
-		t.Fatalf("library folder not created: %v", err)
-	}
 	if !h.catalog.Ready() {
 		t.Fatal("catalog not built")
 	}
 	if c, _ := fake.calls(); c != 1 {
 		t.Fatalf("catalog downloads = %d, want 1", c)
 	}
+	var libs int
+	_ = h.db.QueryRow("SELECT COUNT(*) FROM libraries").Scan(&libs)
+	if libs != 0 {
+		t.Fatalf("Set up made %d libraries, want none", libs)
+	}
 
-	// A second press creates no second library and no second download.
+	// A second press makes no second download.
 	post()
 	waitForJobTerminal(t, h.db, gutenbergCatalogJob)
-	if libs, _ := h.bookLibraries(context.Background()); len(libs) != 1 {
-		t.Fatalf("second Set up made %d libraries", len(libs))
-	}
 	if c, _ := fake.calls(); c != 1 {
 		t.Fatalf("second Set up re-downloaded the catalog (%d)", c)
-	}
-	waitForJobTerminal(t, h.db, "book_scan")
-}
-
-func TestFreeBooksSetupRefusesAFolderOutsideTheMediaRoot(t *testing.T) {
-	h, _, _ := newFreeHandler(t)
-	outside := t.TempDir()
-	req := httptest.NewRequest(http.MethodPost, "/books/free/setup",
-		strings.NewReader(url.Values{"folder": {outside}}.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-	h.booksFreeSetup(rec, req)
-	if loc := rec.Header().Get("Location"); !strings.Contains(loc, "error=") {
-		t.Fatalf("redirect = %q, want an error", loc)
-	}
-	if libs, _ := h.bookLibraries(context.Background()); len(libs) != 0 {
-		t.Fatalf("a library was created outside the media root: %+v", libs)
 	}
 }
 
@@ -262,7 +237,7 @@ func TestFreeBooksAddCopiesIngestsAndIsIdempotent(t *testing.T) {
 	if code != http.StatusOK || !res.OK || res.State != "added" || res.BookID == 0 {
 		t.Fatalf("add = %d %+v", code, res)
 	}
-	want := filepath.Join(root, "Project Gutenberg", "Robert E. Howard", "Queen of the Black Coast (pg42183).epub")
+	want := filepath.Join(root, "Robert E. Howard", "Queen of the Black Coast (pg42183).epub")
 	if _, err := os.Stat(want); err != nil {
 		t.Fatalf("book not at %s: %v", want, err)
 	}
@@ -303,9 +278,18 @@ func TestFreeBooksAddRefusals(t *testing.T) {
 	if _, _, err := h2.catalog.Replace(context.Background(), &buf); err != nil {
 		t.Fatal(err)
 	}
-	if code, res := addFree(t, h2, "42183"); code != http.StatusConflict || !strings.Contains(res.Message, "Books library") {
+	// No library yet: the add makes the Free books library under Open Media.
+	if code, res := addFree(t, h2, "42183"); code != http.StatusOK || !res.OK {
 		t.Fatalf("no library = %d %+v", code, res)
 	}
+	lib, ok, err := h2.findOpenLibrary(context.Background(), "books", "books")
+	if err != nil || !ok || lib.Root != filepath.Join(h2.cfg.MediaRoot, openMediaDir, "Free Books") {
+		t.Fatalf("free books library = %+v %v %v", lib, ok, err)
+	}
+	if libs, _ := h2.bookLibraries(context.Background()); len(libs) != 0 {
+		t.Fatalf("the add made a library of the user's own: %+v", libs)
+	}
+	waitForJobTerminal(t, h2.db, "book_thumb")
 }
 
 func TestFreeBooksBadDownloadsLeaveNothingBehind(t *testing.T) {
@@ -319,7 +303,7 @@ func TestFreeBooksBadDownloadsLeaveNothingBehind(t *testing.T) {
 			if code, res := addFree(t, h, "1342"); code != http.StatusBadGateway || res.OK || res.Message == "" {
 				t.Fatalf("add = %d %+v", code, res)
 			}
-			dir := filepath.Join(root, "Project Gutenberg", "Jane Austen")
+			dir := filepath.Join(root, "Jane Austen")
 			entries, _ := os.ReadDir(dir)
 			if len(entries) != 0 {
 				t.Fatalf("left behind: %v", entries)
@@ -339,7 +323,7 @@ func TestFreeBooksHostileTitleStaysInsideTheLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	resolvedRoot, _ := filepath.EvalSymlinks(root)
-	if !strings.HasPrefix(path, filepath.Join(resolvedRoot, "Project Gutenberg")+string(os.PathSeparator)) {
+	if !strings.HasPrefix(path, resolvedRoot+string(os.PathSeparator)) {
 		t.Fatalf("book landed at %s, outside %s", path, root)
 	}
 	waitForJobTerminal(t, h.db, "book_thumb")
@@ -425,14 +409,8 @@ func TestFreeBooksRealTemplates(t *testing.T) {
 		}
 		return rec.Body.String()
 	}
-	if body := render(""); !strings.Contains(body, "Set up") || !strings.Contains(body, filepath.Join(media, "Books")) {
+	if body := render(""); !strings.Contains(body, "Set up") || !strings.Contains(body, filepath.Join(openMediaDir, "Free Books")) {
 		t.Fatalf("setup state: %s", body)
-	}
-
-	root := filepath.Join(media, "Books")
-	_ = os.MkdirAll(root, 0o755)
-	if _, err := h.createLibrary(context.Background(), "Books", "books", root); err != nil {
-		t.Fatal(err)
 	}
 	var buf bytes.Buffer
 	_ = h.gutenberg.Catalog(context.Background(), &buf)

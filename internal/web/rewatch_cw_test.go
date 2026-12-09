@@ -85,7 +85,7 @@ func TestContinueWatchingSurfacesRewatch(t *testing.T) {
 	e01 := seedEp(t, h, lib, "D", 1, 1, 400, 1000, true, 2) // newest: active re-watch
 	seedTVMetadata(t, db, "D")
 
-	rows, err := h.recentTVSeries(ctx, tvContinueWatchingQuery, 18)
+	rows, err := h.recentTVSeries(ctx, allLibraries, tvContinueWatchingQuery, 18)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestFirstWatchCreditsQuitStaysPlayNext(t *testing.T) {
 	e02 := seedEp(t, h, lib, "E", 1, 2, 0, 0, false, 0)
 	seedTVMetadata(t, db, "E")
 
-	rows, err := h.recentTVSeries(ctx, tvContinueWatchingQuery, 18)
+	rows, err := h.recentTVSeries(ctx, allLibraries, tvContinueWatchingQuery, 18)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestFinishedSeriesStaysHidden(t *testing.T) {
 	seedEp(t, h, lib, "F", 1, 1, 990, 1000, true, 1)
 	seedTVMetadata(t, db, "F")
 
-	rows, err := h.recentTVSeries(ctx, tvContinueWatchingQuery, 18)
+	rows, err := h.recentTVSeries(ctx, allLibraries, tvContinueWatchingQuery, 18)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestMovieContinueWatchingRewatchAndResidue(t *testing.T) {
 	seed(602, "Finished Film", 980, 1000, 1, "+2 seconds")           // completed residue → hidden
 	seed(603, "Missed Report Film", 960, 1000, 0, "+1 seconds")      // not-completed past the belt → hidden
 
-	got, err := h.loadMovieContinueWatching(ctx, 12)
+	got, err := h.loadMovieContinueWatching(ctx, allLibraries, 12)
 	if err != nil {
 		t.Fatal(err)
 	}

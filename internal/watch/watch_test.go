@@ -251,3 +251,25 @@ func TestBootReconcileSkipsUnchangedAndUnscanned(t *testing.T) {
 		t.Fatalf("never-scanned library fired %d times at boot, want 0", got)
 	}
 }
+
+// Roots may nest; an event belongs to the innermost library, the one whose
+// scanner walks that folder.
+func TestWatchMapsAnEventToTheInnermostLibrary(t *testing.T) {
+	db := openTestDB(t)
+	outer := t.TempDir()
+	inner := filepath.Join(outer, "Open Media", "Free Books")
+	if err := os.MkdirAll(inner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outerID := seedLib(t, db, outer)
+	innerID := seedLib(t, db, inner)
+	s, _ := start(t, db)
+	for i := 0; i < 50; i++ {
+		if id, root := s.libraryFor(filepath.Join(inner, "a.epub")); id != innerID || root != inner {
+			t.Fatalf("inner event → %d %s, want %d", id, root, innerID)
+		}
+		if id, _ := s.libraryFor(filepath.Join(outer, "mine.epub")); id != outerID {
+			t.Fatalf("outer event → %d, want %d", id, outerID)
+		}
+	}
+}

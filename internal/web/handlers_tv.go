@@ -90,7 +90,7 @@ func (h *Handler) tvSeriesList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	series, nav, unmatched, err := h.loadTVSeriesList(r.Context(), pageParam(r))
+	series, nav, unmatched, err := h.loadTVSeriesList(r.Context(), ownLibraries, pageParam(r), "/tv")
 	if err != nil {
 		httpError(w, 500, "internal server error", "load tv series list failed", "handler", "tvSeriesList", "err", err)
 		return
@@ -104,11 +104,11 @@ func (h *Handler) tvSeriesList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// "Recent" sub-tab content — non-fatal so the page still renders if these fail.
-	recentlyWatched, err := h.recentTVSeries(r.Context(), tvRecentlyWatchedQuery, 18)
+	recentlyWatched, err := h.recentTVSeries(r.Context(), ownLibraries, tvRecentlyWatchedQuery, 18)
 	if err != nil {
 		slog.Warn("load recently-watched tv failed", "handler", "tvSeriesList", "err", err)
 	}
-	recentlyAdded, err := h.recentTVSeries(r.Context(), tvRecentlyAddedQuery, 18)
+	recentlyAdded, err := h.recentTVSeries(r.Context(), ownLibraries, tvRecentlyAddedQuery, 18)
 	if err != nil {
 		slog.Warn("load recently-added tv failed", "handler", "tvSeriesList", "err", err)
 	}
@@ -143,7 +143,7 @@ WITH watched AS (
   FROM tv_playback_progress p
   JOIN tv_series_files f ON f.id = p.file_id
   JOIN tv_series_identities i ON i.file_id = f.id
-  WHERE i.status = 'matched' AND i.provider IN ('tmdb', 'local') AND i.series_id != ''
+  WHERE i.status = 'matched' AND i.provider IN ('tmdb', 'local') AND i.series_id != ''/*libscope*/
   GROUP BY i.series_id
 )
 SELECT w.sid,
@@ -186,7 +186,7 @@ WITH watched AS (
   FROM tv_playback_progress p
   JOIN tv_series_files f ON f.id = p.file_id
   JOIN tv_series_identities i ON i.file_id = f.id
-  WHERE i.status = 'matched' AND i.provider IN ('tmdb', 'local') AND i.series_id != ''
+  WHERE i.status = 'matched' AND i.provider IN ('tmdb', 'local') AND i.series_id != ''/*libscope*/
   GROUP BY i.series_id
 )
 SELECT sid, target_season, recency FROM (
@@ -226,16 +226,18 @@ const tvRecentlyAddedQuery = `
 SELECT i.series_id, i.season_number, MAX(f.mtime_unix) AS recency
 FROM tv_series_identities i
 JOIN tv_series_files f ON f.id = i.file_id
-WHERE i.status = 'matched' AND i.provider IN ('tmdb', 'local') AND i.series_id != ''
+WHERE i.status = 'matched' AND i.provider IN ('tmdb', 'local') AND i.series_id != ''/*libscope*/
 GROUP BY i.series_id
 ORDER BY MAX(f.mtime_unix) DESC
 LIMIT ?`
 
-// recentTVSeries runs an ordered series-id query and resolves each id to a
-// display row (name/year/poster) via the shared metadata-cache helper, used by
-// the TV "Recent" sub-tab. Series ids are kept in query order.
-func (h *Handler) recentTVSeries(ctx context.Context, query string, limit int) ([]tvSeriesRow, error) {
-	rows, err := h.db.QueryContext(ctx, query, limit)
+// recentTVSeries runs an ordered series-id query over the libraries in scope
+// and resolves each id to a display row (name/year/poster) via the shared
+// metadata-cache helper, used by the TV "Recent" sub-tab. Series ids are kept
+// in query order.
+func (h *Handler) recentTVSeries(ctx context.Context, scope libScope, query string, limit int) ([]tvSeriesRow, error) {
+	q, args := scope.scoped(query)
+	rows, err := h.db.QueryContext(ctx, q, append(args, limit)...)
 	if err != nil {
 		return nil, err
 	}
@@ -305,26 +307,28 @@ FROM (
     SELECT i.series_id, COUNT(*) AS ep_count, MIN(i.guessed_title) AS title
     FROM tv_series_identities i
     JOIN tv_series_files f ON f.id = i.file_id
-    WHERE i.status = 'matched' AND i.provider IN ('tmdb', 'local') AND i.series_id != ''
+    WHERE i.status = 'matched' AND i.provider IN ('tmdb', 'local') AND i.series_id != ''/*libscope*/
     GROUP BY i.series_id
   ) sub
   LEFT JOIN tv_series_metadata_cache c
     ON c.entity_key = 'show:' || sub.series_id AND c.lang = 'en'
 ) s`
 
-// loadTVSeriesList returns one page of the matched (watchable) series, sorted by
-// name in SQL, plus a count of distinct unmatched titles (surfaced as a "needs
-// matching" banner, not rendered inline).
-func (h *Handler) loadTVSeriesList(ctx context.Context, page int) ([]tvSeriesRow, pageNav, int, error) {
+// loadTVSeriesList returns one page of the matched (watchable) series in the
+// libraries in scope, sorted by name in SQL, plus a count of distinct
+// unmatched titles (surfaced as a "needs matching" banner, not rendered
+// inline). base is the page the pager links to.
+func (h *Handler) loadTVSeriesList(ctx context.Context, scope libScope, page int, base string) ([]tvSeriesRow, pageNav, int, error) {
 	var total int
-	if err := h.db.QueryRowContext(ctx, "SELECT COUNT(*) "+tvSeriesListBase).Scan(&total); err != nil {
+	countQ, args := scope.scoped("SELECT COUNT(*) " + tvSeriesListBase)
+	if err := h.db.QueryRowContext(ctx, countQ, args...).Scan(&total); err != nil {
 		return nil, pageNav{}, 0, err
 	}
-	nav, offset := paginate(page, total, "/tv")
+	nav, offset := paginate(page, total, base)
 
-	rows, err := h.db.QueryContext(ctx,
-		"SELECT s.series_id, s.ep_count, s.name, s.poster_path, s.first_air "+tvSeriesListBase+
-			" ORDER BY lower(s.name), s.series_id LIMIT ? OFFSET ?", listPageSize, offset)
+	listQ, args := scope.scoped("SELECT s.series_id, s.ep_count, s.name, s.poster_path, s.first_air " + tvSeriesListBase +
+		" ORDER BY lower(s.name), s.series_id LIMIT ? OFFSET ?")
+	rows, err := h.db.QueryContext(ctx, listQ, append(args, listPageSize, offset)...)
 	if err != nil {
 		return nil, pageNav{}, 0, err
 	}
@@ -351,13 +355,14 @@ func (h *Handler) loadTVSeriesList(ctx context.Context, page int) ([]tvSeriesRow
 	}
 
 	var unmatched int
-	_ = h.db.QueryRowContext(ctx, `
+	unmatchedQ, args := scope.scoped(`
 SELECT COUNT(*) FROM (
   SELECT 1 FROM tv_series_identities i
   JOIN tv_series_files f ON f.id = i.file_id
-  WHERE i.status = 'unmatched' AND i.guessed_title != ''
+  WHERE i.status = 'unmatched' AND i.guessed_title != ''/*libscope*/
   GROUP BY lower(i.guessed_title)
-)`).Scan(&unmatched)
+)`)
+	_ = h.db.QueryRowContext(ctx, unmatchedQ, args...).Scan(&unmatched)
 	if folders, err := h.unidentifiedFolders(ctx, 0, ""); err == nil {
 		unmatched += len(folders)
 	}

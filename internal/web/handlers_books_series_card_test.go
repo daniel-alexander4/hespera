@@ -181,7 +181,7 @@ func TestRecentlyAddedBooksGroupsASeries(t *testing.T) {
 	if _, err := db.Exec("UPDATE books SET created_at = datetime('2026-01-01', '+' || id || ' minutes')"); err != nil {
 		t.Fatal(err)
 	}
-	cards, err := h.loadBookRecentlyAdded(context.Background(), 2)
+	cards, err := h.loadBookRecentlyAdded(context.Background(), allLibraries, 2)
 	if err != nil {
 		t.Fatal(err)
 	}

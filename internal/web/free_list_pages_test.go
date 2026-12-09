@@ -63,10 +63,10 @@ func serveBody(t *testing.T, h *Handler, target string) string {
 }
 
 func TestTextbooksListView(t *testing.T) {
-	h, fake, root := readyTextbooksHandler(t)
+	h, fake, _ := readyTextbooksHandler(t)
 	// Biology is downloading: its row says so, like its card.
 	bio, _ := h.openstax.Book("biology-2e")
-	base, err := textbookBase(bookLibrary{Root: root}, bio)
+	base, err := textbookBase(bookLibrary{Root: tbRoot(h)}, bio)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestSheetMusicListViewIMSLP(t *testing.T) {
 }
 
 func TestComicsListView(t *testing.T) {
-	h, root := realTemplateHandler(t)
+	h, _ := realTemplateHandler(t)
 	fake := &fakeComics{}
 	h.comicsSrc = fake
 	if _, err := h.episodes.Replace([]byte(`[
@@ -228,7 +228,11 @@ func TestComicsListView(t *testing.T) {
 	}
 	// Episode 3 is already in the library.
 	eps := h.episodes.Episodes()
-	dst, err := episodeDestination(bookLibrary{Root: root}, eps[2])
+	lib, err := h.openLibrary(context.Background(), "comics", "books")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst, err := episodeDestination(lib, eps[2])
 	if err != nil {
 		t.Fatal(err)
 	}

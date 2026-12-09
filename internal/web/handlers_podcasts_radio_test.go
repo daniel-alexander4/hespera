@@ -344,11 +344,17 @@ func TestRadioPage(t *testing.T) {
 	// It is a Free Resources collection: a tile on the hub, and the Free
 	// Resources tab bar on its page with itself active. (The hub test finds
 	// free tabs by their /setup route, and this one has none.)
-	if !strings.Contains(get("/free"), `<a href="/podcasts/radio" class="card">`) {
+	if !strings.Contains(get("/free"), `<a href="/free/radio" class="card">`) {
 		t.Fatal("/free has no Old-time radio tile")
 	}
-	if !strings.Contains(get("/podcasts/radio"), `<a class="subtab active" href="/podcasts/radio" aria-current="page">Old-time radio</a>`) {
+	page := get("/podcasts/radio")
+	if !strings.Contains(page, `<a class="subtab active" href="/free/radio" aria-current="page">Old-time radio</a>`) {
 		t.Fatal("the page's Free Resources tab bar doesn't mark it")
+	}
+	// Its own row: Following (the collection's home) and Browse (this page).
+	if !strings.Contains(page, `<a class="subtab" href="/free/radio">Following</a>`) ||
+		!strings.Contains(page, `<a class="subtab active" href="/podcasts/radio" aria-current="page">Browse</a>`) {
+		t.Fatal("the page's Following / Browse row is missing or doesn't mark Browse")
 	}
 
 	radio.shows, radio.searchErr = nil, fmt.Errorf("down")

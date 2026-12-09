@@ -37,10 +37,11 @@ func TestFreeAudiobooksListViewSortsTheWholeSearch(t *testing.T) {
 		{ID: "odyssey_librivox", Title: "The Odyssey", Author: "Homer", Year: "2010", Downloads: 12},
 	}
 	// Faust is being added; The Odyssey is already in the library.
-	libs, err := h.librariesOfType(context.Background(), "audiobooks")
-	if err != nil || len(libs) != 1 {
-		t.Fatal(libs, err)
+	lib, ok, err := h.findOpenLibrary(context.Background(), "audiobooks", "audiobooks")
+	if err != nil || !ok {
+		t.Fatal(lib, ok, err)
 	}
+	libs := []bookLibrary{lib}
 	dst, _ := librivoxDestination(libs[0], fake.books[1])
 	if !h.claimFreeAdd(dst) {
 		t.Fatal("claim")

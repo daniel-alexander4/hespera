@@ -456,7 +456,7 @@ WHERE f.abs_path=?`, path).Scan(&r.isExtra, &r.title, &r.category, &r.identT, &r
 	}
 
 	// The count walk must agree with the ingest walk (progress totals).
-	if n := CountEligibleVideoFiles(root); n != 4 {
+	if n := CountEligibleVideoFiles(root, nil); n != 4 {
 		t.Fatalf("CountEligibleVideoFiles = %d, want 4", n)
 	}
 

@@ -93,7 +93,7 @@ func TestContinueWatchingMerged(t *testing.T) {
 	if len(got) != 1 || got[0].Kind != "movie" {
 		t.Fatalf("fully-watched series should drop off home continue-watching, got %+v", got)
 	}
-	recent, err := h.recentTVSeries(ctx, tvRecentlyWatchedQuery, 12)
+	recent, err := h.recentTVSeries(ctx, allLibraries, tvRecentlyWatchedQuery, 12)
 	if err != nil {
 		t.Fatal(err)
 	}

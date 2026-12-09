@@ -63,7 +63,11 @@ Every scanner follows the same disk→DB reconciliation shape:
    (`music.IsAudioExt` / `video.IsVideoExt`); dot-prefixed files are skipped
    (AppleDouble, a crash-orphaned `.hespera-repair-*` temp). An unreadable
    subfolder is logged and skipped (`pathguard.WalkErrSkip`) instead of
-   aborting the scan; only an error on the root itself aborts.
+   aborting the scan; only an error on the root itself aborts. A folder that is
+   **another library's root** is never walked (`internal/libroots`) — roots may
+   nest (Open Media inside a library at the media folder; the Classic film
+   shorts library inside Classic films), and each file belongs to exactly one
+   library: the innermost.
 3. **Upsert per file** — `INSERT ... ON CONFLICT(library_id, abs_path) DO UPDATE`.
    New path → new row. Existing path → file facts refreshed.
    - **Change detection**: an unchanged file (same `file_size_bytes` *and*
@@ -320,6 +324,17 @@ and drop per-file state the *file* itself doesn't carry. Each scanner runs a
 |---|---|---|
 | Music (`relinkMovedTracks`) | `(file_size_bytes, checksum_sha256)` | `play_history`, `lyrics_cache`, `playlist_tracks` |
 | TV (`relinkMovedFiles` / `transferFileState`) | `(file_size_bytes, mtime_unix)` | `matched`/`skipped` `tv_series_identities`, `tv_playback_progress` |
+
+**Moves between libraries** are outside every scanner's reach (relink pairs rows
+within one library). The one that exists — the v0.68.0 boot move of the free
+collections' old folders into Open Media (`internal/web/open_media.go`,
+`moveToOpenMedia`) — therefore renames each file itself and **updates its row in
+place** (same id, new `library_id` + `abs_path`), so every per-file state keyed
+by the row id stays: progress, identities and local shows, skip segments, a
+book's chosen cover. It defers when a library folder is missing or empty, never
+overwrites, and runs once (marker `open_media_moved`). Derived caches keyed by
+path (HLS segments, trickplay sprites) regenerate under the new path; the old
+ones age out through their usual sweeps.
 
 **Known residual gap**: a TV move that rewrites `mtime` (`cp`, some sync tools)
 is not detected → falls back to prune-and-recreate (auto-match re-derives, but

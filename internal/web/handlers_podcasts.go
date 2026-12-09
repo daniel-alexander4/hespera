@@ -108,7 +108,8 @@ func (h *Handler) podcastsHome(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	rows, err := h.loadPodcasts(r.Context())
+	// Old-time radio shows are followed on their own page (Free Resources).
+	rows, err := h.loadPodcasts(r.Context(), false)
 	if err != nil {
 		httpError(w, 500, "internal server error", "db query failed", "handler", "podcastsHome", "err", err)
 		return
@@ -120,12 +121,19 @@ func (h *Handler) podcastsHome(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (h *Handler) loadPodcasts(ctx context.Context) ([]podcastRow, error) {
+// loadPodcasts is the followed shows: old-time radio's (source 'archive') when
+// radio is set, every other show when not.
+func (h *Handler) loadPodcasts(ctx context.Context, radio bool) ([]podcastRow, error) {
+	op := "!="
+	if radio {
+		op = "="
+	}
 	rows, err := h.db.QueryContext(ctx, `
 SELECT p.id, p.title, p.author, p.image_url, p.last_error,
        (SELECT COUNT(*) FROM podcast_episodes e WHERE e.podcast_id = p.id)
 FROM podcasts p
-ORDER BY lower(p.title)`)
+WHERE p.source `+op+` ?
+ORDER BY lower(p.title)`, podcastSourceArchive)
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +161,7 @@ func (h *Handler) podcastExplore(w http.ResponseWriter, r *http.Request) {
 	}
 	term := strings.TrimSpace(r.URL.Query().Get("q"))
 
-	subs, err := h.loadPodcasts(r.Context())
+	subs, err := h.loadPodcasts(r.Context(), false)
 	if err != nil {
 		httpError(w, 500, "internal server error", "db query failed", "handler", "podcastExplore", "err", err)
 		return

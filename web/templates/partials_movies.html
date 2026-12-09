@@ -8,3 +8,19 @@
   <a class="subtab{{if eq . "free"}} active{{end}}" href="/movies/free"{{if eq . "free"}} aria-current="page"{{end}}>Free movies</a>
 </nav>
 {{end}}
+
+{{/* Movie cards, factored out so the full page and the ?grid=1 fragment render
+     identical markup. `.` is the movies slice. */}}
+{{define "movie-cards"}}
+{{range .}}
+<a href="/movie/{{.TMDBID}}" class="band-album-card band-album-card--poster">
+  <div class="band-album-art">
+    <img src="/art/movie/poster/{{.TMDBID}}" alt="{{.Title}}" loading="lazy" />
+  </div>
+  <div class="band-album-meta">
+    <div class="artist-card-name">{{.Title}}</div>
+    {{if .Year}}<div class="artist-card-stats">{{.Year}}</div>{{end}}
+  </div>
+</a>
+{{end}}
+{{end}}

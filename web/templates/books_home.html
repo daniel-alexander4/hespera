@@ -17,23 +17,3 @@
 {{end}}
 {{if .Library}}{{template "books-upload" .}}{{end}}
 {{end}}
-
-{{/* Book cards, factored out so the full page and the ?grid=1 fragment render
-     identical markup. */}}
-{{define "book-cards"}}
-{{range .Cards}}
-<a href="{{.Href}}" class="band-album-card band-album-card--poster book-card{{if .Episodes}} book-card--series{{end}}" title="{{.Title}}{{if .Author}} · {{.Author}}{{end}}">
-  <div class="band-album-art">
-    {{if .HasThumb}}
-    <img src="/art/book/{{.ID}}" alt="{{.Title}}" loading="lazy" />
-    {{else}}
-    <div class="album-art-ph">{{template "icon-book"}}</div>
-    {{end}}
-  </div>
-  <div class="band-album-meta">
-    <div class="artist-card-name">{{.Title}}</div>
-    {{if .Episodes}}<div class="artist-card-stats">{{.Episodes}} episodes</div>{{else if .Author}}<div class="artist-card-stats">{{.Author}}</div>{{end}}
-  </div>
-</a>
-{{end}}
-{{end}}

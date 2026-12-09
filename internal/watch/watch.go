@@ -244,16 +244,21 @@ func (s *Service) handleEvent(ev fsnotify.Event) {
 	s.bump(libID)
 }
 
-// libraryFor maps an event path to the library whose root contains it.
+// libraryFor maps an event path to the library whose root contains it — the
+// innermost one, since roots may nest (an Open Media library inside a user's
+// library at the media folder), and a scanner never walks into another
+// library's root.
 func (s *Service) libraryFor(path string) (int64, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var bestID int64
+	best := ""
 	for id, root := range s.roots {
-		if path == root || strings.HasPrefix(path, root+string(os.PathSeparator)) {
-			return id, root
+		if (path == root || strings.HasPrefix(path, root+string(os.PathSeparator))) && len(root) > len(best) {
+			bestID, best = id, root
 		}
 	}
-	return 0, ""
+	return bestID, best
 }
 
 // hiddenSegment reports whether any element of a root-relative path is

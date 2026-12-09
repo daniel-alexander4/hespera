@@ -174,13 +174,14 @@ func newFreeShowsHandler(t *testing.T, withLibrary bool) (*Handler, *fakeOCW, *f
 	h.ocwSrc, h.prelingerSrc = o, p
 	// No item has a picture unless a test gives it one; nothing goes live.
 	h.freeArtSrc = &fakeCovers{bodies: map[string][]byte{}}
-	root := filepath.Join(h.cfg.MediaRoot, "TV")
+	// The Open Media folder: courses land in its College Courses library,
+	// Prelinger's films in Archive Films (Set up makes each).
+	root := filepath.Join(h.cfg.MediaRoot, openMediaDir)
 	if withLibrary {
-		if err := os.MkdirAll(root, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := h.createLibrary(context.Background(), "TV", "tv", root); err != nil {
-			t.Fatal(err)
+		for _, key := range []string{"ocw", "prelinger"} {
+			if _, err := h.ensureOpenLibrary(context.Background(), key, "tv"); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	return h, o, p, root
@@ -248,22 +249,29 @@ func postFreeShows(t *testing.T, h *Handler, path string, form url.Values) (int,
 func TestFreeShowsSetupCreatesTheLibraryAndContactsNothing(t *testing.T) {
 	h, o, p, root := newFreeShowsHandler(t, false)
 	code, body := getPage(t, h, "/tv/free")
-	if code != 200 || !strings.Contains(body, `action="/tv/free/setup"`) || !strings.Contains(body, root) {
+	if code != 200 || !strings.Contains(body, `action="/tv/free/setup"`) || !strings.Contains(body, filepath.Join(openMediaDir, "College Courses")) {
 		t.Fatalf("setup page %d: %s", code, body)
 	}
 	if len(o.searches)+len(p.searches) != 0 {
 		t.Fatal("the setup page searched archive.org")
 	}
-	req := httptest.NewRequest(http.MethodPost, "/tv/free/setup", strings.NewReader(url.Values{"back": {"/tv/free?src=prelinger"}}.Encode()))
+	req := httptest.NewRequest(http.MethodPost, "/tv/free/setup", strings.NewReader(url.Values{"back": {"/tv/free?src=prelinger"}, "src": {"prelinger"}}.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
 	h.Router().ServeHTTP(rec, req)
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/tv/free?src=prelinger" {
 		t.Fatalf("setup answered %d → %q", rec.Code, rec.Header().Get("Location"))
 	}
-	libs, err := h.librariesOfType(context.Background(), "tv")
-	if err != nil || len(libs) != 1 || libs[0].Root != root {
-		t.Fatalf("libraries %+v, %v", libs, err)
+	// Prelinger's Set up makes the Archive films library, and only it.
+	lib, ok, err := h.findOpenLibrary(context.Background(), "prelinger", "tv")
+	if err != nil || !ok || lib.Root != filepath.Join(root, "Archive Films") {
+		t.Fatalf("archive films library %+v %v, %v", lib, ok, err)
+	}
+	if _, ok, _ := h.findOpenLibrary(context.Background(), "ocw", "tv"); ok {
+		t.Fatal("Prelinger's Set up made the College courses library too")
+	}
+	if libs, _ := h.librariesOfType(context.Background(), "tv"); len(libs) != 0 {
+		t.Fatalf("Set up made a library of the user's own: %+v", libs)
 	}
 	// And the TV page offers the tab.
 	if _, body := getPage(t, h, "/tv"); !strings.Contains(body, `href="/tv/free"`) {
@@ -313,7 +321,7 @@ func TestCourseAddLandsEveryLectureInOrderAsOneShow(t *testing.T) {
 	if a := waitCourse(t, h, courseStateKey("ocw", course1806)); a.Err != "" || a.Done != 3 || a.Failed != 0 {
 		t.Fatalf("add ended %+v", a)
 	}
-	dir := filepath.Join(root, "MIT OpenCourseWare", "MIT 18.06 Linear Algebra, Spring 2005 [MIT18.06S05_MP4]")
+	dir := filepath.Join(root, "College Courses", "MIT OpenCourseWare", "MIT 18.06 Linear Algebra, Spring 2005 [MIT18.06S05_MP4]")
 	sid := h.localShowNamed(context.Background(), "MIT 18.06 Linear Algebra, Spring 2005")
 	if sid == "" {
 		t.Fatal("no local show for the course")
@@ -379,7 +387,7 @@ func TestCourseAddRefusesABadLectureAndTheRestStillLand(t *testing.T) {
 	if a.Failed != 1 || !strings.Contains(a.Err, "1 of 3 lectures") || !strings.Contains(a.Err, "doesn't match") {
 		t.Fatalf("add ended %+v", a)
 	}
-	dir := filepath.Join(root, "MIT OpenCourseWare", "MIT 18.06 Linear Algebra, Spring 2005 [MIT18.06S05_MP4]")
+	dir := filepath.Join(root, "College Courses", "MIT OpenCourseWare", "MIT 18.06 Linear Algebra, Spring 2005 [MIT18.06S05_MP4]")
 	if _, err := os.Stat(filepath.Join(dir, "02 - 2. Elimination with Matrices.mp4")); err == nil {
 		t.Fatal("a lecture that failed its checksum was kept")
 	}
@@ -463,7 +471,7 @@ func TestFilmAddJoinsOnePrelingerShowByYear(t *testing.T) {
 	if got != "1946 - Doctor in Industry [Doctorin1946].mp4@1 | 1953 - Health Your Posture [HealthYo1953].mp4@2" {
 		t.Fatalf("episodes %s", got)
 	}
-	if b, _ := os.ReadFile(filepath.Join(root, "Prelinger Archives", "1946 - Doctor in Industry [Doctorin1946].mp4")); string(b) != string(p.bodies["Doctorin1946/Doctorin1946.mp4"]) {
+	if b, _ := os.ReadFile(filepath.Join(root, "Archive Films", "1946 - Doctor in Industry [Doctorin1946].mp4")); string(b) != string(p.bodies["Doctorin1946/Doctorin1946.mp4"]) {
 		t.Fatal("the film isn't the archive's H.264 copy")
 	}
 	if _, body := getPage(t, h, "/tv/free?src=prelinger"); strings.Count(body, "Watch") < 2 || strings.Contains(body, `action="/tv/free/film/add"`) {
@@ -481,7 +489,7 @@ func TestFilmAddRefusesABadDownloadAndAnyOtherItem(t *testing.T) {
 	if code, res := postFreeShows(t, h, "/tv/free/film/add", url.Values{"id": {"Doctorin1946"}}); code != http.StatusBadGateway || !strings.Contains(res.Message, "doesn't match") {
 		t.Fatalf("bad download answered %d %+v", code, res)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(root, "Prelinger Archives")); len(entries) != 0 {
+	if entries, _ := os.ReadDir(filepath.Join(root, "Archive Films")); len(entries) != 0 {
 		t.Fatalf("left behind: %v", entries)
 	}
 	if code, _ := postFreeShows(t, h, "/tv/free/film/add", url.Values{"id": {"Other1950"}}); code != http.StatusNotFound {

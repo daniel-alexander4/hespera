@@ -67,12 +67,10 @@ func newOpenMoviesHandler(t *testing.T, withLibrary bool) (*Handler, *fakeLibriv
 	<-h.displayBootDone
 	fake := &fakeLibrivox{bodies: map[string][]byte{}}
 	h.openMovieSrc = fake
-	root := filepath.Join(h.cfg.MediaRoot, "Movies")
+	// The Open movies library, under Open Media (Set up makes it).
+	root := filepath.Join(h.cfg.MediaRoot, openMediaDir, "Open Movies")
 	if withLibrary {
-		if err := os.MkdirAll(root, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := h.createLibrary(context.Background(), "Movies", "movies", root); err != nil {
+		if _, err := h.ensureOpenLibrary(context.Background(), "movies", "movies"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -94,9 +92,15 @@ func TestFreeMoviesSetupCreatesTheLibraryAndContactsNothing(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("setup = %d", rec.Code)
 	}
-	libs, err := h.librariesOfType(context.Background(), "movies")
-	if err != nil || len(libs) != 1 || libs[0].Root != filepath.Join(h.cfg.MediaRoot, "Movies") {
-		t.Fatalf("libraries = %+v %v", libs, err)
+	lib, ok, err := h.findOpenLibrary(context.Background(), "movies", "movies")
+	if err != nil || !ok || lib.Root != filepath.Join(h.cfg.MediaRoot, openMediaDir, "Open Movies") {
+		t.Fatalf("open movies library = %+v %v %v", lib, ok, err)
+	}
+	if st, err := os.Stat(lib.Root); err != nil || !st.IsDir() {
+		t.Fatalf("folder not created: %v", err)
+	}
+	if libs, _ := h.librariesOfType(context.Background(), "movies"); len(libs) != 0 {
+		t.Fatalf("Set up made a library of the user's own: %+v", libs)
 	}
 	if fake.downloadCount() != 0 {
 		t.Fatal("setup reached the Internet Archive")
@@ -146,7 +150,7 @@ func TestFreeMoviesAddSavesScansAndListsTheFilm(t *testing.T) {
 	if code != http.StatusOK || !res.OK || res.State != "added" || res.BookID == 0 {
 		t.Fatalf("add = %d %+v", code, res)
 	}
-	dst := filepath.Join(root, openmovies.Folder, "Big Buck Bunny (2008).mp4")
+	dst := filepath.Join(root, "Big Buck Bunny (2008).mp4")
 	if _, err := os.Stat(dst); err != nil {
 		t.Fatalf("film not saved: %v", err)
 	}
@@ -158,7 +162,7 @@ func TestFreeMoviesAddSavesScansAndListsTheFilm(t *testing.T) {
 	if res.Href != "/movie/player?file="+strconv.FormatInt(res.BookID, 10) || !strings.Contains(res.Message, "TMDB key") {
 		t.Fatalf("result = %+v", res)
 	}
-	entries, _ := os.ReadDir(filepath.Join(root, openmovies.Folder))
+	entries, _ := os.ReadDir(root)
 	if len(entries) != 1 {
 		t.Fatalf("Blender folder holds %d entries, want just the film", len(entries))
 	}
@@ -183,7 +187,7 @@ func TestFreeMoviesAddRefusesADownloadThatDoesntMatchThePin(t *testing.T) {
 	if code != http.StatusBadGateway || res.OK || !strings.Contains(res.Message, "doesn't match") {
 		t.Fatalf("altered add = %d %+v", code, res)
 	}
-	entries, _ := os.ReadDir(filepath.Join(root, openmovies.Folder))
+	entries, _ := os.ReadDir(root)
 	if len(entries) != 0 {
 		t.Fatalf("an altered download left %d entries behind", len(entries))
 	}
@@ -211,7 +215,7 @@ func TestFreeMoviesAddOutlivesTheRequestAndRunsOnce(t *testing.T) {
 	if res := <-done; !res.OK {
 		t.Fatalf("add didn't survive its request: %+v", res)
 	}
-	if _, err := os.Stat(filepath.Join(root, openmovies.Folder, "Big Buck Bunny (2008).mp4")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "Big Buck Bunny (2008).mp4")); err != nil {
 		t.Fatalf("film not saved: %v", err)
 	}
 }

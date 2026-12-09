@@ -163,12 +163,11 @@ func (h *Handler) booksSheet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	libs, err := h.bookLibraries(ctx)
+	target, err := h.openLibrary(ctx, "sheet", "books")
 	if err != nil {
-		httpError(w, 500, "internal server error", "load book libraries failed", "handler", "booksSheet", "err", err)
+		httpError(w, 500, "internal server error", "load sheet music library failed", "handler", "booksSheet", "err", err)
 		return
 	}
-	target, hasLib := h.freeTarget(ctx, libs)
 	q := readSheetQuery(r)
 	job := h.mutopiaJob(ctx)
 	cat := h.sheetCatalog.Catalog()
@@ -180,16 +179,13 @@ func (h *Handler) booksSheet(w http.ResponseWriter, r *http.Request) {
 		"Error":      r.URL.Query().Get("error"),
 		"Added":      uploadAdded(r),
 		"Back":       sheetBackURL(r),
+		"SaveTo":     openSaveTo("sheet", "books"),
 	}
-	if !hasLib || cat == nil {
-		data["NeedsLibrary"] = !hasLib
-		data["DefaultFolder"] = filepath.Join(h.cfg.MediaRoot, "Books")
-		data["MediaRoot"] = h.cfg.MediaRoot
-		data["Library"] = target
+	if cat == nil {
 		switch {
-		case hasLib && job.Active:
+		case job.Active:
 			data["CatalogPending"] = true
-		case job.Failed && hasLib:
+		case job.Failed:
 			data["Error"] = job.Error
 			data["NeedsSetup"] = true
 		default:
@@ -202,8 +198,6 @@ func (h *Handler) booksSheet(w http.ResponseWriter, r *http.Request) {
 	if time.Since(h.sheetCatalog.RefreshedAt()) > gutenbergCatalogMaxAge {
 		h.enqueueMutopiaRefresh(ctx, "user")
 	}
-	data["Library"] = target
-	data["Libraries"] = libs
 	data["CatalogDate"] = h.sheetCatalog.RefreshedAt().Format("2 Jan 2006")
 	data["CatalogRefreshing"] = job.Active
 	data["Incoming"] = h.incomingTray(r, intakeSheet.Key)
@@ -495,16 +489,8 @@ func (h *Handler) booksSheetIMSLP(w http.ResponseWriter, r *http.Request) {
 		"Error":      r.URL.Query().Get("error"),
 		"Added":      uploadAdded(r),
 	}
-	libs, err := h.bookLibraries(ctx)
-	if err != nil {
-		httpError(w, 500, "internal server error", "load book libraries failed", "handler", "booksSheetIMSLP", "err", err)
-		return
-	}
-	if lib, ok := h.freeTarget(ctx, libs); ok {
-		data["Library"] = lib
-		data["HasLibrary"] = true
-		data["Incoming"] = h.incomingTray(r, intakeSheet.Key)
-	}
+	data["SaveTo"] = openSaveTo("sheet", "books")
+	data["Incoming"] = h.incomingTray(r, intakeSheet.Key)
 	tctx, cancel := context.WithTimeout(ctx, imslpTimeout)
 	defer cancel()
 	files, err := h.sheetClient().IMSLPWork(tctx, title)
@@ -549,21 +535,14 @@ func (h *Handler) booksSheetIMSLP(w http.ResponseWriter, r *http.Request) {
 
 // --- actions -----------------------------------------------------------------
 
-// booksSheetSetup is the tab's one-press start: the Books library if there is
-// none, then Mutopia's catalog.
+// booksSheetSetup is the tab's one-press start: Mutopia's catalog. The Sheet
+// music library is made by the first Add.
 func (h *Handler) booksSheetSetup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
 	ctx := r.Context()
-	if msg, err := h.ensureBooksLibrary(ctx, r.FormValue("folder")); err != nil {
-		httpError(w, 500, "internal server error", "create books library failed", "handler", "booksSheetSetup", "err", err)
-		return
-	} else if msg != "" {
-		http.Redirect(w, r, sheetBack(r, msg), http.StatusSeeOther)
-		return
-	}
 	if !h.sheetCatalog.Ready() {
 		h.enqueueMutopiaRefresh(ctx, "user")
 	}
@@ -623,14 +602,10 @@ func (h *Handler) addSheetPiece(ctx context.Context, rawID string) (addResult, i
 	if !ok {
 		return fail(http.StatusNotFound, "That piece isn't in the Mutopia catalog.")
 	}
-	libs, err := h.bookLibraries(ctx)
+	lib, err := h.ensureOpenLibrary(ctx, "sheet", "books")
 	if err != nil {
-		slog.Error("mutopia add: load libraries failed", "err", err)
-		return fail(http.StatusInternalServerError, "Couldn't read your libraries.")
-	}
-	lib, ok := h.freeTarget(ctx, libs)
-	if !ok {
-		return fail(http.StatusConflict, "Set up a Books library first.")
+		slog.Error("mutopia add: sheet music library", "err", err)
+		return fail(http.StatusInternalServerError, "Couldn't make the Sheet music library: "+err.Error())
 	}
 	dst, err := sheetDestination(lib, p)
 	if err != nil {

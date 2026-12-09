@@ -1,0 +1,102 @@
+{{define "content"}}
+{{/* One free collection's own page (handlers_free_home.go): what has been
+     added from it, read from its Open Media library. Recent / Added / Browse,
+     Browse being the catalog page. */}}
+{{template "free-tabs-bar" .Col.Key}}
+{{template "free-collection-tabs" .Tabs}}
+
+{{if eq .Col.Key "radio"}}
+{{if .Podcasts}}
+<div class="band-albums-grid podcast-grid">
+  {{template "podcast-cards" .Podcasts}}
+</div>
+{{else}}
+<div class="empty-state"><p>No shows followed yet. <a href="{{.Col.Href}}">Browse {{.Col.Name}}</a> to follow one.</p></div>
+{{end}}
+
+{{else if .Empty}}
+<div class="empty-state"><p>Nothing added from {{.Col.Name}} yet. <a href="{{.Col.Href}}">Browse {{.Col.Name}}</a> to add some.</p></div>
+
+{{else if eq .Tab "recent"}}
+{{if .MovieWatching}}
+<h3 class="section-title">Continue Watching</h3>
+<div class="home-carousel-row">{{template "movie-cards" .MovieWatching}}</div>
+{{end}}
+{{if .TVWatching}}
+<h3 class="section-title">Continue Watching{{if .MovieWatching}} Shows{{end}}</h3>
+<div class="home-carousel-row">
+  {{range .TVWatching}}
+  <a href="/tv/season/?series={{.SeriesID}}&season={{.SeasonNumber}}" class="band-album-card band-album-card--poster">
+    <div class="band-album-art">
+      {{if .PosterPath}}<img src="/art/tv/poster/{{.SeriesID}}" alt="{{.Name}}" loading="lazy" />{{else}}<div class="album-art-ph">{{template "icon-tv"}}</div>{{end}}
+    </div>
+    <div class="band-album-meta">
+      <div class="artist-card-name">{{.Name}}</div>
+      {{if .Year}}<div class="artist-card-stats">{{.Year}}</div>{{end}}
+    </div>
+  </a>
+  {{end}}
+</div>
+{{end}}
+{{if .MovieAdded}}
+<h3 class="section-title">Recently Added</h3>
+<div class="home-carousel-row">{{template "movie-cards" .MovieAdded}}</div>
+{{end}}
+{{if .TVAdded}}
+<h3 class="section-title">Recently Added{{if .MovieAdded}} Shows{{end}}</h3>
+<div class="home-carousel-row">
+  {{range .TVAdded}}
+  <a href="/tv/series/{{.SeriesID}}" class="band-album-card band-album-card--poster">
+    <div class="band-album-art">
+      {{if .PosterPath}}<img src="/art/tv/poster/{{.SeriesID}}" alt="{{.Name}}" loading="lazy" />{{else}}<div class="album-art-ph">{{template "icon-tv"}}</div>{{end}}
+    </div>
+    <div class="band-album-meta">
+      <div class="artist-card-name">{{.Name}}</div>
+      {{if .Year}}<div class="artist-card-stats">{{.Year}}</div>{{end}}
+    </div>
+  </a>
+  {{end}}
+</div>
+{{end}}
+{{with .BooksAdded}}{{if .Cards}}
+<h3 class="section-title">Recently Added</h3>
+<div class="home-carousel-row">{{template "book-cards" .}}</div>
+{{end}}{{end}}
+{{with .AudiobooksAdded}}{{if .Cards}}
+<h3 class="section-title">Recently Added</h3>
+<div class="home-carousel-row">{{template "audiobook-cards" .}}</div>
+{{end}}{{end}}
+
+{{else}}
+{{if .MovieUnmatched}}
+<p class="form-help"><a href="/movies/match/review" class="btn btn-sm">{{.MovieUnmatched}} film{{if ne .MovieUnmatched 1}}s{{end}} need matching →</a></p>
+{{end}}
+{{if .MoviesPage}}
+{{if .Movies}}
+<div class="band-albums-grid" data-grid-pager data-page="{{.MoviesPage.Page}}" data-total-pages="{{.MoviesPage.TotalPages}}">
+  {{template "movie-cards" .Movies}}
+</div>
+{{template "grid-pager" .MoviesPage}}
+{{end}}
+{{if .Series}}
+<h3 class="section-title">Shorts and reels</h3>
+<div class="band-albums-grid">{{template "tv-cards" .Series}}</div>
+{{end}}
+{{else if .SeriesPage}}
+<div class="band-albums-grid" data-grid-pager data-page="{{.SeriesPage.Page}}" data-total-pages="{{.SeriesPage.TotalPages}}">
+  {{template "tv-cards" .Series}}
+</div>
+{{template "grid-pager" .SeriesPage}}
+{{else if .BooksPage}}
+<div class="band-albums-grid" data-grid-pager data-page="{{.BooksPage.Page}}" data-total-pages="{{.BooksPage.TotalPages}}">
+  {{template "book-cards" .Books}}
+</div>
+{{template "grid-pager" .BooksPage}}
+{{else if .AudiobooksPage}}
+<div class="band-albums-grid audiobook-grid" data-grid-pager data-page="{{.AudiobooksPage.Page}}" data-total-pages="{{.AudiobooksPage.TotalPages}}">
+  {{template "audiobook-cards" .Audiobooks}}
+</div>
+{{template "grid-pager" .AudiobooksPage}}
+{{end}}
+{{end}}
+{{end}}

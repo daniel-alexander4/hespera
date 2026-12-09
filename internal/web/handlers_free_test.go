@@ -34,9 +34,17 @@ func TestFreeResourcesLinksEveryFreeTab(t *testing.T) {
 		return rr.Body.String()
 	}
 	page := html.UnescapeString(get("/free"))
-	hrefs := map[string]bool{}
+	tiles := map[string]bool{}
 	for _, m := range regexp.MustCompile(`<a href="([^"]+)" class="card"`).FindAllStringSubmatch(page, -1) {
-		hrefs[strings.SplitN(m[1], "?", 2)[0]] = true
+		tiles[m[1]] = true
+	}
+	// A tab is reached when it is some collection's catalog page (its Browse)
+	// and the hub links that collection's home.
+	hrefs := map[string]bool{}
+	for _, c := range freeCollections() {
+		if tiles[c.Home()] {
+			hrefs[strings.SplitN(c.Href, "?", 2)[0]] = true
+		}
 	}
 
 	src, err := os.ReadFile("router.go")
@@ -52,51 +60,65 @@ func TestFreeResourcesLinksEveryFreeTab(t *testing.T) {
 			t.Errorf("/free has no tile for the free tab %s", m[1])
 		}
 	}
-	// Every tile leads to a page that answers, and that page sits under Free
-	// Resources in the breadcrumb, whatever its media type.
+	// Every tile leads to the collection's home, and the home and its catalog
+	// page both answer and sit under Free Resources in the breadcrumb,
+	// whatever their media type.
 	crumbs := regexp.MustCompile(`(?s)<nav class="breadcrumb".*?</nav>`)
 	link := regexp.MustCompile(`<a href="([^"]+)">([^<]+)</a>`)
 	// ...and its tab bar is the Free Resources bar: every collection, in hub
 	// order, with exactly this one active.
 	bar := regexp.MustCompile(`(?s)<nav class="subtabs subtabs--wrap" aria-label="Free Resources">.*?</nav>`)
 	tab := regexp.MustCompile(`<a class="subtab( active)?" href="([^"]+)"`)
+	// Each collection's own row: Browse is its catalog page.
+	browse := regexp.MustCompile(`<a class="subtab( active)?" href="([^"]+)"[^>]*>Browse</a>`)
 	var order []string
 	for _, c := range freeCollections() {
-		order = append(order, html.EscapeString(c.Href))
+		order = append(order, html.EscapeString(c.Home()))
 	}
 	for _, s := range freeSections {
 		for _, it := range s.Items {
-			body := get(it.Href)
-			var hrefs, active []string
-			for _, m := range tab.FindAllStringSubmatch(bar.FindString(body), -1) {
-				hrefs = append(hrefs, m[2])
-				if m[1] != "" {
-					active = append(active, m[2])
+			if !tiles[it.Home()] {
+				t.Errorf("/free has no tile linking %s's home %s", it.Name, it.Home())
+			}
+			for _, target := range []string{it.Home(), it.Href} {
+				body := get(target)
+				var hrefs, active []string
+				for _, m := range tab.FindAllStringSubmatch(bar.FindString(body), -1) {
+					hrefs = append(hrefs, m[2])
+					if m[1] != "" {
+						active = append(active, m[2])
+					}
 				}
-			}
-			if strings.Join(hrefs, " ") != strings.Join(order, " ") {
-				t.Errorf("%s tab bar = %v, want every free collection %v", it.Href, hrefs, order)
-			}
-			if len(active) != 1 || active[0] != html.EscapeString(it.Href) {
-				t.Errorf("%s active tab = %v, want only its own", it.Href, active)
-			}
-			nav := crumbs.FindString(body)
-			var trail []string
-			for _, m := range link.FindAllStringSubmatch(nav, -1) {
-				trail = append(trail, m[2]+" "+m[1])
-			}
-			if strings.Join(trail, " › ") != "Home / › Free Resources /free" {
-				t.Errorf("%s breadcrumb = %q, want Home › Free Resources", it.Href, trail)
+				if strings.Join(hrefs, " ") != strings.Join(order, " ") {
+					t.Errorf("%s tab bar = %v, want every free collection's home %v", target, hrefs, order)
+				}
+				if len(active) != 1 || active[0] != html.EscapeString(it.Home()) {
+					t.Errorf("%s active tab = %v, want only its own", target, active)
+				}
+				b := browse.FindStringSubmatch(body)
+				if b == nil || b[2] != html.EscapeString(it.Href) {
+					t.Errorf("%s: Browse tab = %v, want a link to %s", target, b, it.Href)
+				} else if (b[1] != "") != (target == it.Href) {
+					t.Errorf("%s: Browse active = %v, want it active on the catalog page only", target, b[1] != "")
+				}
+				nav := crumbs.FindString(body)
+				var trail []string
+				for _, m := range link.FindAllStringSubmatch(nav, -1) {
+					trail = append(trail, m[2]+" "+m[1])
+				}
+				if strings.Join(trail, " › ") != "Home / › Free Resources /free" {
+					t.Errorf("%s breadcrumb = %q, want Home › Free Resources", target, trail)
+				}
 			}
 		}
 	}
 	for _, want := range []string{
 		`<h3 class="section-title">Education</h3>`,
-		`<a href="/tv/free?src=ocw" class="card">`,
-		`<a href="/tv/free?src=prelinger" class="card">`,
+		`<a href="/free/ocw" class="card">`,
+		`<a href="/free/prelinger" class="card">`,
 		// Classic films shares Free movies' setup route, so the router scan
 		// above can't see it.
-		`<a href="/movies/free?src=classic" class="card">`,
+		`<a href="/free/classic" class="card">`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("/free lacks %s", want)

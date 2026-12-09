@@ -79,9 +79,10 @@ func (h *Handler) bookLibraries(ctx context.Context) ([]bookLibrary, error) {
 	return h.librariesOfType(ctx, "books")
 }
 
-// librariesOfType is every library of one type, oldest first.
+// librariesOfType is every one of the user's own libraries of one type,
+// oldest first — never an Open Media one.
 func (h *Handler) librariesOfType(ctx context.Context, libType string) ([]bookLibrary, error) {
-	rows, err := h.db.QueryContext(ctx, "SELECT id, name, root_path FROM libraries WHERE type=? ORDER BY id", libType)
+	rows, err := h.db.QueryContext(ctx, "SELECT id, name, root_path FROM libraries WHERE type=? AND collection='' ORDER BY id", libType)
 	if err != nil {
 		return nil, err
 	}
@@ -335,12 +336,11 @@ func (h *Handler) booksFree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	libs, err := h.bookLibraries(ctx)
+	target, err := h.openLibrary(ctx, "books", "books")
 	if err != nil {
-		httpError(w, 500, "internal server error", "load book libraries failed", "handler", "booksFree", "err", err)
+		httpError(w, 500, "internal server error", "load free books library failed", "handler", "booksFree", "err", err)
 		return
 	}
-	target, hasLib := h.freeTarget(ctx, libs)
 	q := readFreeQuery(r)
 	job := h.gutenbergJob(ctx)
 	ready := h.catalog.Ready()
@@ -353,17 +353,13 @@ func (h *Handler) booksFree(w http.ResponseWriter, r *http.Request) {
 		"Error":      r.URL.Query().Get("error"),
 		"Added":      uploadAdded(r),
 		"Back":       freeBackURL(r),
+		"SaveTo":     openSaveTo("books", "books"),
 	}
-	if !hasLib || !ready {
-		data["NeedsLibrary"] = !hasLib
-		data["DefaultFolder"] = filepath.Join(h.cfg.MediaRoot, "Books")
-		data["MediaRoot"] = h.cfg.MediaRoot
-		data["Library"] = target
-		data["CatalogReady"] = ready
+	if !ready {
 		switch {
-		case hasLib && job.Active:
+		case job.Active:
 			data["CatalogPending"] = true
-		case job.Failed && hasLib:
+		case job.Failed:
 			data["Error"] = job.Error
 			data["NeedsSetup"] = true
 		default:
@@ -380,8 +376,6 @@ func (h *Handler) booksFree(w http.ResponseWriter, r *http.Request) {
 	if time.Since(h.catalog.RefreshedAt()) > gutenbergCatalogMaxAge || h.catalog.NeedsRefill() {
 		h.enqueueCatalogRefresh(ctx, "user")
 	}
-	data["Library"] = target
-	data["Libraries"] = libs
 	data["CatalogDate"] = h.catalog.RefreshedAt().Format("2 Jan 2006")
 	data["CatalogRefreshing"] = job.Active
 
@@ -561,63 +555,18 @@ func booksBack(back, def, msg string) string {
 	return back + sep + "error=" + url.QueryEscape(msg)
 }
 
-// booksFreeSetup is the one-press start: create the Books library (and its
-// folder) if there is none, then fetch the catalog.
+// booksFreeSetup is the one-press start: fetch the catalog. The Free books
+// library is made by the first Add (ensureOpenLibrary).
 func (h *Handler) booksFreeSetup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
 	ctx := r.Context()
-	if msg, err := h.ensureBooksLibrary(ctx, r.FormValue("folder")); err != nil {
-		httpError(w, 500, "internal server error", "create books library failed", "handler", "booksFreeSetup", "err", err)
-		return
-	} else if msg != "" {
-		http.Redirect(w, r, freeBack(r, msg), http.StatusSeeOther)
-		return
-	}
 	if !h.catalog.Ready() {
 		h.enqueueCatalogRefresh(ctx, "user")
 	}
 	http.Redirect(w, r, "/books/free", http.StatusSeeOther)
-}
-
-// ensureBooksLibrary creates a Books library (and its folder) when there is
-// none — the shared first step of the catalog tabs' Set up.
-func (h *Handler) ensureBooksLibrary(ctx context.Context, folder string) (msg string, err error) {
-	return h.ensureLibrary(ctx, "books", "Books", folder)
-}
-
-// ensureLibrary creates a library of libType named name (and its folder)
-// when there is none of that type. folder is the user's choice ("" →
-// <media>/<name>). msg is a refusal to show the user; err is a failure of
-// Hespera's own.
-func (h *Handler) ensureLibrary(ctx context.Context, libType, name, folder string) (msg string, err error) {
-	libs, err := h.librariesOfType(ctx, libType)
-	if err != nil || len(libs) > 0 {
-		return "", err
-	}
-	folder = strings.TrimSpace(folder)
-	if folder == "" {
-		folder = filepath.Join(h.cfg.MediaRoot, name)
-	}
-	folder = filepath.Clean(folder)
-	if !filepath.IsAbs(folder) || !pathguard.WithinRoot(folder, h.cfg.MediaRoot) {
-		return "The folder must be inside your media folder (" + h.cfg.MediaRoot + ").", nil
-	}
-	if err := os.MkdirAll(folder, 0o755); err != nil {
-		return "Couldn't create the folder: " + err.Error(), nil
-	}
-	id, err := h.createLibrary(ctx, name, libType, folder)
-	if err != nil {
-		return "", err
-	}
-	slog.Info("created library", "type", libType, "library_id", id, "root", folder)
-	// The folder may already hold some; list them too.
-	if _, err := h.EnqueueLibraryScan(ctx, id, "user"); err != nil {
-		slog.Warn("scan of new library failed to enqueue", "type", libType, "library_id", id, "err", err)
-	}
-	return "", nil
 }
 
 // booksFreeRefresh re-downloads the catalog now.
@@ -646,32 +595,6 @@ func (h *Handler) booksFreeStatus(w http.ResponseWriter, r *http.Request) {
 		"pending": job.Active,
 		"error":   msg,
 	})
-}
-
-// booksFreeLibrary saves which Books library Add copies into.
-func (h *Handler) booksFreeLibrary(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-	ctx := r.Context()
-	id, _ := strconv.ParseInt(r.FormValue("library"), 10, 64)
-	libs, err := h.bookLibraries(ctx)
-	if err != nil {
-		httpError(w, 500, "internal server error", "load book libraries failed", "handler", "booksFreeLibrary", "err", err)
-		return
-	}
-	for _, l := range libs {
-		if l.ID == id {
-			if err := h.saveAPIKey(ctx, gutenbergLibraryKey, strconv.FormatInt(id, 10)); err != nil {
-				httpError(w, 500, "internal server error", "save library choice failed", "handler", "booksFreeLibrary", "err", err)
-				return
-			}
-			http.Redirect(w, r, freeBack(r, ""), http.StatusSeeOther)
-			return
-		}
-	}
-	http.Redirect(w, r, freeBack(r, "That isn't a Books library."), http.StatusSeeOther)
 }
 
 // addResult is the Add reply the card renders.
@@ -710,14 +633,10 @@ func (h *Handler) addFreeBook(ctx context.Context, rawID string) (addResult, int
 	if err != nil {
 		return fail(http.StatusNotFound, "That book isn't in the catalog.")
 	}
-	libs, err := h.bookLibraries(ctx)
+	lib, err := h.ensureOpenLibrary(ctx, "books", "books")
 	if err != nil {
-		slog.Error("gutenberg add: load libraries failed", "err", err)
-		return fail(http.StatusInternalServerError, "Couldn't read your libraries.")
-	}
-	lib, ok := h.freeTarget(ctx, libs)
-	if !ok {
-		return fail(http.StatusConflict, "Set up a Books library first.")
+		slog.Error("gutenberg add: free books library", "err", err)
+		return fail(http.StatusInternalServerError, "Couldn't make the Free books library: "+err.Error())
 	}
 	dst, err := freeDestination(lib, book)
 	if err != nil {

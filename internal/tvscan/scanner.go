@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"hespera/internal/config"
+	"hespera/internal/libroots"
 	"hespera/internal/pathguard"
 	"hespera/internal/video"
 )
@@ -134,7 +135,9 @@ func (s *Scanner) tvLibraryRoot(ctx context.Context, libraryID int64) (cleanRoot
 // (counting sample clips and nested Sample dirs inflated the total and the
 // progress bar stalled short of 100%). Extras-dir files ARE counted — they
 // ingest as playable extras. Shared by the TV and movie scanners.
-func CountEligibleVideoFiles(root string) int {
+// nested is the other libraries' roots under root (libroots.Nested), never
+// walked.
+func CountEligibleVideoFiles(root string, nested map[string]bool) int {
 	n := 0
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil || d == nil {
@@ -142,6 +145,9 @@ func CountEligibleVideoFiles(root string) int {
 		}
 		if d.IsDir() {
 			if p != root && IsHiddenDir(d.Name()) {
+				return fs.SkipDir
+			}
+			if nested[p] {
 				return fs.SkipDir
 			}
 			if p != root && IsJunkDirName(d.Name()) {
@@ -168,8 +174,14 @@ func CountEligibleVideoFiles(root string) int {
 // folder(s) (rootIsTitle=true — see ClassifyExtra).
 func (s *Scanner) scanTVRoots(ctx context.Context, jobID, libraryID int64, roots []string, rootIsTitle bool) error {
 	totalFiles := 0
+	nested := map[string]bool{}
 	for _, r := range roots {
-		totalFiles += CountEligibleVideoFiles(r)
+		for p := range libroots.Nested(ctx, s.DB, libraryID, r) {
+			nested[p] = true
+		}
+	}
+	for _, r := range roots {
+		totalFiles += CountEligibleVideoFiles(r, nested)
 	}
 	if totalFiles > 0 {
 		_, _ = s.DB.ExecContext(ctx, "UPDATE scan_jobs SET progress_total=? WHERE id=?", totalFiles, jobID)
@@ -191,6 +203,9 @@ func (s *Scanner) scanTVRoots(ctx context.Context, jobID, libraryID int64, roots
 			}
 			if d.IsDir() {
 				if p != walkRoot && IsHiddenDir(d.Name()) {
+					return fs.SkipDir
+				}
+				if libroots.Skip(nested, p, d) {
 					return fs.SkipDir
 				}
 				// Skip sample subdirectories, but only when nested inside the walked

@@ -8,3 +8,25 @@
   <a class="subtab{{if eq . "free"}} active{{end}}" href="/audiobooks/free"{{if eq . "free"}} aria-current="page"{{end}}>Free audiobooks</a>
 </nav>
 {{end}}
+
+{{/* Audiobook cards, factored out so the full page and the ?grid=1 fragment
+     render identical markup. Opening a card goes straight to the player, which
+     resumes server-side; |< in the transport restarts. */}}
+{{define "audiobook-cards"}}
+{{range .Cards}}
+<a href="/audiobook/player?file={{.ID}}" class="band-album-card audiobook-card" title="{{.Title}}{{if .Author}} · {{.Author}}{{end}}">
+  <div class="band-album-art">
+    {{if .HasThumb}}
+    <img src="/art/audiobook/{{.ID}}" alt="{{.Title}}" loading="lazy" />
+    {{else}}
+    <div class="album-art-ph">{{template "icon-headphones"}}</div>
+    {{end}}
+    {{if .Completed}}<span class="audiobook-done">✓</span>{{else if .ProgressPct}}<span class="audiobook-progress"><span style="width: {{.ProgressPct}}%"></span></span>{{end}}
+  </div>
+  <div class="band-album-meta">
+    <div class="artist-card-name">{{.Title}}</div>
+    <div class="artist-card-stats">{{.Author}}{{if and .Author .DurationText}} · {{end}}{{.DurationText}}</div>
+  </div>
+</a>
+{{end}}
+{{end}}

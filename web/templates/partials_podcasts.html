@@ -1,0 +1,25 @@
+{{/* A followed show's card, on Podcasts and on Old-time radio's page. `.` is
+     the shows slice. */}}
+{{define "podcast-cards"}}
+  {{range .}}
+  <a href="/podcasts/show?id={{.ID}}" class="band-album-card band-album-card--poster podcast-card" title="{{.Title}}">
+    <div class="band-album-art">
+      {{/* Hotlinked, never downloaded — the same call the un-owned TMDB posters
+           make, with the same no-referrer so the show's host learns nothing
+           about who is looking. */}}
+      {{if .ImageURL}}
+      <img src="{{.ImageURL}}" alt="{{.Title}}" loading="lazy" referrerpolicy="no-referrer" />
+      {{else}}
+      <div class="album-art-ph">{{template "icon-radio"}}</div>
+      {{end}}
+    </div>
+    <div class="band-album-meta">
+      <div class="artist-card-name">{{.Title}}</div>
+      <div class="artist-card-stats">
+        {{.Author}}{{if and .Author .Episodes}} · {{end}}{{if .Episodes}}{{.Episodes}} episodes{{end}}
+      </div>
+      {{if .LastErr}}<div class="artist-card-stats podcast-stale">last refresh failed</div>{{end}}
+    </div>
+  </a>
+  {{end}}
+{{end}}

@@ -93,12 +93,11 @@ func (h *Handler) booksTextbooks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	libs, err := h.bookLibraries(ctx)
+	target, err := h.openLibrary(ctx, "textbooks", "books")
 	if err != nil {
-		httpError(w, 500, "internal server error", "load book libraries failed", "handler", "booksTextbooks", "err", err)
+		httpError(w, 500, "internal server error", "load textbooks library failed", "handler", "booksTextbooks", "err", err)
 		return
 	}
-	target, hasLib := h.freeTarget(ctx, libs)
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	subject := strings.TrimSpace(r.URL.Query().Get("subject"))
 	back := r.URL.Path
@@ -114,18 +113,13 @@ func (h *Handler) booksTextbooks(w http.ResponseWriter, r *http.Request) {
 		"Error":      r.URL.Query().Get("error"),
 		"Added":      uploadAdded(r),
 		"Back":       back,
+		"SaveTo":     openSaveTo("textbooks", "books"),
 	}
-	if !hasLib || !h.openstax.Ready() {
+	if !h.openstax.Ready() {
 		data["NeedsSetup"] = true
-		data["NeedsLibrary"] = !hasLib
-		data["DefaultFolder"] = filepath.Join(h.cfg.MediaRoot, "Books")
-		data["MediaRoot"] = h.cfg.MediaRoot
-		data["Library"] = target
 		h.render(w, "books_textbooks.html", data)
 		return
 	}
-	data["Library"] = target
-	data["Libraries"] = libs
 	data["ListDate"] = h.openstax.RefreshedAt().Format("2 Jan 2006")
 	data["Incoming"] = h.incomingTray(r, intakeTextbooks.Key)
 	data["OTLHome"] = textbooks.OTLHome
@@ -278,10 +272,10 @@ func (h *Handler) textbookCards(ctx context.Context, lib bookLibrary, books []te
 	return out
 }
 
-// textbookBase is <library>/Textbooks/<Title>, without an extension: the
+// textbookBase is <Textbooks library>/<Title>, without an extension: the
 // book is saved there as .epub, or as .pdf when it has to be the PDF.
 func textbookBase(lib bookLibrary, b textbooks.Book) (string, error) {
-	base := filepath.Join(lib.Root, textbooks.Folder, gutenberg.SafeName(b.Title, b.Slug))
+	base := filepath.Join(lib.Root, gutenberg.SafeName(b.Title, b.Slug))
 	if !pathguard.WithinRoot(base+".epub", lib.Root) {
 		return "", errors.New("destination escapes the library")
 	}
@@ -343,22 +337,15 @@ func textbooksBack(r *http.Request, msg string) string {
 	return booksBack(r.FormValue("back"), "/books/textbooks", msg)
 }
 
-// booksTextbooksSetup is the tab's one-press start: the Books library if
-// there is none, then OpenStax's catalog (1 MB, fetched while the user
-// waits).
+// booksTextbooksSetup is the tab's one-press start: OpenStax's catalog (1 MB,
+// fetched while the user waits). The Textbooks library is made by the first
+// Add.
 func (h *Handler) booksTextbooksSetup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
 	ctx := r.Context()
-	if msg, err := h.ensureBooksLibrary(ctx, r.FormValue("folder")); err != nil {
-		httpError(w, 500, "internal server error", "create books library failed", "handler", "booksTextbooksSetup", "err", err)
-		return
-	} else if msg != "" {
-		http.Redirect(w, r, textbooksBack(r, msg), http.StatusSeeOther)
-		return
-	}
 	if !h.openstax.Ready() {
 		if err := h.refreshOpenStax(ctx); err != nil {
 			http.Redirect(w, r, textbooksBack(r, "Couldn't get OpenStax's list of books: "+err.Error()), http.StatusSeeOther)
@@ -415,14 +402,10 @@ func (h *Handler) addTextbook(ctx context.Context, slug string) (addResult, int)
 	if !ok {
 		return fail(http.StatusNotFound, "That book isn't in OpenStax's list.")
 	}
-	libs, err := h.bookLibraries(ctx)
+	lib, err := h.ensureOpenLibrary(ctx, "textbooks", "books")
 	if err != nil {
-		slog.Error("openstax add: load libraries failed", "err", err)
-		return fail(http.StatusInternalServerError, "Couldn't read your libraries.")
-	}
-	lib, ok := h.freeTarget(ctx, libs)
-	if !ok {
-		return fail(http.StatusConflict, "Set up a Books library first.")
+		slog.Error("openstax add: textbooks library", "err", err)
+		return fail(http.StatusInternalServerError, "Couldn't make the Textbooks library: "+err.Error())
 	}
 	base, err := textbookBase(lib, b)
 	if err != nil {

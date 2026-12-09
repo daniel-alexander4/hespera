@@ -2,36 +2,18 @@
 {{template "free-tabs" "books"}}
 
 {{if .NeedsSetup}}
-{{/* First visit. One press does everything still missing — the Books library
-     (and its folder) and the catalog download. The button comes before the
-     folder field so a remote reaches it without passing through a text box
-     (a text field keeps the arrow keys); the field sits in a closed
-     <details>, which couch.js skips until it is opened. */}}
+{{/* First visit: one press downloads the catalog. The Free books library
+     (Open Media/Free Books) is made by the first Add. */}}
 <section class="form-card free-setup">
   <h2 class="section-title">Free books from Project Gutenberg</h2>
   <p>Project Gutenberg has over 78,000 books whose copyright has run out: classics, short stories, poetry, history and more. They're free to read and keep.</p>
   <p>Hespera downloads Gutenberg's catalog once (about 6&nbsp;MB) so you can browse and search it here, then copies the books you choose into your library.</p>
   <form method="post" action="/books/free/setup">
-    {{if .NeedsLibrary}}
-    <p>Books will be saved in <strong>{{.DefaultFolder}}</strong>.</p>
-    {{else}}
-    <p>Books will be saved in your <strong>{{.Library.Name}}</strong> library.</p>
-    {{end}}
+    <p>Books will be saved in <strong>{{.SaveTo}}</strong>.</p>
     {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">{{if .Error}}Try again{{else}}Set up{{end}}</button>
     </div>
-    {{if .NeedsLibrary}}
-    <details class="free-folder">
-      <summary>Save them somewhere else</summary>
-      <div class="form-group">
-        <label for="free-folder">Folder</label>
-        <input type="text" id="free-folder" name="folder" class="input" value="{{.DefaultFolder}}"
-               autocomplete="off" autocapitalize="off" spellcheck="false" />
-        <small class="form-help">It must be inside your media folder ({{.MediaRoot}}). A Books library is created for it.</small>
-      </div>
-    </details>
-    {{end}}
   </form>
 </section>
 
@@ -58,18 +40,7 @@
 </form>
 
 <div class="free-target">
-  {{if gt (len .Libraries) 1}}
-  <form method="post" action="/books/free/library" class="free-target-form">
-    <input type="hidden" name="back" value="{{$.Back}}" />
-    <label for="free-library">Adding to</label>
-    <select id="free-library" name="library" class="input" data-free-autosubmit>
-      {{range .Libraries}}<option value="{{.ID}}"{{if eq .ID $.Library.ID}} selected{{end}}>{{.Name}}</option>{{end}}
-    </select>
-    <noscript><button type="submit" class="btn btn-sm">Use</button></noscript>
-  </form>
-  {{else}}
-  <span>Adding to your <strong>{{.Library.Name}}</strong> library</span>
-  {{end}}
+  <span>Adding to <strong>{{.SaveTo}}</strong></span>
 </div>
 
 {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
@@ -142,7 +113,6 @@
 {{template "grid-pager" .Page}}
 {{end}}
 
-{{template "books-upload" .}}
 
 <form method="post" action="/books/free/refresh" class="free-catalog-note">
   <input type="hidden" name="back" value="{{$.Back}}" />

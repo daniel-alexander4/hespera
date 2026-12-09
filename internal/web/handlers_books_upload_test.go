@@ -92,15 +92,19 @@ func TestSheetUploadTakesSeveralPDFs(t *testing.T) {
 	if back, n := viaCover(t, rec.Header().Get("Location")); rec.Code != http.StatusSeeOther || back != "/books/sheet?q=bach&added=3" || n != 3 {
 		t.Fatalf("upload = %d %s", rec.Code, rec.Header().Get("Location"))
 	}
+	sheet := filepath.Join(h.cfg.MediaRoot, openMediaDir, "Sheet Music")
 	for _, n := range []string{"Prelude.pdf", "Fugue.pdf", "Gigue.pdf"} {
-		if _, err := os.Stat(filepath.Join(root, "Sheet Music", n)); err != nil {
+		if _, err := os.Stat(filepath.Join(sheet, n)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if n := countBooks(t, h); n != 3 {
 		t.Fatalf("%d books in the library, want 3", n)
 	}
-	noTemps(t, root)
+	if entries, _ := os.ReadDir(root); len(entries) != 0 {
+		t.Fatalf("sheet music landed in the user's own Books library: %v", entries)
+	}
+	noTemps(t, sheet)
 }
 
 // A zip of PDFs is unpacked flat; what isn't a PDF is skipped by name or
@@ -124,18 +128,23 @@ func TestSheetUploadUnpacksAZipOfPDFs(t *testing.T) {
 	if msg != "Not added: fake.pdf: that file isn't a PDF." {
 		t.Fatalf("error = %q", msg)
 	}
+	sheet := filepath.Join(h.cfg.MediaRoot, openMediaDir, "Sheet Music")
 	for _, n := range []string{"Prelude.pdf", "escape.pdf"} {
-		if _, err := os.Stat(filepath.Join(root, "Sheet Music", n)); err != nil {
+		if _, err := os.Stat(filepath.Join(sheet, n)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	entries, _ := os.ReadDir(filepath.Join(root, "Sheet Music"))
+	entries, _ := os.ReadDir(sheet)
 	if len(entries) != 2 {
 		t.Fatalf("Sheet Music holds %d entries, want the 2 PDFs", len(entries))
 	}
 	if _, err := os.Stat(filepath.Join(h.cfg.MediaRoot, "escape.pdf")); err == nil {
 		t.Fatal("a zip entry escaped the folder")
 	}
+	if _, err := os.Stat(filepath.Join(h.cfg.MediaRoot, openMediaDir, "escape.pdf")); err == nil {
+		t.Fatal("a zip entry escaped the folder")
+	}
+	noTemps(t, sheet)
 	noTemps(t, root)
 }
 
@@ -163,7 +172,7 @@ func TestUploadZipEdges(t *testing.T) {
 		t.Fatalf("a CBZ named .zip: %s", loc)
 	}
 	for _, n := range []string{"Issue 1.cbz", "Issue 2.cbz", "Issue 3.cbz"} {
-		if _, err := os.Stat(filepath.Join(root, "Comics", n)); err != nil {
+		if _, err := os.Stat(filepath.Join(h.cfg.MediaRoot, openMediaDir, "Comics", n)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -173,6 +182,12 @@ func TestUploadZipEdges(t *testing.T) {
 	if back, n := viaCover(t, rec.Header().Get("Location")); back != "/books/textbooks?added=2" || n != 1 {
 		t.Fatalf("zip of textbooks (one PDF to cover): %s", rec.Header().Get("Location"))
 	}
+	for _, n := range []string{"Algebra.epub", "Calculus.pdf"} {
+		if _, err := os.Stat(filepath.Join(h.cfg.MediaRoot, openMediaDir, "Textbooks", n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	noTemps(t, filepath.Join(h.cfg.MediaRoot, openMediaDir))
 	noTemps(t, root)
 }
 
@@ -213,8 +228,9 @@ func TestMyBooksUpload(t *testing.T) {
 	noTemps(t, root)
 }
 
-// Every Books tab offers an upload that takes several files, and the page an
-// upload returns to says what it added.
+// Every Books tab but Free books offers an upload that takes several files,
+// and the page an upload returns to says what it added. Free books has no
+// upload of its own: the user's own books are added on My books.
 func TestEveryBooksTabOffersAMultiFileUpload(t *testing.T) {
 	h, _, _ := readyTextbooksHandler(t)
 	if _, _, err := h.sheetCatalog.Replace(testMutopiaCatalog()); err != nil {
@@ -230,7 +246,6 @@ func TestEveryBooksTabOffersAMultiFileUpload(t *testing.T) {
 	}
 	for page, action := range map[string]string{
 		"/books":           "/books/upload",
-		"/books/free":      "/books/upload",
 		"/books/sheet":     "/books/sheet/upload",
 		"/books/comics":    "/books/comics/upload",
 		"/books/textbooks": "/books/textbooks/upload",
@@ -252,6 +267,13 @@ func TestEveryBooksTabOffersAMultiFileUpload(t *testing.T) {
 		if !strings.Contains(body, "Added 4 books.") {
 			t.Fatalf("%s doesn't say what the upload added", page)
 		}
+	}
+	rec := httptest.NewRecorder()
+	h.Router().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/books/free?added=4", nil))
+	if body := rec.Body.String(); rec.Code != 200 || strings.Contains(body, `action="/books/upload"`) {
+		t.Fatalf("/books/free = %d, and offers My books' upload", rec.Code)
+	} else if !strings.Contains(body, "Added 4 books.") {
+		t.Fatal("/books/free doesn't say what an upload returning to it added")
 	}
 }
 

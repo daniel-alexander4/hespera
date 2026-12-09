@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"hespera/internal/config"
+	"hespera/internal/libroots"
 	"hespera/internal/pathguard"
 )
 
@@ -77,7 +78,8 @@ func (s *Scanner) ScanBooks(ctx context.Context, jobID, libraryID int64) error {
 		return fmt.Errorf("library root outside media root: %w", err)
 	}
 
-	if total := s.countEligibleFiles(cleanRoot); total > 0 {
+	nested := libroots.Nested(ctx, s.DB, libraryID, cleanRoot)
+	if total := s.countEligibleFiles(cleanRoot, nested); total > 0 {
 		_, _ = s.DB.ExecContext(ctx, "UPDATE scan_jobs SET progress_total=? WHERE id=?", total, jobID)
 	}
 
@@ -92,6 +94,9 @@ func (s *Scanner) ScanBooks(ctx context.Context, jobID, libraryID int64) error {
 		}
 		if d.IsDir() {
 			if p != cleanRoot && skipDirName(d.Name()) {
+				return filepath.SkipDir
+			}
+			if libroots.Skip(nested, p, d) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -139,7 +144,7 @@ func (s *Scanner) ScanBooks(ctx context.Context, jobID, libraryID int64) error {
 	return nil
 }
 
-func (s *Scanner) countEligibleFiles(root string) int {
+func (s *Scanner) countEligibleFiles(root string, nested map[string]bool) int {
 	n := 0
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -147,6 +152,9 @@ func (s *Scanner) countEligibleFiles(root string) int {
 		}
 		if d.IsDir() {
 			if p != root && skipDirName(d.Name()) {
+				return filepath.SkipDir
+			}
+			if nested[p] {
 				return filepath.SkipDir
 			}
 			return nil

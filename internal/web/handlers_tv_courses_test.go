@@ -155,7 +155,7 @@ func TestCatalogCourseAddLandsEachSourcesLectures(t *testing.T) {
 	if got := strings.Join(episodes(t, h, sid), " | "); got != "01 - Week 0 Scratch.mp4@1 | 02 - Week 1 C.mp4@2" && got != "01 - Week 0: Scratch.mp4@1 | 02 - Week 1: C.mp4@2" {
 		t.Fatalf("cs50 episodes %q", got)
 	}
-	dir := filepath.Join(root, "Harvard CS50", "CS50's Test Course")
+	dir := filepath.Join(root, "College Courses", "Harvard CS50", "CS50's Test Course")
 	names, _ := filepath.Glob(filepath.Join(dir, "*.mp4"))
 	if len(names) != 2 {
 		t.Fatalf("cs50 folder holds %v", names)
@@ -186,9 +186,9 @@ func TestCatalogCourseAddLandsEachSourcesLectures(t *testing.T) {
 	if a := waitCourse(t, h, courseStateKey("yale", "y-1")); a.Err != "" || a.Done != 2 {
 		t.Fatalf("yale add ended %+v", a)
 	}
-	ydir := filepath.Join(root, "Open Yale Courses", "Yale TEST 1 Testing")
+	ydir := filepath.Join(root, "College Courses", "Open Yale Courses", "Yale TEST 1 Testing")
 	if _, err := os.Stat(ydir); err != nil {
-		ydir = filepath.Join(root, "Open Yale Courses", "Yale TEST 1: Testing")
+		ydir = filepath.Join(root, "College Courses", "Open Yale Courses", "Yale TEST 1: Testing")
 	}
 	for name, want := range map[string][]byte{"01 - One.mp4": y1, "03 - Three.mp4": y3} {
 		if b, err := os.ReadFile(filepath.Join(ydir, name)); err != nil || string(b) != string(want) {

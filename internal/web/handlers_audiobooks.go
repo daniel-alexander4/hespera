@@ -306,41 +306,10 @@ func (h *Handler) audiobooksHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-
-	var total int
-	if err := h.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audiobooks").Scan(&total); err != nil {
-		httpError(w, 500, "internal server error", "count audiobooks failed", "handler", "audiobooksHome", "err", err)
-		return
-	}
-	nav, offset := paginate(pageParam(r), total, "/audiobooks")
-
-	rows, err := h.db.QueryContext(ctx, `
-SELECT a.id, a.title, a.author, a.thumb_path, a.duration_seconds,
-       COALESCE(p.position_seconds,0), COALESCE(p.duration_seconds,0), COALESCE(p.completed,0)
-FROM audiobooks a LEFT JOIN audiobook_playback_progress p ON p.file_id = a.id
-ORDER BY a.title COLLATE NOCASE, a.id LIMIT ? OFFSET ?`, listPageSize, offset)
+	cards, nav, total, err := h.audiobookCardsPage(ctx, ownLibraries, pageParam(r), "/audiobooks")
 	if err != nil {
 		httpError(w, 500, "internal server error", "load audiobooks failed", "handler", "audiobooksHome", "err", err)
 		return
-	}
-	defer rows.Close()
-	cards := make([]audiobookCard, 0, listPageSize)
-	for rows.Next() {
-		var c audiobookCard
-		var thumb string
-		var durSec, pos, pdur float64
-		var done int
-		if err := rows.Scan(&c.ID, &c.Title, &c.Author, &thumb, &durSec, &pos, &pdur, &done); err != nil {
-			httpError(w, 500, "internal server error", "scan audiobook failed", "handler", "audiobooksHome", "err", err)
-			return
-		}
-		c.HasThumb = thumb != "" && thumb != "unavailable"
-		c.DurationText = audiobookDurationText(durSec)
-		c.Completed = done == 1
-		if ref := maxf(durSec, pdur); ref > 0 && pos > 0 {
-			c.ProgressPct = int(pos / ref * 100)
-		}
-		cards = append(cards, c)
 	}
 
 	if r.URL.Query().Get("grid") == "1" {
@@ -349,7 +318,7 @@ ORDER BY a.title COLLATE NOCASE, a.id LIMIT ? OFFSET ?`, listPageSize, offset)
 	}
 
 	var libs int
-	_ = h.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM libraries WHERE type='audiobooks'").Scan(&libs)
+	_ = h.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM libraries WHERE type='audiobooks' AND collection=''").Scan(&libs)
 	h.render(w, "audiobooks_home.html", map[string]any{
 		"Deleted":      r.URL.Query().Get("deleted"),
 		"Breadcrumb":   []crumb{bcHome},
@@ -362,6 +331,46 @@ ORDER BY a.title COLLATE NOCASE, a.id LIMIT ? OFFSET ?`, listPageSize, offset)
 		// which the template checks first.)
 		"NothingYet": total == 0,
 	})
+}
+
+// audiobookCardsPage is one page of the cover grid over the libraries in
+// scope, alphabetical, with each book's progress; total counts every book.
+func (h *Handler) audiobookCardsPage(ctx context.Context, scope libScope, page int, base string) ([]audiobookCard, pageNav, int, error) {
+	var total int
+	countQ, args := scope.scoped("SELECT COUNT(*) FROM audiobooks f WHERE 1=1/*libscope*/")
+	if err := h.db.QueryRowContext(ctx, countQ, args...).Scan(&total); err != nil {
+		return nil, pageNav{}, 0, err
+	}
+	nav, offset := paginate(page, total, base)
+	listQ, args := scope.scoped(`
+SELECT f.id, f.title, f.author, f.thumb_path, f.duration_seconds,
+       COALESCE(p.position_seconds,0), COALESCE(p.duration_seconds,0), COALESCE(p.completed,0)
+FROM audiobooks f LEFT JOIN audiobook_playback_progress p ON p.file_id = f.id
+WHERE 1=1/*libscope*/
+ORDER BY f.title COLLATE NOCASE, f.id LIMIT ? OFFSET ?`)
+	rows, err := h.db.QueryContext(ctx, listQ, append(args, listPageSize, offset)...)
+	if err != nil {
+		return nil, pageNav{}, 0, err
+	}
+	defer rows.Close()
+	cards := make([]audiobookCard, 0, listPageSize)
+	for rows.Next() {
+		var c audiobookCard
+		var thumb string
+		var durSec, pos, pdur float64
+		var done int
+		if err := rows.Scan(&c.ID, &c.Title, &c.Author, &thumb, &durSec, &pos, &pdur, &done); err != nil {
+			return nil, pageNav{}, 0, err
+		}
+		c.HasThumb = thumb != "" && thumb != "unavailable"
+		c.DurationText = audiobookDurationText(durSec)
+		c.Completed = done == 1
+		if ref := maxf(durSec, pdur); ref > 0 && pos > 0 {
+			c.ProgressPct = int(pos / ref * 100)
+		}
+		cards = append(cards, c)
+	}
+	return cards, nav, total, rows.Err()
 }
 
 // audiobookDurationText renders "12h 34m" (or "47m") for the card label.
@@ -391,11 +400,13 @@ func (h *Handler) audiobookArt(w http.ResponseWriter, r *http.Request) {
 	h.serveGeneratedThumb(w, r, thumb)
 }
 
-// loadAudiobookRecentlyAdded feeds home's Recently Added Audiobooks carousel.
-func (h *Handler) loadAudiobookRecentlyAdded(ctx context.Context, limit int) ([]audiobookCard, error) {
-	rows, err := h.db.QueryContext(ctx, `
-SELECT id, title, author, thumb_path FROM audiobooks
-ORDER BY created_at DESC, id DESC LIMIT ?`, limit)
+// loadAudiobookRecentlyAdded feeds the Recently Added Audiobooks carousels,
+// over the libraries in scope.
+func (h *Handler) loadAudiobookRecentlyAdded(ctx context.Context, scope libScope, limit int) ([]audiobookCard, error) {
+	q, args := scope.scoped(`
+SELECT id, title, author, thumb_path FROM audiobooks f WHERE 1=1/*libscope*/
+ORDER BY created_at DESC, id DESC LIMIT ?`)
+	rows, err := h.db.QueryContext(ctx, q, append(args, limit)...)
 	if err != nil {
 		return nil, err
 	}

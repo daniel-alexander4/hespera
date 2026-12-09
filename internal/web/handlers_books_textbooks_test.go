@@ -155,7 +155,9 @@ func newTextbooksHandler(t *testing.T) (*Handler, *fakeTextbooks) {
 	return h, fake
 }
 
-// readyTextbooksHandler adds a Books library and loads the catalog.
+// readyTextbooksHandler adds a Books library of the user's own (My books'
+// uploads go there; Textbooks' adds go to Open Media/Textbooks — tbRoot) and
+// loads the catalog.
 func readyTextbooksHandler(t *testing.T) (*Handler, *fakeTextbooks, string) {
 	t.Helper()
 	h, fake := newTextbooksHandler(t)
@@ -170,6 +172,11 @@ func readyTextbooksHandler(t *testing.T) (*Handler, *fakeTextbooks, string) {
 		t.Fatal(err)
 	}
 	return h, fake, root
+}
+
+// tbRoot is where the Textbooks library is, or will be: the first add makes it.
+func tbRoot(h *Handler) string {
+	return filepath.Join(h.cfg.MediaRoot, openMediaDir, "Textbooks")
 }
 
 func getTextbooks(t *testing.T, h *Handler, rawQuery string) string {
@@ -197,7 +204,7 @@ func addTextbookJSON(t *testing.T, h *Handler, slug string) (int, addResult) {
 func TestTextbooksSetupContactsNothingUntilPressed(t *testing.T) {
 	h, fake := newTextbooksHandler(t)
 	body := getTextbooks(t, h, "q=calculus")
-	if !strings.Contains(body, `action="/books/textbooks/setup"`) || !strings.Contains(body, "under Textbooks") {
+	if !strings.Contains(body, `action="/books/textbooks/setup"`) || !strings.Contains(body, "saved in <strong>"+filepath.Join(openMediaDir, "Textbooks")+"</strong>") {
 		t.Fatalf("first visit should be the setup screen: %s", body)
 	}
 	if c, p, s := fake.calls(); c+p+s != 0 {
@@ -213,8 +220,11 @@ func TestTextbooksSetupContactsNothingUntilPressed(t *testing.T) {
 	if c, _, _ := fake.calls(); c != 1 {
 		t.Fatalf("setup fetched the catalog %d times", c)
 	}
-	if _, err := os.Stat(filepath.Join(h.cfg.MediaRoot, "Books")); err != nil {
-		t.Fatal("setup didn't create the Books library folder")
+	// Set up fetches the catalog only: the first add makes the library.
+	var libs int
+	_ = h.db.QueryRow("SELECT COUNT(*) FROM libraries").Scan(&libs)
+	if libs != 0 {
+		t.Fatalf("Set up made %d libraries, want none", libs)
 	}
 	body = getTextbooks(t, h, "")
 	for _, want := range []string{`data-free-card="calculus-volume-1"`, `data-free-card="cálculo-volumen-1"`,
@@ -308,16 +318,20 @@ func TestTextbooksOTLFailureNeverFailsThePage(t *testing.T) {
 // A book with an online edition is added as the EPUB built from it, never
 // the PDF (EPUB over PDF).
 func TestTextbooksAddBuildsTheEPUBWhenThereIsAnOnlineEdition(t *testing.T) {
-	h, fake, root := readyTextbooksHandler(t)
+	h, fake, _ := readyTextbooksHandler(t)
 	code, res := addTextbookJSON(t, h, "calculus-volume-1")
 	if code != http.StatusOK || !res.OK || res.State != "added" || !strings.HasPrefix(res.Href, "/book/reader?id=") {
 		t.Fatalf("add = %d %+v", code, res)
 	}
-	dst := filepath.Join(root, "Textbooks", "Calculus Volume 1.epub")
+	dst := filepath.Join(tbRoot(h), "Calculus Volume 1.epub")
 	if data, err := os.ReadFile(dst); err != nil || !bytes.HasPrefix(data, []byte("PK")) {
 		t.Fatalf("saved EPUB: %v", err)
 	}
-	if id := h.bookIDAt(context.Background(), 1, dst); id != res.BookID {
+	lib, ok, _ := h.findOpenLibrary(context.Background(), "textbooks", "books")
+	if !ok || lib.Root != tbRoot(h) {
+		t.Fatalf("textbooks library = %+v %v", lib, ok)
+	}
+	if id := h.bookIDAt(context.Background(), lib.ID, dst); id != res.BookID {
 		t.Fatalf("library row for the EPUB = %d, add said %d", id, res.BookID)
 	}
 	if _, p, _ := fake.calls(); p != 0 || fake.epubCalls() != 1 {
@@ -327,7 +341,7 @@ func TestTextbooksAddBuildsTheEPUBWhenThereIsAnOnlineEdition(t *testing.T) {
 	if code != http.StatusOK || res.State != "present" || fake.epubCalls() != 1 {
 		t.Fatalf("second add = %d %+v after %d builds", code, res, fake.epubCalls())
 	}
-	if entries, _ := os.ReadDir(filepath.Join(root, "Textbooks")); len(entries) != 1 {
+	if entries, _ := os.ReadDir(tbRoot(h)); len(entries) != 1 {
 		t.Fatalf("Textbooks folder holds %d entries", len(entries))
 	}
 }
@@ -340,7 +354,7 @@ func TestTextbooksAddFallsBackToThePDF(t *testing.T) {
 		"EPUB doesn't read back": func(f *fakeTextbooks) { f.epub = []byte("PK not really a zip") },
 	} {
 		t.Run(name, func(t *testing.T) {
-			h, fake, root := readyTextbooksHandler(t)
+			h, fake, _ := readyTextbooksHandler(t)
 			set(fake)
 			code, res := addTextbookJSON(t, h, "calculus-volume-1")
 			if code != http.StatusOK || !res.OK {
@@ -349,7 +363,7 @@ func TestTextbooksAddFallsBackToThePDF(t *testing.T) {
 			if _, p, _ := fake.calls(); p != 1 || fake.epubCalls() != 1 {
 				t.Fatalf("pdf downloads = %d, epub builds = %d; want 1 and 1", p, fake.epubCalls())
 			}
-			entries, _ := os.ReadDir(filepath.Join(root, "Textbooks"))
+			entries, _ := os.ReadDir(tbRoot(h))
 			if len(entries) != 1 || entries[0].Name() != "Calculus Volume 1.pdf" {
 				t.Fatalf("Textbooks folder = %v; want only the PDF", entries)
 			}
@@ -360,7 +374,7 @@ func TestTextbooksAddFallsBackToThePDF(t *testing.T) {
 // A catalog saved before the EPUB path has no archive ids: Add refreshes it
 // once and builds the EPUB.
 func TestTextbooksAddRefreshesAnOldCatalogForTheArchiveID(t *testing.T) {
-	h, fake, root := readyTextbooksHandler(t)
+	h, fake, _ := readyTextbooksHandler(t)
 	if _, err := h.openstax.Replace(tbCatalogWith("")); err != nil {
 		t.Fatal(err)
 	}
@@ -370,19 +384,19 @@ func TestTextbooksAddRefreshesAnOldCatalogForTheArchiveID(t *testing.T) {
 	if c, p, _ := fake.calls(); c != 1 || p != 0 || fake.epubCalls() != 1 {
 		t.Fatalf("catalog fetches = %d, pdf = %d, epub = %d; want 1, 0, 1", c, p, fake.epubCalls())
 	}
-	if _, err := os.Stat(filepath.Join(root, "Textbooks", "Calculus Volume 1.epub")); err != nil {
+	if _, err := os.Stat(filepath.Join(tbRoot(h), "Calculus Volume 1.epub")); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // A book OpenStax has no online edition of is added as its PDF.
 func TestTextbooksAddDownloadsAPDFWithoutAnOnlineEdition(t *testing.T) {
-	h, fake, root := readyTextbooksHandler(t)
+	h, fake, _ := readyTextbooksHandler(t)
 	code, res := addTextbookJSON(t, h, "biology-2e")
 	if code != http.StatusOK || !res.OK || res.State != "added" || !strings.HasPrefix(res.Href, "/book/reader?id=") {
 		t.Fatalf("add = %d %+v", code, res)
 	}
-	dst := filepath.Join(root, "Textbooks", "Biology 2e.pdf")
+	dst := filepath.Join(tbRoot(h), "Biology 2e.pdf")
 	if data, err := os.ReadFile(dst); err != nil || !bytes.HasPrefix(data, []byte("%PDF-")) {
 		t.Fatalf("saved file: %v", err)
 	}
@@ -402,14 +416,14 @@ func TestTextbooksAddDownloadsAPDFWithoutAnOnlineEdition(t *testing.T) {
 	if !strings.Contains(body, `href="/book/reader?id=`) {
 		t.Fatal("card doesn't open the added book")
 	}
-	entries, _ := os.ReadDir(filepath.Join(root, "Textbooks"))
+	entries, _ := os.ReadDir(tbRoot(h))
 	if len(entries) != 1 {
 		t.Fatalf("Textbooks folder holds %d entries", len(entries))
 	}
 }
 
 func TestTextbooksAddRefusals(t *testing.T) {
-	h, fake, root := readyTextbooksHandler(t)
+	h, fake, _ := readyTextbooksHandler(t)
 	if code, res := addTextbookJSON(t, h, "no-such-book"); code != http.StatusNotFound || res.OK {
 		t.Fatalf("unknown slug = %d %+v", code, res)
 	}
@@ -418,15 +432,19 @@ func TestTextbooksAddRefusals(t *testing.T) {
 	if code != http.StatusBadGateway || !strings.Contains(res.Message, "didn't send a PDF") {
 		t.Fatalf("non-PDF = %d %+v", code, res)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(root, "Textbooks")); len(entries) != 0 {
+	if entries, _ := os.ReadDir(tbRoot(h)); len(entries) != 0 {
 		t.Fatalf("a refused download left %d files", len(entries))
 	}
 	h2, _ := newTextbooksHandler(t)
 	if _, err := h2.openstax.Replace(tbCatalog()); err != nil {
 		t.Fatal(err)
 	}
-	if code, res := addTextbookJSON(t, h2, "biology-2e"); code != http.StatusConflict || !strings.Contains(res.Message, "Set up a Books library") {
+	// No library at all: the add makes the Textbooks library under Open Media.
+	if code, res := addTextbookJSON(t, h2, "biology-2e"); code != http.StatusOK || !res.OK {
 		t.Fatalf("no library = %d %+v", code, res)
+	}
+	if lib, ok, err := h2.findOpenLibrary(context.Background(), "textbooks", "books"); err != nil || !ok || lib.Root != tbRoot(h2) {
+		t.Fatalf("textbooks library = %+v %v %v", lib, ok, err)
 	}
 }
 
@@ -451,7 +469,7 @@ func TestTextbooksAddOneDownloadAtATime(t *testing.T) {
 	if res := <-done; !res.OK {
 		t.Fatalf("first add = %+v", res)
 	}
-	if h.textbookBusy(filepath.Join(h.cfg.MediaRoot, "Books", "Textbooks", "Biology 2e")) {
+	if h.textbookBusy(filepath.Join(tbRoot(h), "Biology 2e")) {
 		t.Fatal("download still marked busy")
 	}
 }
@@ -459,7 +477,7 @@ func TestTextbooksAddOneDownloadAtATime(t *testing.T) {
 // Leaving the page while a textbook downloads doesn't throw the download
 // away: it finishes and is added to the library.
 func TestTextbooksAddOutlivesTheRequest(t *testing.T) {
-	h, fake, root := readyTextbooksHandler(t)
+	h, fake, _ := readyTextbooksHandler(t)
 	fake.pdfStarted, fake.pdfGate = make(chan struct{}), make(chan struct{})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan addResult)
@@ -473,10 +491,14 @@ func TestTextbooksAddOutlivesTheRequest(t *testing.T) {
 	if res := <-done; !res.OK || res.BookID == 0 {
 		t.Fatalf("add after the request went away = %+v", res)
 	}
-	if _, err := os.Stat(filepath.Join(root, "Textbooks", "Biology 2e.pdf")); err != nil {
+	if _, err := os.Stat(filepath.Join(tbRoot(h), "Biology 2e.pdf")); err != nil {
 		t.Fatal(err)
 	}
-	if id := h.bookIDAt(context.Background(), 1, filepath.Join(root, "Textbooks", "Biology 2e.pdf")); id == 0 {
+	lib, ok, _ := h.findOpenLibrary(context.Background(), "textbooks", "books")
+	if !ok {
+		t.Fatal("no Textbooks library")
+	}
+	if id := h.bookIDAt(context.Background(), lib.ID, filepath.Join(tbRoot(h), "Biology 2e.pdf")); id == 0 {
 		t.Fatal("saved but not in the library")
 	}
 }
@@ -497,7 +519,7 @@ func uploadTextbook(t *testing.T, h *Handler, filename string, body []byte) *htt
 }
 
 func TestTextbooksUploadTakesPDFAndEPUBOnly(t *testing.T) {
-	h, _, root := readyTextbooksHandler(t)
+	h, _, _ := readyTextbooksHandler(t)
 	for name, want := range map[string]string{"Linear Algebra.pdf": "Linear Algebra.pdf", "Openintro.zip": "Openintro.epub"} {
 		body := testPDF("book")
 		if strings.HasSuffix(name, ".zip") {
@@ -511,7 +533,7 @@ func TestTextbooksUploadTakesPDFAndEPUBOnly(t *testing.T) {
 		if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, wantLoc) {
 			t.Fatalf("%s: %d %s", name, rec.Code, loc)
 		}
-		if _, err := os.Stat(filepath.Join(root, "Textbooks", want)); err != nil {
+		if _, err := os.Stat(filepath.Join(tbRoot(h), want)); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}

@@ -62,32 +62,27 @@ func (h *Handler) moviesFree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	libs, err := h.librariesOfType(ctx, "movies")
+	src := moviesFreeSource(r)
+	key := moviesFreeCollection(src)
+	lib, hasLib, err := h.findOpenLibrary(ctx, key, "movies")
 	if err != nil {
-		httpError(w, 500, "internal server error", "load movies libraries failed", "handler", "moviesFree", "err", err)
+		httpError(w, 500, "internal server error", "load free movies library failed", "handler", "moviesFree", "err", err)
 		return
 	}
-	src := moviesFreeSource(r)
 	data := map[string]any{
 		"Breadcrumb":   []crumb{bcHome, bcFree},
 		"Title":        "Free movies",
 		"Error":        r.URL.Query().Get("error"),
 		"Src":          src,
 		"MovieSources": movieSourceTabs,
-		"FreeTab":      "movies",
+		"FreeTab":      key,
+		"SaveTo":       openSaveTo(key, "movies"),
 	}
-	if src == "classic" {
-		data["FreeTab"] = "classic"
-	}
-	if len(libs) == 0 {
+	if !hasLib {
 		data["NeedsSetup"] = true
-		data["DefaultFolder"] = filepath.Join(h.cfg.MediaRoot, "Movies")
-		data["MediaRoot"] = h.cfg.MediaRoot
 		h.render(w, "movies_free.html", data)
 		return
 	}
-	lib := libs[0]
-	data["Library"] = lib
 	if src == "classic" {
 		h.moviesFreeClassic(w, r, lib, data)
 		h.render(w, "movies_free.html", data)
@@ -146,9 +141,9 @@ func sortOpenMovies(cards []openMovieCard, key string, desc bool) {
 	})
 }
 
-// openMovieDestination is <library>/Blender/<Title> (<Year>).<ext>.
+// openMovieDestination is <Open movies library>/<Title> (<Year>).<ext>.
 func openMovieDestination(lib bookLibrary, f openmovies.Film) (string, error) {
-	dst := filepath.Join(lib.Root, openmovies.Folder, f.FileName())
+	dst := filepath.Join(lib.Root, f.FileName())
 	if !pathguard.WithinRoot(dst, lib.Root) {
 		return "", errors.New("destination escapes the library")
 	}
@@ -175,16 +170,26 @@ func moviesFreeBack(msg string) string {
 	return "/movies/free?error=" + url.QueryEscape(msg)
 }
 
-// moviesFreeSetup creates the Movies library when there is none.
+// moviesFreeCollection is the Open Media collection a Free movies source
+// adds to.
+func moviesFreeCollection(src string) string {
+	if src == "classic" {
+		return "classic"
+	}
+	return "movies"
+}
+
+// moviesFreeSetup makes the source's Open Media library: the press that lets
+// the tab reach archive.org.
 func (h *Handler) moviesFreeSetup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	msg, err := h.ensureLibrary(r.Context(), "movies", "Movies", r.FormValue("folder"))
-	if err != nil {
-		httpError(w, 500, "internal server error", "create movies library failed", "handler", "moviesFreeSetup", "err", err)
-		return
+	msg := ""
+	if _, err := h.ensureOpenLibrary(r.Context(), moviesFreeCollection(moviesFreeSource(r)), "movies"); err != nil {
+		slog.Warn("free movies setup", "err", err)
+		msg = "Couldn't make the library: " + err.Error()
 	}
 	if moviesFreeSource(r) == "classic" {
 		http.Redirect(w, r, moviesFreeClassicBack("", msg), http.StatusSeeOther)
@@ -213,15 +218,11 @@ func (h *Handler) addOpenMovie(ctx context.Context, id string) (addResult, int) 
 	if !ok {
 		return fail(http.StatusNotFound, "That isn't one of the open movies.")
 	}
-	libs, err := h.librariesOfType(ctx, "movies")
+	lib, err := h.ensureOpenLibrary(ctx, "movies", "movies")
 	if err != nil {
-		slog.Error("open movie add: load libraries failed", "err", err)
-		return fail(http.StatusInternalServerError, "Couldn't read your libraries.")
+		slog.Error("open movie add: open movies library", "err", err)
+		return fail(http.StatusInternalServerError, "Couldn't make the Open movies library: "+err.Error())
 	}
-	if len(libs) == 0 {
-		return fail(http.StatusConflict, "Set up a Movies library first.")
-	}
-	lib := libs[0]
 	dst, err := openMovieDestination(lib, f)
 	if err != nil {
 		slog.Error("open movie add: destination escaped the library", "id", f.ArchiveID, "err", err)

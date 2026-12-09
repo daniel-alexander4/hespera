@@ -22,7 +22,7 @@
   <summary>Add PDFs you downloaded</summary>
   <form method="post" action="/books/sheet/upload" enctype="multipart/form-data" data-turbo="false" class="sheet-upload-form">
     <input type="hidden" name="back" value="{{.Back}}" />
-    <p class="form-help">Downloaded scores from IMSLP or CPDL, or have your own? Add them here, one or several at a time or as a zip of PDFs, and they're saved in the <strong>{{.Library.Name}}</strong> library under Sheet Music.</p>
+    <p class="form-help">Downloaded scores from IMSLP or CPDL, or have your own? Add them here, one or several at a time or as a zip of PDFs, and they're saved in <strong>{{.SaveTo}}</strong>.</p>
     <input type="file" name="file" accept="application/pdf,.pdf,application/zip,.zip" class="input" multiple required />
     <button type="submit" class="btn btn-primary">{{template "icon-plus"}} Add PDFs</button>
   </form>
@@ -35,7 +35,7 @@
   <summary>Add comics you downloaded</summary>
   <form method="post" action="/books/comics/upload" enctype="multipart/form-data" data-turbo="false" class="sheet-upload-form">
     <input type="hidden" name="back" value="{{.Back}}" />
-    <p class="form-help">Downloaded comics, or have your own? Add them here (CBZ, CBR or PDF), one or several at a time or as a zip of them, and they're saved in the <strong>{{.Library.Name}}</strong> library under Comics.</p>
+    <p class="form-help">Downloaded comics, or have your own? Add them here (CBZ, CBR or PDF), one or several at a time or as a zip of them, and they're saved in <strong>{{.SaveTo}}</strong>.</p>
     <input type="file" name="file" accept=".cbz,.cbr,.zip,.rar,.pdf,application/pdf,application/zip,application/vnd.comicbook+zip,application/vnd.comicbook-rar" class="input" multiple required />
     <button type="submit" class="btn btn-primary">{{template "icon-plus"}} Add comics</button>
   </form>
@@ -48,15 +48,15 @@
   <summary>Add textbooks you downloaded</summary>
   <form method="post" action="/books/textbooks/upload" enctype="multipart/form-data" data-turbo="false" class="sheet-upload-form">
     <input type="hidden" name="back" value="{{.Back}}" />
-    <p class="form-help">Downloaded textbooks, or have your own? Add them here (PDF or EPUB), one or several at a time or as a zip of them, and they're saved in the <strong>{{.Library.Name}}</strong> library under Textbooks.</p>
+    <p class="form-help">Downloaded textbooks, or have your own? Add them here (PDF or EPUB), one or several at a time or as a zip of them, and they're saved in <strong>{{.SaveTo}}</strong>.</p>
     <input type="file" name="file" accept=".pdf,.epub,.zip,application/pdf,application/epub+zip,application/zip" class="input" multiple required />
     <button type="submit" class="btn btn-primary">{{template "icon-plus"}} Add textbooks</button>
   </form>
 </details>
 {{end}}
 
-{{/* "Add your own books": My books' and Free books' upload, the same form
-     filed at the top of the library (intakeBooks). */}}
+{{/* "Add your own books": My books' upload, filed at the top of the
+     library (intakeBooks). */}}
 {{define "books-upload"}}
 <details class="sheet-upload not-tv">
   <summary>Add your own books</summary>
@@ -99,5 +99,25 @@
   </ul>
   {{end}}
 </section>
+{{end}}
+{{end}}
+
+{{/* Book cards, factored out so the full page and the ?grid=1 fragment render
+     identical markup. */}}
+{{define "book-cards"}}
+{{range .Cards}}
+<a href="{{.Href}}" class="band-album-card band-album-card--poster book-card{{if .Episodes}} book-card--series{{end}}" title="{{.Title}}{{if .Author}} · {{.Author}}{{end}}">
+  <div class="band-album-art">
+    {{if .HasThumb}}
+    <img src="/art/book/{{.ID}}" alt="{{.Title}}" loading="lazy" />
+    {{else}}
+    <div class="album-art-ph">{{template "icon-book"}}</div>
+    {{end}}
+  </div>
+  <div class="band-album-meta">
+    <div class="artist-card-name">{{.Title}}</div>
+    {{if .Episodes}}<div class="artist-card-stats">{{.Episodes}} episodes</div>{{else if .Author}}<div class="artist-card-stats">{{.Author}}</div>{{end}}
+  </div>
+</a>
 {{end}}
 {{end}}

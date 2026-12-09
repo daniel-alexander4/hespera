@@ -146,17 +146,12 @@ func newComicsHandler(t *testing.T) (*Handler, *fakeComics) {
 	return h, fake
 }
 
-// readyComicsHandler adds a Books library and loads the episode list.
+// readyComicsHandler loads the episode list. It returns where the Comics
+// library will be (Open Media/Comics): the first add makes it.
 func readyComicsHandler(t *testing.T) (*Handler, *fakeComics, string) {
 	t.Helper()
 	h, fake := newComicsHandler(t)
-	root := filepath.Join(h.cfg.MediaRoot, "Books")
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.createLibrary(context.Background(), "Books", "books", root); err != nil {
-		t.Fatal(err)
-	}
+	root := filepath.Join(h.cfg.MediaRoot, openMediaDir, "Comics")
 	if _, err := h.episodes.Replace(testEpisodeList()); err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +171,7 @@ func getComics(t *testing.T, h *Handler, rawQuery string) string {
 func TestComicsSetupContactsNothingUntilPressed(t *testing.T) {
 	h, fake := newComicsHandler(t)
 	body := getComics(t, h, "q=potion")
-	if !strings.Contains(body, `<p id="setup">setup needs-library</p>`) {
+	if !strings.Contains(body, `<p id="setup">setup saveto:Open Media/Comics</p>`) {
 		t.Fatalf("first visit should be the setup screen: %s", body)
 	}
 	if l, e, s := fake.calls(); l+e+s != 0 {
@@ -194,6 +189,11 @@ func TestComicsSetupContactsNothingUntilPressed(t *testing.T) {
 	}
 	if !h.episodes.Ready() {
 		t.Fatal("episode list not saved")
+	}
+	var libs int
+	_ = h.db.QueryRow("SELECT COUNT(*) FROM libraries").Scan(&libs)
+	if libs != 0 {
+		t.Fatalf("Set up made %d libraries, want none (the first add makes it)", libs)
 	}
 	body = getComics(t, h, "")
 	if strings.Contains(body, `id="setup"`) {
@@ -297,7 +297,7 @@ func TestComicsAddPacksAnEpisodeIntoTheLibrary(t *testing.T) {
 	if !res.OK || res.State != "added" || res.BookID == 0 {
 		t.Fatalf("add = %+v", res)
 	}
-	dst := filepath.Join(root, "Comics", "Pepper&Carrot", "Episode 01 - Potion of Flight.cbz")
+	dst := filepath.Join(root, "Pepper&Carrot", "Episode 01 - Potion of Flight.cbz")
 	if _, err := os.Stat(dst); err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +343,7 @@ func TestComicsAddRefusals(t *testing.T) {
 	if res := postComicsAdd(t, h, "2"); res.OK || !strings.Contains(res.Message, "page 2 missing") {
 		t.Fatalf("failed fetch = %+v", res)
 	}
-	entries, _ := os.ReadDir(filepath.Join(root, "Comics", "Pepper&Carrot"))
+	entries, _ := os.ReadDir(filepath.Join(root, "Pepper&Carrot"))
 	if len(entries) != 0 {
 		t.Fatalf("a failed add left %d files", len(entries))
 	}
@@ -387,7 +387,7 @@ func TestComicsUploadFilesByContent(t *testing.T) {
 		if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, want) {
 			t.Fatalf("%s: %d %s", c.name, rec.Code, loc)
 		}
-		if _, err := os.Stat(filepath.Join(root, "Comics", c.want)); err != nil {
+		if _, err := os.Stat(filepath.Join(root, c.want)); err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
 	}
@@ -404,7 +404,7 @@ func TestComicsUploadRefusals(t *testing.T) {
 			t.Fatalf("%s: %d %s", name, rec.Code, loc)
 		}
 	}
-	entries, _ := os.ReadDir(filepath.Join(root, "Comics"))
+	entries, _ := os.ReadDir(root)
 	if len(entries) != 0 {
 		t.Fatalf("a refused upload left %d files", len(entries))
 	}
@@ -434,7 +434,7 @@ func TestImportDownloadMovesAFinishedFileIn(t *testing.T) {
 	if err != nil || id == 0 {
 		t.Fatalf("import = %d %v", id, err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "Comics", "Action Comics 001.cbr")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "Action Comics 001.cbr")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(src); !errors.Is(err, os.ErrNotExist) {
@@ -460,7 +460,7 @@ func TestImportDownloadMovesAFinishedFileIn(t *testing.T) {
 	}
 	// Never through a link.
 	link := filepath.Join(dl, "link.cbz")
-	_ = os.Symlink(filepath.Join(root, "Comics", "Action Comics 001.cbr"), link)
+	_ = os.Symlink(filepath.Join(root, "Action Comics 001.cbr"), link)
 	if _, err := h.importDownload(context.Background(), "comics", link); err == nil {
 		t.Fatal("followed a symlink in Downloads")
 	}
@@ -546,7 +546,7 @@ func TestIncomingEndToEnd(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dl, "Broken.cbz")); err != nil {
 		t.Fatal("a download that failed to import must stay in Downloads")
 	}
-	if _, err := os.Stat(filepath.Join(root, "Comics", "Spirit.cbz")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "Spirit.cbz")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dl, "already-here.cbz")); err != nil {

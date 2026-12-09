@@ -95,9 +95,9 @@ func (h *Handler) audiobooksFree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	libs, err := h.librariesOfType(ctx, "audiobooks")
+	lib, hasLib, err := h.findOpenLibrary(ctx, "audiobooks", "audiobooks")
 	if err != nil {
-		httpError(w, 500, "internal server error", "load audiobooks libraries failed", "handler", "audiobooksFree", "err", err)
+		httpError(w, 500, "internal server error", "load free audiobooks library failed", "handler", "audiobooksFree", "err", err)
 		return
 	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -127,16 +127,13 @@ func (h *Handler) audiobooksFree(w http.ResponseWriter, r *http.Request) {
 		"Src":        src,
 		"Sources":    audiobookSourceTabs,
 		"FreeList":   fl,
+		"SaveTo":     openSaveTo("audiobooks", "audiobooks"),
 	}
-	if len(libs) == 0 {
+	if !hasLib {
 		data["NeedsSetup"] = true
-		data["DefaultFolder"] = filepath.Join(h.cfg.MediaRoot, "Audiobooks")
-		data["MediaRoot"] = h.cfg.MediaRoot
 		h.render(w, "audiobooks_free.html", data)
 		return
 	}
-	lib := libs[0]
-	data["Library"] = lib
 	if src == "yale" {
 		// A fixed list: every course, from the binary, with no request.
 		cards := h.yaleAudioCards(ctx, lib, back)
@@ -194,7 +191,7 @@ func (h *Handler) librivoxCards(ctx context.Context, lib bookLibrary, books []li
 	return out
 }
 
-// librivoxDestination is <library>/LibriVox/<Author> - <Title> [<id>].m4b.
+// librivoxDestination is <Free audiobooks library>/LibriVox/<Author> - <Title> [<id>].m4b.
 // The identifier keeps two recordings of one book (LibriVox often has
 // several) from landing on the same file.
 func librivoxDestination(lib bookLibrary, b librivox.Book) (string, error) {
@@ -241,16 +238,17 @@ func librivoxBack(r *http.Request, msg string) string {
 	return back + sep + "error=" + url.QueryEscape(msg)
 }
 
-// audiobooksFreeSetup creates the Audiobooks library when there is none.
+// audiobooksFreeSetup makes the Free audiobooks library (Open Media/Free
+// Audiobooks): the press that lets the tab reach archive.org.
 func (h *Handler) audiobooksFreeSetup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	msg, err := h.ensureLibrary(r.Context(), "audiobooks", "Audiobooks", r.FormValue("folder"))
-	if err != nil {
-		httpError(w, 500, "internal server error", "create audiobooks library failed", "handler", "audiobooksFreeSetup", "err", err)
-		return
+	msg := ""
+	if _, err := h.ensureOpenLibrary(r.Context(), "audiobooks", "audiobooks"); err != nil {
+		slog.Warn("free audiobooks setup", "err", err)
+		msg = "Couldn't make the Free audiobooks library: " + err.Error()
 	}
 	http.Redirect(w, r, librivoxBack(r, msg), http.StatusSeeOther)
 }
@@ -270,15 +268,11 @@ func (h *Handler) audiobooksFreeAdd(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) addLibrivox(ctx context.Context, id string) (addResult, int) {
 	fail := func(code int, msg string) (addResult, int) { return addResult{Message: msg}, code }
-	libs, err := h.librariesOfType(ctx, "audiobooks")
+	lib, err := h.ensureOpenLibrary(ctx, "audiobooks", "audiobooks")
 	if err != nil {
-		slog.Error("librivox add: load libraries failed", "err", err)
-		return fail(http.StatusInternalServerError, "Couldn't read your libraries.")
+		slog.Error("librivox add: free audiobooks library", "err", err)
+		return fail(http.StatusInternalServerError, "Couldn't make the Free audiobooks library: "+err.Error())
 	}
-	if len(libs) == 0 {
-		return fail(http.StatusConflict, "Set up an Audiobooks library first.")
-	}
-	lib := libs[0]
 	// Only a book the LibriVox search returns is downloaded: the id comes from
 	// the browser, and archive.org holds far more than LibriVox's uploads.
 	lctx, cancel := context.WithTimeout(ctx, librivoxSearchTimeout)

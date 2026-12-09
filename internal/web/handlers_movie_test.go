@@ -396,7 +396,7 @@ func TestLoadMovieContinueWatchingDedupsByFilm(t *testing.T) {
 		t.Fatalf("seed newer progress: %v", err)
 	}
 
-	got, err := h.loadMovieContinueWatching(ctx, 12)
+	got, err := h.loadMovieContinueWatching(ctx, allLibraries, 12)
 	if err != nil {
 		t.Fatalf("loadMovieContinueWatching: %v", err)
 	}
