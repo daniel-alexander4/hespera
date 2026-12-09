@@ -16,6 +16,22 @@ type freeCollection struct {
 // Home is the collection's own page.
 func (c freeCollection) Home() string { return "/free/" + c.Key }
 
+// PodcastSource is the podcasts.source a streamed collection's shows carry
+// (old-time radio, concerts): it keeps nothing on disk, so its home is the
+// shows followed. "" for every collection that adds files to a library.
+func (c freeCollection) PodcastSource() string {
+	switch c.Key {
+	case "radio":
+		return podcastSourceArchive
+	case "concerts":
+		return podcastSourceConcert
+	}
+	return ""
+}
+
+// Streamed is whether the collection plays from its source and keeps nothing.
+func (c freeCollection) Streamed() bool { return c.PodcastSource() != "" }
+
 // freeCollectionByKey is the collection with that key.
 func freeCollectionByKey(key string) (freeCollection, bool) {
 	for _, c := range freeCollections() {
@@ -27,7 +43,7 @@ func freeCollectionByKey(key string) (freeCollection, bool) {
 }
 
 // freeTabsState is what the collection's tab row (Recent / Added / Browse,
-// or Following / Browse for radio) is given: the collection and the tab on.
+// or Following / Browse for a streamed collection) is given: the collection and the tab on.
 type freeTabsState struct {
 	Col freeCollection
 	Tab string
@@ -53,6 +69,7 @@ var freeSections = []freeSection{
 		{Key: "audiobooks", Name: "Free audiobooks", Source: "LibriVox and Open Yale Courses", Href: "/audiobooks/free"},
 		{Key: "comics", Name: "Comics", Source: "Pepper&Carrot, the Internet Archive and more", Href: "/books/comics"},
 		{Key: "radio", Name: "Old-time radio", Source: "The Old Time Radio Researchers on the Internet Archive", Href: "/podcasts/radio"},
+		{Key: "concerts", Name: "Concerts", Source: "The Live Music Archive on the Internet Archive", Href: concertsPath},
 	}},
 	{Title: "Watch", Items: []freeCollection{
 		{Key: "movies", Name: "Open movies", Source: "The Blender Foundation", Href: "/movies/free"},

@@ -224,6 +224,8 @@ func (h *Handler) Router() http.Handler {
 	mux.HandleFunc("/podcasts/show", h.podcastShow)
 	mux.HandleFunc("/podcasts/radio", h.podcastsRadio)
 	mux.HandleFunc("/podcasts/radio/add", h.podcastsRadioAdd)
+	mux.HandleFunc(concertsPath, h.concertsPage)
+	mux.HandleFunc(concertsPath+"/add", h.concertsAdd)
 	mux.HandleFunc("/podcast/player", h.podcastPlayer)
 	mux.HandleFunc("/podcast/playback-session", h.podcastPlaybackSession)
 	mux.HandleFunc("/podcast/playback-progress", h.podcastPlaybackProgress)

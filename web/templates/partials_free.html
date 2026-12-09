@@ -18,12 +18,12 @@
 {{end}}
 
 {{/* One collection's row: Recent / Added / Browse (Following / Browse for
-     old-time radio, which streams and keeps nothing). Browse is the catalog
+     a streamed collection — old-time radio, concerts — which keeps nothing). Browse is the catalog
      page that adds from it. Pass a freeTabsState. */}}
 {{define "free-collection-tabs"}}
 {{$t := .Tab}}
 <nav class="subtabs" aria-label="{{.Col.Name}}">
-  {{if eq .Col.Key "radio"}}
+  {{if .Col.Streamed}}
   <a class="subtab{{if eq $t "following"}} active{{end}}" href="{{.Col.Home}}"{{if eq $t "following"}} aria-current="page"{{end}}>Following</a>
   {{else}}
   <a class="subtab{{if eq $t "recent"}} active{{end}}" href="{{.Col.Home}}"{{if eq $t "recent"}} aria-current="page"{{end}}>Recent</a>

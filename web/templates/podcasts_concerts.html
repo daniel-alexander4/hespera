@@ -1,0 +1,84 @@
+{{define "content"}}
+{{template "free-tabs" "concerts"}}
+{{/* Open Media → Concerts: the Live Music Archive on the Internet Archive.
+     Follow stores a recording as a show; its tracks stream from archive.org
+     through Hespera and nothing is downloaded. Rules:
+     internal/concerts/CLAUDE.md. */}}
+<form method="get" action="/podcasts/concerts" class="free-search" role="search">
+  <input type="search" name="q" class="input free-q" value="{{.Q}}"
+         placeholder="Search by band, venue, city or date" aria-label="Search concerts" autocomplete="off" />
+  <button type="submit" class="btn btn-primary">{{template "icon-search"}} Search</button>
+</form>
+
+<p class="form-help">Live recordings shared by the bands that allow taping and the people who taped them, collected by the Live Music Archive. Each concert plays its set in order. Tracks play from the Internet Archive; nothing is downloaded.</p>
+
+{{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+
+<div class="free-list-bar">
+  <h2 class="section-title">{{if .Searching}}Concerts <span class="free-count">for &ldquo;{{.Q}}&rdquo;</span>{{else}}Concerts <span class="free-count">most listened to · Live Music Archive</span>{{end}}</h2>
+  {{template "free-view-switch" .FreeList}}
+</div>
+{{if .SearchError}}
+<p class="form-help">{{.SearchError}}</p>
+{{else if not .Cards}}
+<p class="form-help">No concert matches &ldquo;{{.Q}}&rdquo;.</p>
+{{end}}
+
+{{if .Cards}}
+{{if .FreeList.List}}
+<div class="free-list-wrap">
+<table class="free-list">
+  {{template "free-list-head" .FreeList}}
+  <tbody>
+  {{range .Cards}}
+  <tr>
+    <td class="free-list-title">{{if .ShowID}}<a href="/podcasts/show?id={{.ShowID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
+    <td{{if not .Band}} class="dim"{{end}}>{{.Band}}</td>
+    <td class="num{{if not .Year}} dim{{end}}">{{.Year}}</td>
+    <td class="num{{if not .Downloads}} dim{{end}}">{{.DownloadsText}}</td>
+    <td class="free-list-act">{{template "concert-action" .}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<div class="band-albums-grid audiobook-grid">
+  {{range .Cards}}
+  <div class="band-album-card free-card audiobook-free-card">
+    <div class="band-album-art">
+      {{/* Hotlinked with no referrer, as podcast art is. */}}
+      {{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />{{end}}
+      <div class="album-art-ph"{{if .Cover}} hidden{{end}}>{{template "icon-music"}}</div>
+    </div>
+    <div class="band-album-meta">
+      <div class="artist-card-name" title="{{.Title}}">{{.Title}}</div>
+      {{if .Band}}<div class="artist-card-stats">{{.Band}}</div>{{end}}
+      {{if .Downloads}}<div class="artist-card-stats">{{.DownloadsText}} downloads</div>{{end}}
+      {{template "concert-action" .}}
+    </div>
+  </div>
+  {{end}}
+</div>
+{{end}}
+{{template "pagination" .Pager}}
+{{end}}
+
+{{/* The collection on archive.org. Not on the TV: the remote cannot come
+     back from another site (couch.js, leavesHespera). */}}
+<p class="not-tv"><a class="btn btn-sm" href="{{.ArchiveURL}}" target="_blank" rel="noopener noreferrer">The Live Music Archive on the Internet Archive &#8599;</a></p>
+{{end}}
+
+{{/* A recording's action, the same on its card and its list row. Follow
+     reads its track list and opens the show. */}}
+{{define "concert-action"}}
+{{if .ShowID}}
+<a class="btn free-add is-done" href="/podcasts/show?id={{.ShowID}}">{{template "icon-check"}} Following</a>
+{{else}}
+<form method="post" action="/podcasts/concerts/add">
+  <input type="hidden" name="id" value="{{.ID}}" />
+  <input type="hidden" name="back" value="{{.Back}}" />
+  <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Follow</button>
+</form>
+{{end}}
+{{end}}

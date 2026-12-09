@@ -112,7 +112,10 @@ type File struct {
 // the uploader named, "" when none.
 type Item struct {
 	Title, Creator, Description, LicenseURL string
-	Files                                   []File
+	// Date is the item's own date as the uploader wrote it ("1977-05-08",
+	// sometimes with a time); a concert's is the night it was played.
+	Date  string
+	Files []File
 }
 
 // Client talks to archive.org and nothing else.
@@ -349,6 +352,7 @@ func (c *Client) Item(ctx context.Context, id string) (Item, error) {
 			Creator     json.RawMessage `json:"creator"`
 			Description json.RawMessage `json:"description"`
 			LicenseURL  json.RawMessage `json:"licenseurl"`
+			Date        json.RawMessage `json:"date"`
 		} `json:"metadata"`
 		Files []struct {
 			Name     string          `json:"name"`
@@ -368,7 +372,8 @@ func (c *Client) Item(ctx context.Context, id string) (Item, error) {
 	}
 	m := out.Metadata
 	it := Item{Title: FirstString(m.Title), Creator: FirstString(m.Creator),
-		Description: FirstString(m.Description), LicenseURL: FirstString(m.LicenseURL)}
+		Description: FirstString(m.Description), LicenseURL: FirstString(m.LicenseURL),
+		Date: FirstString(m.Date)}
 	it.Files = make([]File, 0, len(out.Files))
 	for _, f := range out.Files {
 		if f.Name == "" || strings.Contains(f.Name, "..") || strings.HasPrefix(f.Name, "/") {

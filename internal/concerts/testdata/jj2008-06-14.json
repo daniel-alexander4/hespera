@@ -1,0 +1,1019 @@
+{
+ "metadata": {
+  "identifier": "jj2008-06-14.mk4",
+  "title": "Jack Johnson Live at Bonnaroo Music Festival on 2008-06-14",
+  "creator": "Jack Johnson",
+  "date": "2008-06-14",
+  "description": "Disc 1 \n01.Intro\n02.All At Once\n03.Better Together\n04.Hope Your Not Alone\n05.Taylor\n06.Flake\n07.Sleep Through The Static\n08.Staple It Together $\n09.Monsoon\n10.Sitting, Waiting, Wishing\nDisc 2\n01.Go On\n02.Bubble Toes\n03.Wasting Time\n04.Constellations * \n05.Breakdown\n06.Banana Pancakes\n07.Same Girl\n08.Horizon Has Been Defeated >\n09.Mother and Child Reunion >\n10.Good People\n11.Inaudible Melodies\n12.If I Had Eyes",
+  "venue": "Bonnaroo Music Festival"
+ },
+ "files": [
+  {
+   "name": "__ia_thumb.jpg",
+   "format": "Item Tile",
+   "source": "original",
+   "size": "10245",
+   "sha1": "835bc514c3b4a058cfef210657549475d58379cc"
+  },
+  {
+   "name": "jack.jpg",
+   "format": "JPEG",
+   "source": "original",
+   "title": "identifier.jpg",
+   "size": "459054",
+   "sha1": "38beb691f6a7d0bf41cb7f567d65a1e512234f5b"
+  },
+  {
+   "name": "jack_thumb.jpg",
+   "format": "JPEG Thumb",
+   "source": "derivative",
+   "size": "3910",
+   "original": "jack.jpg",
+   "sha1": "46efc801521609b582d7f23ef9c3a1d2ed10e31a"
+  },
+  {
+   "name": "jj2008-06-14.ff.txt",
+   "format": "Text",
+   "source": "original",
+   "title": "flac",
+   "size": "1254",
+   "sha1": "e75a230a36250b343136a4ae84ee44a2ba1ea1fe"
+  },
+  {
+   "name": "jj2008-06-14.mk4.ffp",
+   "format": "Flac FingerPrint",
+   "source": "derivative",
+   "size": "1232",
+   "original": [
+    "jj2008-06-14d1t01.flac",
+    "jj2008-06-14d1t02.flac",
+    "jj2008-06-14d1t03.flac",
+    "jj2008-06-14d1t04.flac",
+    "jj2008-06-14d1t05.flac",
+    "jj2008-06-14d1t06.flac",
+    "jj2008-06-14d1t07.flac",
+    "jj2008-06-14d1t08.flac",
+    "jj2008-06-14d1t09.flac",
+    "jj2008-06-14d1t10.flac",
+    "jj2008-06-14d2t01.flac",
+    "jj2008-06-14d2t02.flac",
+    "jj2008-06-14d2t03.flac",
+    "jj2008-06-14d2t04.flac",
+    "jj2008-06-14d2t05.flac",
+    "jj2008-06-14d2t06.flac",
+    "jj2008-06-14d2t07.flac",
+    "jj2008-06-14d2t08.flac",
+    "jj2008-06-14d2t09.flac",
+    "jj2008-06-14d2t10.flac",
+    "jj2008-06-14d2t11.flac",
+    "jj2008-06-14d2t12.flac"
+   ],
+   "sha1": "a31dffd0b7777f551b196af73ab9529b572c75cd"
+  },
+  {
+   "name": "jj2008-06-14.mk4.md5",
+   "format": "Checksums",
+   "source": "derivative",
+   "size": "1254",
+   "original": [
+    "jj2008-06-14d1t01.flac",
+    "jj2008-06-14d1t02.flac",
+    "jj2008-06-14d1t03.flac",
+    "jj2008-06-14d1t04.flac",
+    "jj2008-06-14d1t05.flac",
+    "jj2008-06-14d1t06.flac",
+    "jj2008-06-14d1t07.flac",
+    "jj2008-06-14d1t08.flac",
+    "jj2008-06-14d1t09.flac",
+    "jj2008-06-14d1t10.flac",
+    "jj2008-06-14d2t01.flac",
+    "jj2008-06-14d2t02.flac",
+    "jj2008-06-14d2t03.flac",
+    "jj2008-06-14d2t04.flac",
+    "jj2008-06-14d2t05.flac",
+    "jj2008-06-14d2t06.flac",
+    "jj2008-06-14d2t07.flac",
+    "jj2008-06-14d2t08.flac",
+    "jj2008-06-14d2t09.flac",
+    "jj2008-06-14d2t10.flac",
+    "jj2008-06-14d2t11.flac",
+    "jj2008-06-14d2t12.flac"
+   ],
+   "sha1": "7581075a8f3b50cecea445ab24ccb278c5db51b7"
+  },
+  {
+   "name": "jj2008-06-14.mk4_archive.torrent",
+   "format": "Archive BitTorrent",
+   "source": "metadata",
+   "size": "43069",
+   "sha1": "4cff53f89b7727a1495cee505d56fd858f231f48"
+  },
+  {
+   "name": "jj2008-06-14.mk4_files.xml",
+   "format": "Metadata",
+   "source": "metadata"
+  },
+  {
+   "name": "jj2008-06-14.mk4_meta.xml",
+   "format": "Metadata",
+   "source": "metadata",
+   "size": "3584",
+   "sha1": "af2f2f75f954bbb81e421a4c5987c395319a3e26"
+  },
+  {
+   "name": "jj2008-06-14.mk4_reviews.xml",
+   "format": "Metadata",
+   "source": "metadata",
+   "size": "9760",
+   "sha1": "d810dbf8b48e4173f5bbda3098d4a8f620b41043"
+  },
+  {
+   "name": "jj2008-06-14.txt",
+   "format": "Text",
+   "source": "original",
+   "title": "text",
+   "size": "825",
+   "sha1": "4fd268c91973aff30b714293be0a61caeb154a22"
+  },
+  {
+   "name": "jj2008-06-14d1t01.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Intro",
+   "track": "01",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "23.36",
+   "size": "2001642",
+   "sha1": "e0106bf3404a6a11453a8b05129083aa45ea2ef5"
+  },
+  {
+   "name": "jj2008-06-14d1t01.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Intro",
+   "track": "01",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "00:23",
+   "size": "741888",
+   "original": "jj2008-06-14d1t01.flac",
+   "sha1": "2a811e0818ec4d9a48fd7ef0c50fdfa61da51c4e"
+  },
+  {
+   "name": "jj2008-06-14d1t01.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "20.41",
+   "size": "357034",
+   "original": "jj2008-06-14d1t01.flac",
+   "sha1": "d7c5d8d7d5757498284d87afafed8a5c5977a322"
+  },
+  {
+   "name": "jj2008-06-14d1t01.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "7992",
+   "original": "jj2008-06-14d1t01.flac",
+   "sha1": "950528ca56579366cde75bda2036912bcad109d7"
+  },
+  {
+   "name": "jj2008-06-14d1t02.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "All At Once",
+   "track": "02",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "255.96",
+   "size": "19942284",
+   "sha1": "9f84ca3a6a70b21af813f98cb6848e3dc914c2f4"
+  },
+  {
+   "name": "jj2008-06-14d1t02.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "All At Once",
+   "track": "02",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "04:16",
+   "size": "6306816",
+   "original": "jj2008-06-14d1t02.flac",
+   "sha1": "2af7b3684d90123a4ef01f2d14e4f3af418c24c6"
+  },
+  {
+   "name": "jj2008-06-14d1t02.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "253.45",
+   "size": "2943385",
+   "original": "jj2008-06-14d1t02.flac",
+   "sha1": "c94c97897c4afe53869d6bab6d0990702f176eb6"
+  },
+  {
+   "name": "jj2008-06-14d1t02.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "9833",
+   "original": "jj2008-06-14d1t02.flac",
+   "sha1": "34e6dbbee994e69a82ad23b0387b67d858f6cd80"
+  },
+  {
+   "name": "jj2008-06-14d1t03.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Better Together",
+   "track": "03",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "258.04",
+   "size": "20984562",
+   "sha1": "b325798a34880d1c0d0f8e2727d59a6b5f5f607d"
+  },
+  {
+   "name": "jj2008-06-14d1t03.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Better Together",
+   "track": "03",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "04:18",
+   "size": "6444544",
+   "original": "jj2008-06-14d1t03.flac",
+   "sha1": "37a8abc808791ee15d3e9b999a7998f2e753a087"
+  },
+  {
+   "name": "jj2008-06-14d1t03.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "254.33",
+   "size": "3125447",
+   "original": "jj2008-06-14d1t03.flac",
+   "sha1": "59200d3aa7eedb700c8e93f8698f928769d16cd1"
+  },
+  {
+   "name": "jj2008-06-14d1t03.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "11107",
+   "original": "jj2008-06-14d1t03.flac",
+   "sha1": "2c19ac838590db630d21b25c1b6986f85d6c6a47"
+  },
+  {
+   "name": "jj2008-06-14d1t04.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Hope Your Not Alone",
+   "track": "04",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "240.22",
+   "size": "22286745",
+   "sha1": "0e893a423eee7af464dc6de64ce3622d60c241a2"
+  },
+  {
+   "name": "jj2008-06-14d1t04.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Hope Your Not Alone",
+   "track": "04",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "04:00",
+   "size": "5835776",
+   "original": "jj2008-06-14d1t04.flac",
+   "sha1": "dbc5663b0669d7e51c9f854ce522515148b4c242"
+  },
+  {
+   "name": "jj2008-06-14d1t04.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "238.93",
+   "size": "2901359",
+   "original": "jj2008-06-14d1t04.flac",
+   "sha1": "86237ef6e134ed72a1e82ee8ad139f771a1485cc"
+  },
+  {
+   "name": "jj2008-06-14d1t04.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "11453",
+   "original": "jj2008-06-14d1t04.flac",
+   "sha1": "d86dba9be61e63618ad0570474a816d5966acd4c"
+  },
+  {
+   "name": "jj2008-06-14d1t05.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Taylor",
+   "track": "05",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "253.26",
+   "size": "22335731",
+   "sha1": "d1d18abaad88b845e49b5576843133a6b2d0ba01"
+  },
+  {
+   "name": "jj2008-06-14d1t05.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Taylor",
+   "track": "05",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "04:13",
+   "size": "6247424",
+   "original": "jj2008-06-14d1t05.flac",
+   "sha1": "f465012e1488d38ab583688ce5d18587b8877e8c"
+  },
+  {
+   "name": "jj2008-06-14d1t05.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "249.63",
+   "size": "3116243",
+   "original": "jj2008-06-14d1t05.flac",
+   "sha1": "dad642fb14fecb61398fdc7eaa051c8b91eaef2e"
+  },
+  {
+   "name": "jj2008-06-14d1t05.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "10498",
+   "original": "jj2008-06-14d1t05.flac",
+   "sha1": "a843145e72e7d679a1c7248c2236fb928a2107f5"
+  },
+  {
+   "name": "jj2008-06-14d1t06.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Flake",
+   "track": "06",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "288.61",
+   "size": "26805524",
+   "sha1": "ba882744fd76fdebbea61e6ca0ae70c5d5087e32"
+  },
+  {
+   "name": "jj2008-06-14d1t06.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Flake",
+   "track": "06",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "04:48",
+   "size": "6987776",
+   "original": "jj2008-06-14d1t06.flac",
+   "sha1": "7ccf756c2172c9c247f658749d95268c9d410142"
+  },
+  {
+   "name": "jj2008-06-14d1t06.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "285.92",
+   "size": "3458948",
+   "original": "jj2008-06-14d1t06.flac",
+   "sha1": "cfdfcc1ff32eeee43ec05759bbb08cfb7cde37b0"
+  },
+  {
+   "name": "jj2008-06-14d1t06.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "9746",
+   "original": "jj2008-06-14d1t06.flac",
+   "sha1": "ad520a2201bcf9c6eeffc135efe13a4fbfe448a8"
+  },
+  {
+   "name": "jj2008-06-14d1t07.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Sleep Through The Static",
+   "track": "07",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "312.64",
+   "size": "27631977",
+   "sha1": "aac252299314a8f669865e6dfa7682268c3a888f"
+  },
+  {
+   "name": "jj2008-06-14d1t07.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Sleep Through The Static",
+   "track": "07",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "05:12",
+   "size": "7721984",
+   "original": "jj2008-06-14d1t07.flac",
+   "sha1": "0c1301c7564671137aeb16620614f6b7d07e69a7"
+  },
+  {
+   "name": "jj2008-06-14d1t07.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "308.82",
+   "size": "3695292",
+   "original": "jj2008-06-14d1t07.flac",
+   "sha1": "84a36216e6f10e2f24449132f02b475e1fa4d4cf"
+  },
+  {
+   "name": "jj2008-06-14d1t07.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "10518",
+   "original": "jj2008-06-14d1t07.flac",
+   "sha1": "17f7b600f8996538607e97bd2cdeb00aea601681"
+  },
+  {
+   "name": "jj2008-06-14d1t08.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Staple It Together $",
+   "track": "08",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "247.62",
+   "size": "23079244",
+   "sha1": "b954f1521a89d8ceb048af92929fbda0dcae88b9"
+  },
+  {
+   "name": "jj2008-06-14d1t08.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Staple It Together $",
+   "track": "08",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "04:07",
+   "size": "6150144",
+   "original": "jj2008-06-14d1t08.flac",
+   "sha1": "20f0b8e41d85b55457d45070d9edec4d66240348"
+  },
+  {
+   "name": "jj2008-06-14d1t08.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "244.03",
+   "size": "2985528",
+   "original": "jj2008-06-14d1t08.flac",
+   "sha1": "4a66d5dfaa4eb594a65b5f0e54cba9e6a6ed97b9"
+  },
+  {
+   "name": "jj2008-06-14d1t08.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "10823",
+   "original": "jj2008-06-14d1t08.flac",
+   "sha1": "edccb929107ae26f7364ee0596de82f765af3077"
+  },
+  {
+   "name": "jj2008-06-14d1t09.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Monsoon",
+   "track": "09",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "247.66",
+   "size": "22418063",
+   "sha1": "b5b286f5d6e4a7e0948a67084a7c35b4a0c631be"
+  },
+  {
+   "name": "jj2008-06-14d1t09.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Monsoon",
+   "track": "09",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "04:07",
+   "size": "5957632",
+   "original": "jj2008-06-14d1t09.flac",
+   "sha1": "7cc26d0c62e280c8742ac907736577e02e8db967"
+  },
+  {
+   "name": "jj2008-06-14d1t09.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "243.36",
+   "size": "2843848",
+   "original": "jj2008-06-14d1t09.flac",
+   "sha1": "b3cdac107b7f4330abdee96312d3c79003521650"
+  },
+  {
+   "name": "jj2008-06-14d1t09.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "12448",
+   "original": "jj2008-06-14d1t09.flac",
+   "sha1": "644927fef6f02b9cd182cef8074cd11bb88b248e"
+  },
+  {
+   "name": "jj2008-06-14d1t10.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Sitting, Waiting, Wishing",
+   "track": "10",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "235.25",
+   "size": "22284655",
+   "sha1": "2f0dd4bc2b320c7f683fad17ec7b7c160280cf3c"
+  },
+  {
+   "name": "jj2008-06-14d1t10.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Sitting, Waiting, Wishing",
+   "track": "10",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "03:55",
+   "size": "5789696",
+   "original": "jj2008-06-14d1t10.flac",
+   "sha1": "d8871179d92305ade1a96c480d3752a0e261e509"
+  },
+  {
+   "name": "jj2008-06-14d1t10.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "233.86",
+   "size": "2858125",
+   "original": "jj2008-06-14d1t10.flac",
+   "sha1": "a7a289106552144550145de23a0acdb540cdf299"
+  },
+  {
+   "name": "jj2008-06-14d1t10.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "11032",
+   "original": "jj2008-06-14d1t10.flac",
+   "sha1": "75e4ffdb55d13c6f1a725d57b527fb08e99a36e0"
+  },
+  {
+   "name": "jj2008-06-14d2t01.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Go On",
+   "track": "11",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "312.73",
+   "size": "27052568",
+   "sha1": "edaa350fe6bf498bf140aeef620a05c66ac564a8"
+  },
+  {
+   "name": "jj2008-06-14d2t01.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Go On",
+   "track": "11",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "05:12",
+   "size": "7828992",
+   "original": "jj2008-06-14d2t01.flac",
+   "sha1": "c348b478d7f8b7c2375b9a3e30d6892f310c35d5"
+  },
+  {
+   "name": "jj2008-06-14d2t01.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "309.07",
+   "size": "3610811",
+   "original": "jj2008-06-14d2t01.flac",
+   "sha1": "40a27af3762ef95d24201a97d5d6a48d6bebf807"
+  },
+  {
+   "name": "jj2008-06-14d2t01.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "10538",
+   "original": "jj2008-06-14d2t01.flac",
+   "sha1": "fffbe6e60655fdc9c40b47b7cf01ac71d5d1ffab"
+  },
+  {
+   "name": "jj2008-06-14d2t02.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Bubble Toes",
+   "track": "12",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "313.72",
+   "size": "28173720",
+   "sha1": "90682e3425e1fd516e1c44190457f8745e60db23"
+  },
+  {
+   "name": "jj2008-06-14d2t02.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Bubble Toes",
+   "track": "12",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "05:13",
+   "size": "7801856",
+   "original": "jj2008-06-14d2t02.flac",
+   "sha1": "b5b3384a244bc44d86021f6b8c61cb3420ba1de0"
+  },
+  {
+   "name": "jj2008-06-14d2t02.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "310.24",
+   "size": "3770871",
+   "original": "jj2008-06-14d2t02.flac",
+   "sha1": "1de0a143b890415e28833cefc09fe13e4e4fa36c"
+  },
+  {
+   "name": "jj2008-06-14d2t02.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "10521",
+   "original": "jj2008-06-14d2t02.flac",
+   "sha1": "e9bc70575f4a9eeb36a0685109f57c8b75a4988a"
+  },
+  {
+   "name": "jj2008-06-14d2t03.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Wasting Time",
+   "track": "13",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "346.02",
+   "size": "30094201",
+   "sha1": "8ed49f331b93b782850a4cbb53226d4dd6f45c2c"
+  },
+  {
+   "name": "jj2008-06-14d2t03.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Wasting Time",
+   "track": "13",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "05:46",
+   "size": "8737280",
+   "original": "jj2008-06-14d2t03.flac",
+   "sha1": "8d93cd74f7d93d265caa1882ca309269f5b2e957"
+  },
+  {
+   "name": "jj2008-06-14d2t03.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "344.85",
+   "size": "4355347",
+   "original": "jj2008-06-14d2t03.flac",
+   "sha1": "fbf11cf62cb0d6b4c51da0e29f289cece89d7d06"
+  },
+  {
+   "name": "jj2008-06-14d2t03.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "10900",
+   "original": "jj2008-06-14d2t03.flac",
+   "sha1": "a226ce5c8cdeb1a8c98e224b2cf9f1607d30c545"
+  },
+  {
+   "name": "jj2008-06-14d2t04.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Constellations *",
+   "track": "14",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "241.36",
+   "size": "20737305",
+   "sha1": "db18e6ad9e411782e8c51f7fdbcece6087de6196"
+  },
+  {
+   "name": "jj2008-06-14d2t04.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Constellations *",
+   "track": "14",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "04:01",
+   "size": "5966336",
+   "original": "jj2008-06-14d2t04.flac",
+   "sha1": "2c2649b584f3ea05c6ddeeb60db27a358191016f"
+  },
+  {
+   "name": "jj2008-06-14d2t04.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "237.63",
+   "size": "2828009",
+   "original": "jj2008-06-14d2t04.flac",
+   "sha1": "494f7532cf85f62ddec231762b50fe08163c0a6e"
+  },
+  {
+   "name": "jj2008-06-14d2t04.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "11488",
+   "original": "jj2008-06-14d2t04.flac",
+   "sha1": "3b3fb7e106787a2d7684683227026489fdfd3ecf"
+  },
+  {
+   "name": "jj2008-06-14d2t05.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Breakdown",
+   "track": "15",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "262.42",
+   "size": "21545591",
+   "sha1": "cd2a1c237432db2da7c4140ecd34144245130b03"
+  },
+  {
+   "name": "jj2008-06-14d2t05.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Breakdown",
+   "track": "15",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "04:22",
+   "size": "6441472",
+   "original": "jj2008-06-14d2t05.flac",
+   "sha1": "d6026721ed65ff1ddb1c9ce560d79666ebdf9178"
+  },
+  {
+   "name": "jj2008-06-14d2t05.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "258.25",
+   "size": "3014748",
+   "original": "jj2008-06-14d2t05.flac",
+   "sha1": "bf40f394d515048274b8dfb4eaf0dfd657ed5230"
+  },
+  {
+   "name": "jj2008-06-14d2t05.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "11173",
+   "original": "jj2008-06-14d2t05.flac",
+   "sha1": "66ab85d899423b2391ce259eb193bfda83c1950f"
+  },
+  {
+   "name": "jj2008-06-14d2t06.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Banana Pancakes",
+   "track": "16",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "213.21",
+   "size": "19681527",
+   "sha1": "8909afdec0162e97b155fd5f25f837549deefd93"
+  },
+  {
+   "name": "jj2008-06-14d2t06.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Banana Pancakes",
+   "track": "16",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "03:33",
+   "size": "5216256",
+   "original": "jj2008-06-14d2t06.flac",
+   "sha1": "be6fc9b10c17c71619d46d8eda780bb632788c0a"
+  },
+  {
+   "name": "jj2008-06-14d2t06.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "209.63",
+   "size": "2487601",
+   "original": "jj2008-06-14d2t06.flac",
+   "sha1": "b9909d8245ab4ef72e6b4fdfd4733c28bd0f9b47"
+  },
+  {
+   "name": "jj2008-06-14d2t06.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "10413",
+   "original": "jj2008-06-14d2t06.flac",
+   "sha1": "b19d2344fd9e1eef93c672adafbb5e7d77d2a57c"
+  },
+  {
+   "name": "jj2008-06-14d2t07.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Same Girl",
+   "track": "17",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "148.94",
+   "size": "12024176",
+   "sha1": "4996e692613384479bc5226f146b5b83aaa3e905"
+  },
+  {
+   "name": "jj2008-06-14d2t07.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Same Girl",
+   "track": "17",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "02:28",
+   "size": "3711488",
+   "original": "jj2008-06-14d2t07.flac",
+   "sha1": "3ae0cad40beeae5ee055ad5b47f2b85e5b8a4d30"
+  },
+  {
+   "name": "jj2008-06-14d2t07.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "147.63",
+   "size": "1750912",
+   "original": "jj2008-06-14d2t07.flac",
+   "sha1": "9828dfff836fd2478c410401480fe90ae4282161"
+  },
+  {
+   "name": "jj2008-06-14d2t07.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "11785",
+   "original": "jj2008-06-14d2t07.flac",
+   "sha1": "cb8088978f2024ace1fc2d5f453b4fba5ce058c7"
+  },
+  {
+   "name": "jj2008-06-14d2t08.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Horizon Has Been Defeated >",
+   "track": "18",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "173.52",
+   "size": "15991635",
+   "sha1": "2fb6d50410105e7fca9adb9bf4cb0e34b830c098"
+  },
+  {
+   "name": "jj2008-06-14d2t08.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Horizon Has Been Defeated >",
+   "track": "18",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "02:53",
+   "size": "4248064",
+   "original": "jj2008-06-14d2t08.flac",
+   "sha1": "17e016200925c954554a84a70f48cab25c832912"
+  },
+  {
+   "name": "jj2008-06-14d2t08.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "169.91",
+   "size": "2046730",
+   "original": "jj2008-06-14d2t08.flac",
+   "sha1": "bba163ac368d207614fdb927e02b39a2f9e45cb4"
+  },
+  {
+   "name": "jj2008-06-14d2t08.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "12238",
+   "original": "jj2008-06-14d2t08.flac",
+   "sha1": "151ea7efe70a1c444b71790578c3f731c48ebb0e"
+  },
+  {
+   "name": "jj2008-06-14d2t09.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Mother and Child Reunion >",
+   "track": "19",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "89.92",
+   "size": "8442232",
+   "sha1": "8b2764279fa6297c6165bcf454497023cfe0ce6b"
+  },
+  {
+   "name": "jj2008-06-14d2t09.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Mother and Child Reunion >",
+   "track": "19",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "01:29",
+   "size": "2248704",
+   "original": "jj2008-06-14d2t09.flac",
+   "sha1": "04e79d6614ed01d1e0e50a707d0b90b873edaeb1"
+  },
+  {
+   "name": "jj2008-06-14d2t09.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "86.97",
+   "size": "1060307",
+   "original": "jj2008-06-14d2t09.flac",
+   "sha1": "8155193f4949c438f9795623eefb8f506f66bf9e"
+  },
+  {
+   "name": "jj2008-06-14d2t09.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "12711",
+   "original": "jj2008-06-14d2t09.flac",
+   "sha1": "dd677ee91c4d024bbb0061c3c54f3d8ff6c46f9c"
+  },
+  {
+   "name": "jj2008-06-14d2t10.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Good People",
+   "track": "20",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "204.42",
+   "size": "19254456",
+   "sha1": "8096392b5666c9b9d91b8718e27040eae078d4cb"
+  },
+  {
+   "name": "jj2008-06-14d2t10.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Good People",
+   "track": "20",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "03:24",
+   "size": "5043200",
+   "original": "jj2008-06-14d2t10.flac",
+   "sha1": "9c9f1bf31c5bb4504e893130db633da26ed6bacd"
+  },
+  {
+   "name": "jj2008-06-14d2t10.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "202.95",
+   "size": "2428017",
+   "original": "jj2008-06-14d2t10.flac",
+   "sha1": "dcdc6a051a824729690e3a82a0e0fa97f9baa418"
+  },
+  {
+   "name": "jj2008-06-14d2t10.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "12553",
+   "original": "jj2008-06-14d2t10.flac",
+   "sha1": "5cbce8ef4b0c87a2c3a57a4d2fccd11685e3a22f"
+  },
+  {
+   "name": "jj2008-06-14d2t11.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "Inaudible Melodies",
+   "track": "21",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "233.05",
+   "size": "20200183",
+   "sha1": "b7e210238a7264e8a4242b67d5ac392bfc20a582"
+  },
+  {
+   "name": "jj2008-06-14d2t11.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "Inaudible Melodies",
+   "track": "21",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "03:53",
+   "size": "5651968",
+   "original": "jj2008-06-14d2t11.flac",
+   "sha1": "7229785ba329ef0ea73b7c02cd9319f2db7d234f"
+  },
+  {
+   "name": "jj2008-06-14d2t11.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "231.86",
+   "size": "2785062",
+   "original": "jj2008-06-14d2t11.flac",
+   "sha1": "1f18c5712da9ea42d8ee71cf89d4c40fe87c5296"
+  },
+  {
+   "name": "jj2008-06-14d2t11.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "12558",
+   "original": "jj2008-06-14d2t11.flac",
+   "sha1": "4b3d36d50fdb620122503efabb4604fa7e143624"
+  },
+  {
+   "name": "jj2008-06-14d2t12.flac",
+   "format": "Flac",
+   "source": "original",
+   "title": "If I Had Eyes",
+   "track": "22",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "316.17",
+   "size": "30076909",
+   "sha1": "54d803e148f4beddac8db8a38bec0936c4720bd3"
+  },
+  {
+   "name": "jj2008-06-14d2t12.mp3",
+   "format": "VBR MP3",
+   "source": "derivative",
+   "title": "If I Had Eyes",
+   "track": "22",
+   "album": "2008-06-14 - Bonnaroo Music Festival",
+   "length": "05:16",
+   "size": "7706624",
+   "original": "jj2008-06-14d2t12.flac",
+   "sha1": "72ea0fdeb732f461112cb0e98189152cb2c00132"
+  },
+  {
+   "name": "jj2008-06-14d2t12.ogg",
+   "format": "Ogg Vorbis",
+   "source": "derivative",
+   "length": "314.74",
+   "size": "3907486",
+   "original": "jj2008-06-14d2t12.flac",
+   "sha1": "0d39a56c5c9fb48519dd7ac2b07fed51f617960f"
+  },
+  {
+   "name": "jj2008-06-14d2t12.png",
+   "format": "PNG",
+   "source": "derivative",
+   "size": "11441",
+   "original": "jj2008-06-14d2t12.flac",
+   "sha1": "a1b154f011d159c6533b88c5cea17bfb2632a170"
+  }
+ ]
+}

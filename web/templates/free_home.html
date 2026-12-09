@@ -5,13 +5,13 @@
 {{template "free-tabs-bar" .Col.Key}}
 {{template "free-collection-tabs" .Tabs}}
 
-{{if eq .Col.Key "radio"}}
+{{if .Col.Streamed}}
 {{if .Podcasts}}
 <div class="band-albums-grid podcast-grid">
   {{template "podcast-cards" .Podcasts}}
 </div>
 {{else}}
-<div class="empty-state"><p>No shows followed yet. <a href="{{.Col.Href}}">Browse {{.Col.Name}}</a> to follow one.</p></div>
+<div class="empty-state"><p>Nothing followed yet. <a href="{{.Col.Href}}">Browse {{.Col.Name}}</a> to follow {{if eq .Col.Key "concerts"}}a concert{{else}}a show{{end}}.</p></div>
 {{end}}
 
 {{else if .Empty}}

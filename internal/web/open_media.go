@@ -37,8 +37,8 @@ const openMediaDir = "Open Media"
 // user's own libraries as done (see moveToOpenMedia).
 const openMediaMovedKey = "open_media_moved"
 
-// openLib is one Open Media library: the collection it belongs to (the Free
-// Resources hub key), its media type, its folder under Open Media and its name.
+// openLib is one Open Media library: the collection it belongs to (the Open
+// Media hub key), its media type, its folder under Open Media and its name.
 type openLib struct {
 	Key, Type, Rel, Name string
 }

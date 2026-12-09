@@ -109,7 +109,10 @@ type Handler struct {
 	librivoxSrc librivoxFetcher
 	// radioSrc reaches archive.org for Podcasts → Old-time radio; nil → the
 	// real client.
-	radioSrc     radioFetcher
+	radioSrc radioFetcher
+	// concertSrc reaches archive.org for Open Media → Concerts; nil → the
+	// real client.
+	concertSrc   concertFetcher
 	openMovieSrc archiveDownloader
 	// classicSrc reaches archive.org for Free movies → Classic films.
 	classicSrc classicFetcher
@@ -249,6 +252,7 @@ func New(d Deps) (*Handler, error) {
 		"podcast_show.html",
 		"podcast_player.html",
 		"podcasts_radio.html",
+		"podcasts_concerts.html",
 		"movies_home.html",
 		"movie_detail.html",
 		"movie_match_review.html",

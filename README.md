@@ -56,8 +56,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   way, and the other two open on their own sites. **Comics** searches
   Pepper&Carrot (added in one press), the Digital Comic Museum, Comic Book
   Plus and the Internet Archive. What you download from a site in your
-  browser is added by itself. Each of these has its own page under Free
-  Resources, and none of them shows up in My books.
+  browser is added by itself. Each of these has its own page under Open
+  Media, and none of them shows up in My books.
 - **Audiobooks** — chaptered m4b (and plain audio) with embedded covers,
   chapter skipping, variable speed, and resume to the second, played through
   the same transport as TV and movies, with a Delete button on the player that
@@ -69,7 +69,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   Hespera that is not about files you own — nothing is downloaded and no audio
   is stored. **Old-time radio** follows the Internet Archive's radio series
   (Dragnet, Escape, The Lone Ranger and about 200 more) the same way, every
-  episode in broadcast order.
+  episode in broadcast order, and **Concerts** follows live recordings from the
+  Live Music Archive, every track in the order it was played.
 - **Music in every room (`hesplay`)** — a separate small client that turns any
   box with speakers (a headless Raspberry Pi, say) into a player for your
   library: playlists, albums, artists, instant mixes and the popular/all
@@ -667,17 +668,29 @@ up when you unfollow — which also removes every episode and your place in them
 
 #### Old-time radio
 
-**Old-time radio** (a button on the Podcasts page, and a tile under Free
-Resources) lists the Old Time Radio Researchers Group's single-episode
+**Old-time radio** (a button on the Podcasts page, and a tile under Open
+Media) lists the Old Time Radio Researchers Group's single-episode
 collections on the Internet Archive: about 210 radio series from the 1930s to
 the 1960s, most listened to first, searchable by name. **Follow** makes the
-series a show in Podcasts with every episode, oldest first (The Lone Ranger has
+series a show, listed on Old-time radio's own page, with every episode, oldest first (The Lone Ranger has
 2,221), each dated by its broadcast. Episodes stream from the Internet Archive
 through Hespera like any podcast episode, so nothing is downloaded, and in the
 player `|<`, `>|` and Up Next step to the previous and next broadcast. **Check
 for new episodes** re-reads the series from the archive. The show's **On the
 Internet Archive** button opens the collection's page there, which names its
 licence (mostly Creative Commons, non-commercial).
+
+#### Concerts
+
+**Concerts** (a tile under Open Media) is the Live Music Archive on the
+Internet Archive: almost 300,000 live recordings shared by bands that allow
+taping and the people who taped them. It lists the most listened to first, and
+you can search by band, venue, city or date. **Follow** makes the concert a
+show on the Concerts page, the band as its artist, every track in the order it
+was played and dated the night of the show. Tracks stream from the Internet
+Archive through Hespera, so nothing is downloaded, and in the player `|<`, `>|`
+and Up Next step through the set. Some bands allow only streaming, and those
+play here as they do on the archive.
 
 ### Reading and marking up PDFs
 
@@ -705,12 +718,14 @@ the Open Textbook Library), college courses (MIT OpenCourseWare, Open Yale Cours
 Stanford Engineering Everywhere), sheet music
 (Mutopia, IMSLP and CPDL) and archive films (the Prelinger Archives). **Read and
 listen** has Project Gutenberg's books, LibriVox's audiobooks, Open Yale's
-lectures as audio, free comics and old-time radio.
+lectures as audio, free comics, old-time radio and live concerts from the
+Live Music Archive.
 **Watch** has the Blender Foundation's open movies and classic films from the
 Internet Archive. Each collection has its own page with three tabs: **Recent**
 (what you watched, read or added lately), **Added** (everything you have added
-from it) and **Browse** (the catalog, where you add more). Old-time radio has
-**Following** instead of the first two, since it streams and keeps nothing.
+from it) and **Browse** (the catalog, where you add more). Old-time radio and
+Concerts have **Following** instead of the first two, since they stream and
+keep nothing.
 
 What you add is saved in a folder named `Open Media` inside your media folder,
 one folder per collection (`Open Media/Free Books`, `Open Media/College

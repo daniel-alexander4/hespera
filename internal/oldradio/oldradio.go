@@ -11,7 +11,6 @@ import (
 	"errors"
 	"path"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -57,12 +56,7 @@ func FeedURL(id string) string { return iarchive.DetailsURL(id) }
 
 // IDFromFeedURL is the set a FeedURL names, ok false for any other address.
 func IDFromFeedURL(u string) (string, bool) {
-	const prefix = "https://" + iarchive.Host + "/details/"
-	id, found := strings.CutPrefix(u, prefix)
-	if !found || !iarchive.ValidID(id) {
-		return "", false
-	}
-	return id, true
+	return iarchive.IDFromDetailsURL(u)
 }
 
 // ShowName is a set's title without the collection's " - Single Episodes"
@@ -173,67 +167,7 @@ func Episodes(files []iarchive.File) (eps []iarchive.File, by string) {
 			eps = append(eps, f)
 		}
 	}
-	tracks := make(map[string]int, len(eps))
-	seen := make(map[int]bool, len(eps))
-	byTrack := len(eps) > 0
-	for _, f := range eps {
-		n := trackNumber(f.Track)
-		if n <= 0 || seen[n] {
-			byTrack = false
-			break
-		}
-		seen[n] = true
-		tracks[f.Name] = n
-	}
-	if byTrack {
-		sort.SliceStable(eps, func(i, j int) bool { return tracks[eps[i].Name] < tracks[eps[j].Name] })
-		return eps, "track"
-	}
-	sort.SliceStable(eps, func(i, j int) bool { return naturalLess(eps[i].Name, eps[j].Name) })
-	return eps, "name"
-}
-
-// trackNumber reads "07" or "7/250"; 0 when there is no number.
-func trackNumber(t string) int {
-	t, _, _ = strings.Cut(strings.TrimSpace(t), "/")
-	n, err := strconv.Atoi(strings.TrimSpace(t))
-	if err != nil {
-		return 0
-	}
-	return n
-}
-
-// naturalLess orders names with their runs of digits compared as numbers
-// ("ep9" before "ep10"), then byte by byte.
-func naturalLess(a, b string) bool {
-	for a != "" && b != "" {
-		da, db := digitRun(a), digitRun(b)
-		if da > 0 && db > 0 {
-			na := strings.TrimLeft(a[:da], "0")
-			nb := strings.TrimLeft(b[:db], "0")
-			if len(na) != len(nb) {
-				return len(na) < len(nb)
-			}
-			if na != nb {
-				return na < nb
-			}
-			a, b = a[da:], b[db:]
-			continue
-		}
-		if a[0] != b[0] {
-			return a[0] < b[0]
-		}
-		a, b = a[1:], b[1:]
-	}
-	return len(a) < len(b)
-}
-
-func digitRun(s string) int {
-	n := 0
-	for n < len(s) && s[n] >= '0' && s[n] <= '9' {
-		n++
-	}
-	return n
+	return eps, iarchive.SortTracks(eps)
 }
 
 // airDate is the group's YY-MM-DD, not the tail of a longer number. Digits

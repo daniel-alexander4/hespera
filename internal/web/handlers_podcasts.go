@@ -23,6 +23,8 @@ import (
 	"strings"
 	"time"
 
+	"hespera/internal/concerts"
+	"hespera/internal/iarchive"
 	"hespera/internal/oldradio"
 	"hespera/internal/podcast"
 	"hespera/internal/safego"
@@ -35,19 +37,32 @@ import (
 const podcastEpisodeCap = 300
 
 // The podcasts.source values. An archive show is an Internet Archive old-time
-// radio set (handlers_podcasts_radio.go): its feed_url is the set's
+// radio set (handlers_podcasts_radio.go), a concert show a Live Music Archive
+// recording (handlers_concerts.go): the feed_url of either is the item's
 // archive.org page, never fetched as a feed.
 const (
 	podcastSourceRSS     = "rss"
 	podcastSourceArchive = "archive"
+	podcastSourceConcert = "concert"
 )
+
+// archiveSource is whether a show of source was read from the Internet
+// Archive (old-time radio, a concert) rather than a feed: its episodes list
+// in their own order (episode_no), |< and >| walk them, and a refresh re-reads
+// the item. Both are followed on their Open Media page, never on Podcasts.
+func archiveSource(source string) bool {
+	return source == podcastSourceArchive || source == podcastSourceConcert
+}
 
 // episodeLimit is how many episodes a show of source keeps: a feed's newest
 // podcastEpisodeCap, every episode of a radio set (a series is heard from its
-// first broadcast, and The Lone Ranger has 2,221).
+// first broadcast, and The Lone Ranger has 2,221), a concert's every track.
 func episodeLimit(source string) int {
-	if source == podcastSourceArchive {
+	switch source {
+	case podcastSourceArchive:
 		return oldradio.MaxEpisodes
+	case podcastSourceConcert:
+		return concerts.MaxTracks
 	}
 	return podcastEpisodeCap
 }
@@ -108,8 +123,8 @@ func (h *Handler) podcastsHome(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	// Old-time radio shows are followed on their own page (Open Media).
-	rows, err := h.loadPodcasts(r.Context(), false)
+	// Old-time radio shows and concerts are followed on their own pages (Open Media).
+	rows, err := h.loadPodcasts(r.Context(), "")
 	if err != nil {
 		httpError(w, 500, "internal server error", "db query failed", "handler", "podcastsHome", "err", err)
 		return
@@ -121,19 +136,20 @@ func (h *Handler) podcastsHome(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// loadPodcasts is the followed shows: old-time radio's (source 'archive') when
-// radio is set, every other show when not.
-func (h *Handler) loadPodcasts(ctx context.Context, radio bool) ([]podcastRow, error) {
-	op := "!="
-	if radio {
-		op = "="
+// loadPodcasts is the followed shows of one source (old-time radio's
+// 'archive', concerts' 'concert'); "" is the feeds, every show read from
+// neither.
+func (h *Handler) loadPodcasts(ctx context.Context, source string) ([]podcastRow, error) {
+	where, args := "p.source = ?", []any{source}
+	if source == "" {
+		where, args = "p.source NOT IN (?, ?)", []any{podcastSourceArchive, podcastSourceConcert}
 	}
 	rows, err := h.db.QueryContext(ctx, `
 SELECT p.id, p.title, p.author, p.image_url, p.last_error,
        (SELECT COUNT(*) FROM podcast_episodes e WHERE e.podcast_id = p.id)
 FROM podcasts p
-WHERE p.source `+op+` ?
-ORDER BY lower(p.title)`, podcastSourceArchive)
+WHERE `+where+`
+ORDER BY lower(p.title)`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +177,7 @@ func (h *Handler) podcastExplore(w http.ResponseWriter, r *http.Request) {
 	}
 	term := strings.TrimSpace(r.URL.Query().Get("q"))
 
-	subs, err := h.loadPodcasts(r.Context(), false)
+	subs, err := h.loadPodcasts(r.Context(), "")
 	if err != nil {
 		httpError(w, 500, "internal server error", "db query failed", "handler", "podcastExplore", "err", err)
 		return
@@ -369,16 +385,17 @@ func (h *Handler) podcastShow(w http.ResponseWriter, r *http.Request) {
 		"Link":        link,
 		"FeedURL":     feedURL,
 		"Episodes":    eps,
-		"Archive":     source == podcastSourceArchive,
+		"Archive":     archiveSource(source),
 	})
 }
 
 func (h *Handler) loadEpisodes(ctx context.Context, podcastID int64) ([]episodeRow, error) {
 	// A feed lists newest first. Undated episodes sort last rather than first:
 	// published_at is empty for them, and empty sorts below any RFC3339 stamp
-	// under DESC. A radio set lists in broadcast order, first episode first
-	// (episode_no, numbered by internal/oldradio); for a feed that CASE is
-	// NULL on every row and decides nothing.
+	// under DESC. A radio set lists in broadcast order, first episode first,
+	// and a concert in set order (episode_no, numbered by internal/oldradio
+	// and internal/concerts); for a feed that CASE is NULL on every row and
+	// decides nothing.
 	rows, err := h.db.QueryContext(ctx, `
 SELECT e.id, e.title, e.description, e.duration_seconds, e.published_at, e.image_url,
        COALESCE(pr.position_seconds,0), COALESCE(pr.duration_seconds,0), COALESCE(pr.completed,0)
@@ -386,7 +403,7 @@ FROM podcast_episodes e
 JOIN podcasts p ON p.id = e.podcast_id
 LEFT JOIN podcast_playback_progress pr ON pr.episode_id = e.id
 WHERE e.podcast_id = ?
-ORDER BY CASE WHEN p.source = 'archive' THEN e.episode_no END ASC, e.published_at DESC, e.id DESC`, podcastID)
+ORDER BY CASE WHEN p.source IN ('archive', 'concert') THEN e.episode_no END ASC, e.published_at DESC, e.id DESC`, podcastID)
 	if err != nil {
 		return nil, err
 	}
@@ -491,17 +508,24 @@ UPDATE podcasts SET title=?, description=?, author=?, link=?, image_url=?, last_
 }
 
 // fetchShow re-reads a show from where it came from: a feed from its URL, a
-// radio set from the Internet Archive (its feed_url is the set's page, which
-// is not a feed; fetching it would only ever record an error).
+// radio set or a concert from the Internet Archive (its feed_url is the
+// item's page, which is not a feed; fetching it would only ever record an
+// error).
 func (h *Handler) fetchShow(ctx context.Context, feedURL, source string) (*podcast.Feed, error) {
-	if source != podcastSourceArchive {
+	if !archiveSource(source) {
 		return h.podcastClient().FetchFeed(ctx, feedURL)
 	}
-	setID, ok := oldradio.IDFromFeedURL(feedURL)
+	id, ok := iarchive.IDFromDetailsURL(feedURL)
 	if !ok {
 		return nil, errors.New("this show's Internet Archive address is not one Hespera wrote")
 	}
-	feed, _, err := h.radioClient().Feed(ctx, setID)
+	var feed *podcast.Feed
+	var err error
+	if source == podcastSourceConcert {
+		feed, _, err = h.concertsClient().Feed(ctx, id)
+	} else {
+		feed, _, err = h.radioClient().Feed(ctx, id)
+	}
 	return feed, err
 }
 

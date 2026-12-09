@@ -272,7 +272,7 @@ WHERE e.id = ?`, id).Scan(&epTitle, &showTitle, &podcastID, &image, &source, &ep
 		return
 	}
 	var prev, next int64
-	if source == podcastSourceArchive {
+	if archiveSource(source) {
 		prev, next = h.radioNeighbours(r.Context(), podcastID, episodeNo)
 	}
 	h.render(w, "podcast_player.html", map[string]any{
@@ -288,7 +288,7 @@ WHERE e.id = ?`, id).Scan(&epTitle, &showTitle, &podcastID, &image, &source, &ep
 }
 
 // radioNeighbours is the episodes before and after episodeNo in a radio
-// show's broadcast order (0 at either end), so |< and >| and Up Next walk the
+// show's broadcast order or a concert's set order (0 at either end), so |< and >| and Up Next walk the
 // series. A feed's episodes have none: its list is newest first and not a
 // queue.
 func (h *Handler) radioNeighbours(ctx context.Context, podcastID int64, episodeNo int) (prev, next int64) {

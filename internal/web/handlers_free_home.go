@@ -34,7 +34,8 @@ func freeKinds(key string) []string {
 // read from its own Open Media library — the only place those items are
 // listed (My TV, Movies, Books and Audiobooks leave them out). Recent is what
 // was played and added lately, Added everything, Browse the catalog page.
-// Old-time radio keeps nothing on disk: its page is the shows followed.
+// A streamed collection (old-time radio, concerts) keeps nothing on disk: its
+// page is the shows followed.
 func (h *Handler) freeHome(w http.ResponseWriter, r *http.Request) {
 	col, ok := freeCollectionByKey(strings.TrimPrefix(r.URL.Path, "/free/"))
 	if !ok {
@@ -51,10 +52,10 @@ func (h *Handler) freeHome(w http.ResponseWriter, r *http.Request) {
 		"Title":      col.Name,
 		"Col":        col,
 	}
-	if col.Key == "radio" {
-		shows, err := h.loadPodcasts(ctx, true)
+	if src := col.PodcastSource(); src != "" {
+		shows, err := h.loadPodcasts(ctx, src)
 		if err != nil {
-			httpError(w, 500, "internal server error", "load radio shows failed", "handler", "freeHome", "err", err)
+			httpError(w, 500, "internal server error", "load followed shows failed", "handler", "freeHome", "key", col.Key, "err", err)
 			return
 		}
 		data["Tabs"] = freeTabsState{Col: col, Tab: "following"}
