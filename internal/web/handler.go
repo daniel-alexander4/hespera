@@ -111,8 +111,10 @@ type Handler struct {
 	// real client.
 	radioSrc     radioFetcher
 	openMovieSrc archiveDownloader
-	freeAddMu    sync.Mutex
-	freeAdds     map[string]bool
+	// classicSrc reaches archive.org for Free movies → Classic films.
+	classicSrc classicFetcher
+	freeAddMu  sync.Mutex
+	freeAdds   map[string]bool
 	// ocwSrc and prelingerSrc reach archive.org for TV → Free shows (nil →
 	// the real client). courseAdds is each course add's progress, kept after
 	// it ends so the course page can say how it went; freeWG counts the

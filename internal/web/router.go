@@ -202,6 +202,7 @@ func (h *Handler) Router() http.Handler {
 	mux.HandleFunc("/movies/free", h.moviesFree)
 	mux.HandleFunc("/movies/free/setup", h.moviesFreeSetup)
 	mux.HandleFunc("/movies/free/add", h.moviesFreeAdd)
+	mux.HandleFunc("/movies/free/classic/add", h.moviesFreeClassicAdd)
 	mux.HandleFunc("/tv/free", h.tvFree)
 	mux.HandleFunc("/tv/free/setup", h.tvFreeSetup)
 	mux.HandleFunc("/tv/free/course", h.tvFreeCourse)

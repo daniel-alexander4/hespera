@@ -94,6 +94,9 @@ func TestFreeResourcesLinksEveryFreeTab(t *testing.T) {
 		`<h3 class="section-title">Education</h3>`,
 		`<a href="/tv/free?src=ocw" class="card">`,
 		`<a href="/tv/free?src=prelinger" class="card">`,
+		// Classic films shares Free movies' setup route, so the router scan
+		// above can't see it.
+		`<a href="/movies/free?src=classic" class="card">`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("/free lacks %s", want)

@@ -67,10 +67,17 @@ func (h *Handler) moviesFree(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 500, "internal server error", "load movies libraries failed", "handler", "moviesFree", "err", err)
 		return
 	}
+	src := moviesFreeSource(r)
 	data := map[string]any{
-		"Breadcrumb": []crumb{bcHome, bcFree},
-		"Title":      "Free movies",
-		"Error":      r.URL.Query().Get("error"),
+		"Breadcrumb":   []crumb{bcHome, bcFree},
+		"Title":        "Free movies",
+		"Error":        r.URL.Query().Get("error"),
+		"Src":          src,
+		"MovieSources": movieSourceTabs,
+		"FreeTab":      "movies",
+	}
+	if src == "classic" {
+		data["FreeTab"] = "classic"
 	}
 	if len(libs) == 0 {
 		data["NeedsSetup"] = true
@@ -81,6 +88,11 @@ func (h *Handler) moviesFree(w http.ResponseWriter, r *http.Request) {
 	}
 	lib := libs[0]
 	data["Library"] = lib
+	if src == "classic" {
+		h.moviesFreeClassic(w, r, lib, data)
+		h.render(w, "movies_free.html", data)
+		return
+	}
 	fl := newFreeList(w, r, openMovieCols, "")
 	data["FreeList"] = fl
 	cards := make([]openMovieCard, 0, len(openmovies.Films))
@@ -172,6 +184,10 @@ func (h *Handler) moviesFreeSetup(w http.ResponseWriter, r *http.Request) {
 	msg, err := h.ensureLibrary(r.Context(), "movies", "Movies", r.FormValue("folder"))
 	if err != nil {
 		httpError(w, 500, "internal server error", "create movies library failed", "handler", "moviesFreeSetup", "err", err)
+		return
+	}
+	if moviesFreeSource(r) == "classic" {
+		http.Redirect(w, r, moviesFreeClassicBack("", msg), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, moviesFreeBack(msg), http.StatusSeeOther)

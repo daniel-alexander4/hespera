@@ -35,7 +35,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   fingerprinting**, scrub-preview thumbnails, per-episode screen-capture
   thumbnails, Up Next auto-advance, watched/resume tracking, and Delete
   buttons for a film, a show or one episode that remove the files. **Free
-  movies** adds the Blender Foundation's open movies in one press each, **Free
+  movies** adds the Blender Foundation's open movies and old feature films
+  marked public domain on the Internet Archive in one press each, **Free
   shows** adds whole courses from MIT OpenCourseWare, Open Yale Courses,
   Harvard's CS50 and Stanford Engineering Everywhere, and Prelinger Archives
   films, and
@@ -704,7 +705,8 @@ Stanford Engineering Everywhere), sheet music
 (Mutopia, IMSLP and CPDL) and archive films (the Prelinger Archives). **Read and
 listen** has Project Gutenberg's books, LibriVox's audiobooks, Open Yale's
 lectures as audio, free comics and old-time radio.
-**Watch** has the Blender Foundation's open movies. Each one opens the same page
+**Watch** has the Blender Foundation's open movies and classic films from the
+Internet Archive. Each one opens the same page
 as its tab under Books, Audiobooks, Movies or TV, and anything you add lands in
 that library (old-time radio opens under Podcasts, and a series you follow
 becomes a show there). Every one of those pages sits under Free Resources in the
@@ -897,6 +899,23 @@ names (its size and SHA-1), and saves it as
 film straight away, so it appears under My movies with its poster and details;
 without one it waits in the review list like any other unmatched film. The add
 carries on if you leave the page.
+
+### Classic films from the Internet Archive
+
+Free movies has a second source, **Classic films**: the feature films in the
+Internet Archive's Feature Films collection that are marked public domain, about
+7,700 of them, from silent films to 1960s B-movies. The list starts with the most
+watched; you can search by title, sort by title, year or downloads, and switch
+between cards and a list. The public-domain mark is the uploader's, not
+Hespera's, and each film's page on the archive says where it came from.
+
+**Add** downloads the film's one playable copy (the archive's H.264 MP4, or its
+smaller 512 kb copy when that is all there is), checks its size and SHA-1 against
+the archive's, and saves it as `<library>/Classic Films/<Title> (<Year>).mp4`.
+The library scan then matches it to TMDB like any film you copied in yourself.
+An item that holds several films or reels can't be added as one film, and says
+so. A feature is usually 400–850 MB, so an add takes a few minutes; it carries on
+if you leave the page.
 
 ### Local shows: video TMDB doesn't know
 

@@ -1,15 +1,22 @@
 {{define "content"}}
-{{template "free-tabs" "movies"}}
+{{template "free-tabs" .FreeTab}}
+{{/* Free movies' sources: Blender's films are a fixed list in the binary,
+     the classic films a search of the Internet Archive. */}}
+<nav class="subtabs" aria-label="Movie source">
+  {{range .MovieSources}}<a class="subtab{{if eq .Key $.Src}} active{{end}}" href="/movies/free{{if ne .Key "blender"}}?src={{.Key}}{{end}}"{{if eq .Key $.Src}} aria-current="page"{{end}}>{{.Name}}</a>
+  {{end}}
+</nav>
 
 {{if .NeedsSetup}}
 {{/* No Movies library yet: one press creates it (and its folder). The button
      comes before the folder field, which sits in a closed <details>, so a
      remote reaches it without passing through a text box. */}}
 <section class="form-card free-setup">
-  <h2 class="section-title">Free movies from the Blender Foundation</h2>
-  <p>The Blender Foundation makes short animated films with its free 3D software and gives them away under Creative Commons. Each one can be added to your library in one press.</p>
+  <h2 class="section-title">Free movies</h2>
+  <p>The Blender Foundation makes short animated films with its free 3D software and gives them away under Creative Commons, and the Internet Archive holds thousands of old feature films marked public domain. Each one can be added to your library in one press.</p>
   <form method="post" action="/movies/free/setup">
-    <p>Movies will be saved in <strong>{{.DefaultFolder}}</strong>, under Blender.</p>
+    <input type="hidden" name="src" value="{{.Src}}" />
+    <p>Movies will be saved in <strong>{{.DefaultFolder}}</strong>.</p>
     {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">{{if .Error}}Try again{{else}}Set up{{end}}</button>
@@ -26,6 +33,8 @@
   </form>
 </section>
 
+{{else if eq .Src "classic"}}
+{{template "classic-films" .}}
 {{else}}
 <template data-free-icon="check">{{template "icon-check"}}</template>
 <div class="free-target">
@@ -98,6 +107,99 @@
 {{else}}
 <form method="post" action="/movies/free/add" data-free-add data-free-done="Watch">
   <input type="hidden" name="id" value="{{.ArchiveID}}" />
+  <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
+</form>
+<p class="form-error free-add-error" hidden></p>
+{{end}}
+{{end}}
+
+{{/* Classic films: a search of the Internet Archive's feature films marked
+     public domain. Each card's Add downloads the film's one playable copy and
+     checks it against the archive's checksum; the library scan then matches
+     it to TMDB like any other film. */}}
+{{define "classic-films"}}
+<template data-free-icon="check">{{template "icon-check"}}</template>
+<form method="get" action="/movies/free" class="free-search" role="search">
+  <input type="hidden" name="src" value="classic" />
+  {{if .FreeList.Sort}}<input type="hidden" name="sort" value="{{.FreeList.Sort}}" />
+  <input type="hidden" name="dir" value="{{if .FreeList.Desc}}desc{{else}}asc{{end}}" />{{end}}
+  <input type="search" name="q" class="input free-q" value="{{.Q}}"
+         placeholder="Search films by title" aria-label="Search" autocomplete="off" />
+  <button type="submit" class="btn btn-primary">{{template "icon-search"}} Search</button>
+</form>
+
+<div class="free-target">
+  <span>Adding to your <strong>{{.Library.Name}}</strong> library</span>
+</div>
+
+{{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+
+<div class="free-list-bar">
+  <h2 class="section-title">Classic films {{if .Searching}}<span class="free-count">for &ldquo;{{.Q}}&rdquo;</span>{{else}}<span class="free-count">{{if not .FreeList.Sort}}most watched · {{end}}marked public domain</span>{{end}}</h2>
+  {{template "free-view-switch" .FreeList}}
+</div>
+{{if .SearchError}}
+<p class="form-help">{{.SearchError}}</p>
+{{else if not .ClassicFilms}}
+<p class="form-help">No film matches &ldquo;{{.Q}}&rdquo;.</p>
+{{end}}
+{{if .ClassicFilms}}
+{{if .FreeList.List}}
+<div class="free-list-wrap">
+<table class="free-list">
+  {{template "free-list-head" .FreeList}}
+  <tbody>
+  {{range .ClassicFilms}}
+  <tr data-free-card="{{.ID}}">
+    <td class="free-list-title">{{if .FileID}}<a href="/movie/player?file={{.FileID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
+    <td class="num{{if not .Year}} dim{{end}}">{{.Year}}</td>
+    <td class="num{{if not .Runtime}} dim{{end}}">{{.Runtime}}</td>
+    <td class="num{{if not .Downloads}} dim{{end}}">{{.DownloadsText}}</td>
+    <td class="free-list-act">{{template "classic-film-action" .}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<div class="band-albums-grid">
+  {{range .ClassicFilms}}
+  <div class="band-album-card free-card" data-free-card="{{.ID}}">
+    <div class="band-album-art">
+      <img src="{{.Cover}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />
+      <div class="album-art-ph" hidden>{{template "icon-film"}}</div>
+    </div>
+    <div class="band-album-meta">
+      <div class="artist-card-name" title="{{.Title}}">{{.Title}}</div>
+      <div class="artist-card-stats">{{.Year}}{{if and .Year .Runtime}} · {{end}}{{.Runtime}}</div>
+      {{template "classic-film-action" .}}
+    </div>
+  </div>
+  {{end}}
+</div>
+{{end}}
+{{template "pagination" .Pager}}
+{{end}}
+
+{{/* The mark is the uploader's, so each film's own page is a click away, and
+     the archive's search for what the tab doesn't show. Not on the TV: the
+     remote cannot come back from another site (couch.js, leavesHespera). */}}
+<p class="not-tv form-help">These films are marked public domain by the people who uploaded them to the Internet Archive; each film's page there says where it came from.</p>
+<p class="not-tv"><a class="btn btn-sm" href="{{.ArchiveSearchURL}}" target="_blank" rel="noopener noreferrer">More on the Internet Archive &#8599;</a></p>
+{{end}}
+
+{{/* A classic film's action, the same on its card and its list row. */}}
+{{define "classic-film-action"}}
+{{if .FileID}}
+<a class="btn free-add is-done" href="/movie/player?file={{.FileID}}">{{template "icon-check"}} Watch</a>
+{{else if .InLibrary}}
+<span class="btn free-add is-done" aria-disabled="true">{{template "icon-check"}} In library</span>
+{{else if .Downloading}}
+<span class="btn free-add" aria-disabled="true"><span class="free-spinner" aria-hidden="true"></span> Adding…</span>
+{{else}}
+<form method="post" action="/movies/free/classic/add" data-free-add data-free-done="Watch">
+  <input type="hidden" name="id" value="{{.ID}}" />
+  <input type="hidden" name="back" value="{{.Back}}" />
   <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
 </form>
 <p class="form-error free-add-error" hidden></p>
