@@ -600,7 +600,7 @@ WHERE i.series_id = ? AND i.status = 'matched'`, seriesID); exErr == nil {
 
 	h.render(w, "tv_series.html", map[string]any{
 		"DeleteError":    r.URL.Query().Get("error"),
-		"Breadcrumb":     []crumb{bcHome, bcTV},
+		"Breadcrumb":     shelfCrumbs(h.collectionOf(r.Context(), seriesCollectionQuery, seriesID), bcTV),
 		"Title":          show.Name,
 		"ShowID":         seriesID,
 		"ShowName":       show.Name,
@@ -798,7 +798,7 @@ ORDER BY i.episode_numbers_csv
 	h.render(w, "tv_season.html", map[string]any{
 		"Deleted":         r.URL.Query().Get("deleted"),
 		"DeleteError":     r.URL.Query().Get("error"),
-		"Breadcrumb":      []crumb{bcHome, bcTV, bcSeries(seriesID, showName)},
+		"Breadcrumb":      append(shelfCrumbs(h.collectionOf(r.Context(), seriesCollectionQuery, seriesID), bcTV), bcSeries(seriesID, showName)),
 		"Title":           fmt.Sprintf("%s — %s", showName, seasonName),
 		"ShowID":          seriesID,
 		"ShowName":        showName,

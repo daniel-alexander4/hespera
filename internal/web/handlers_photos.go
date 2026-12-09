@@ -345,14 +345,13 @@ FROM photos p JOIN libraries l ON l.id = p.library_id WHERE p.id=?`, id,
 		when = t.Format("Monday, January 2, 2006 · 3:04 PM")
 	}
 	name := filepath.Base(absPath)
-	crumbs := []crumb{bcHome, {Label: "Photos", Href: "/photos" + backQ}}
-	backHref, backLabel := "/photos"+backQ, "Back to Home Media"
+	// The breadcrumb and the Back button both go to the list the photo is in.
+	up := photoShelf(coll, f)
+	crumbs := photoCrumbs(coll, f)
+	backHref, backLabel := up.Href, "Back to "+up.Label
 	caption := ""
-	if col, ok := freeCollectionByKey(coll); ok {
-		// An Open Media photo climbs to its collection's page, and a museum's
-		// work shows the credit line the museum asks for.
-		crumbs = []crumb{bcHome, bcFree, {Label: col.Name, Href: col.Home()}}
-		backHref, backLabel = col.Home()+"?tab=added", "Back to "+col.Name
+	if _, ok := freeCollectionByKey(coll); ok {
+		// A museum's work shows the credit line the museum asks for.
 		key, rest := museums.KeyInName(strings.TrimSuffix(name, filepath.Ext(name)))
 		name, caption = rest, h.artCaption(r.Context(), key)
 		when = ""
@@ -517,4 +516,25 @@ func (h *Handler) photoFull(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	http.ServeFile(w, r, rendition)
+}
+
+// photoShelf is the list a photo or clip is opened from, the page its
+// breadcrumb, Back button and the remote's Back all go to: Home Media with
+// the grid's own tab and filters, or an Open Media collection's Added tab.
+func photoShelf(coll string, f photoFilters) crumb {
+	if col, ok := freeCollectionByKey(coll); ok {
+		return crumb{Label: col.Name, Href: col.Home() + "?tab=added"}
+	}
+	c := bcPhotos
+	if q := f.query(""); q != "" {
+		c.Href += "?" + q
+	}
+	return c
+}
+
+// photoCrumbs is the whole trail up to photoShelf.
+func photoCrumbs(coll string, f photoFilters) []crumb {
+	trail := shelfCrumbs(coll, bcPhotos)
+	trail[len(trail)-1] = photoShelf(coll, f)
+	return trail
 }

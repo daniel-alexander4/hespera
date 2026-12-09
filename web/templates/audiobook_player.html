@@ -6,7 +6,7 @@
      session); there is no prev/next FILE for a standalone book. */}}
 <div class="tv-player-page">
   <div class="tv-player-header">
-    <h1><a href="/audiobooks" class="btn btn-head">{{.BookTitle}}</a></h1>
+    <h1><a href="{{.Shelf.Href}}" class="btn btn-head">{{.BookTitle}}</a></h1>
     {{if .Author}}<h2>{{.Author}}</h2>{{end}}
     <form method="post" action="/audiobook/delete" class="inline-form audiobook-delete"
           data-confirm="Delete {{.BookTitle}}?" data-confirm-detail="Its file is deleted from your library folder, with your place in it. This can't be undone." data-confirm-ok="Delete">

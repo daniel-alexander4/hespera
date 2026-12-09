@@ -60,6 +60,7 @@ func (h *Handler) booksDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	f := libraryFile{ID: id, AbsPath: absPath, LibRoot: libRoot}
+	landing := deletedLanding(h.collectionOf(ctx, bookCollectionQuery, id), "/books")
 	if _, msg := h.deleteLibraryFiles(ctx, []libraryFile{f}, false, func(id int64) error {
 		_, err := h.db.ExecContext(ctx, "DELETE FROM books WHERE id=?", id)
 		return err
@@ -70,7 +71,7 @@ func (h *Handler) booksDelete(w http.ResponseWriter, r *http.Request) {
 	for _, name := range bookscan.ThumbFileNames(id) {
 		_ = os.Remove(filepath.Join(h.cfg.DataDir, "thumbs", "books", name))
 	}
-	http.Redirect(w, r, "/books?deleted="+url.QueryEscape(title), http.StatusSeeOther)
+	http.Redirect(w, r, withQuery(landing, "deleted", title), http.StatusSeeOther)
 }
 
 // removeEmptyParents removes dir and then each parent while they are empty,

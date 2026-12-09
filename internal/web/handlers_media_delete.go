@@ -149,6 +149,15 @@ func withQuery(path, k, v string) string {
 	return path + sep + k + "=" + url.QueryEscape(v)
 }
 
+// deletedLanding is where a delete lands: the page the item was listed on —
+// its media type's page (own), or its Open Media collection's Added tab.
+func deletedLanding(coll, own string) string {
+	if col, ok := freeCollectionByKey(coll); ok {
+		return col.Home() + "?tab=added"
+	}
+	return own
+}
+
 // movieDelete deletes a film: every matched file of its TMDB id.
 func (h *Handler) movieDelete(w http.ResponseWriter, r *http.Request) {
 	if !postOnly(w, r) {
@@ -188,6 +197,7 @@ func (h *Handler) movieDelete(w http.ResponseWriter, r *http.Request) {
 		title = t
 	}
 	page := fmt.Sprintf("/movie/%d", tmdbID)
+	landing := deletedLanding(h.collectionOf(ctx, movieCollectionQuery, tmdbID), "/movies")
 	if _, msg := h.deleteLibraryFiles(ctx, files, true, func(id int64) error {
 		_, err := h.db.ExecContext(ctx, "DELETE FROM movie_files WHERE id=?", id)
 		return err
@@ -195,7 +205,7 @@ func (h *Handler) movieDelete(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, withQuery(page, "error", msg), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, withQuery("/movies", "deleted", title), http.StatusSeeOther)
+	http.Redirect(w, r, withQuery(landing, "deleted", title), http.StatusSeeOther)
 }
 
 // tvFilesWhere loads TV files for a delete: the library file plus its
@@ -246,11 +256,12 @@ func (h *Handler) tvSeriesDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSpace(r.FormValue("name"))
+	landing := deletedLanding(h.collectionOf(ctx, seriesCollectionQuery, seriesID), "/tv")
 	if _, msg := h.deleteLibraryFiles(ctx, files, true, h.deleteTVRow(ctx)); msg != "" {
 		http.Redirect(w, r, withQuery("/tv/series/"+url.PathEscape(seriesID), "error", msg), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, withQuery("/tv", "deleted", name), http.StatusSeeOther)
+	http.Redirect(w, r, withQuery(landing, "deleted", name), http.StatusSeeOther)
 }
 
 // tvEpisodeDelete deletes one episode's file and returns to its season.
@@ -278,6 +289,7 @@ func (h *Handler) tvEpisodeDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page := fmt.Sprintf("/tv/season/?series=%s&season=%d", url.QueryEscape(seriesID), season)
+	landing := deletedLanding(h.collectionOf(ctx, seriesCollectionQuery, seriesID), "/tv")
 	if _, msg := h.deleteLibraryFiles(ctx, files, true, h.deleteTVRow(ctx)); msg != "" {
 		http.Redirect(w, r, withQuery(page, "error", msg), http.StatusSeeOther)
 		return
@@ -285,7 +297,7 @@ func (h *Handler) tvEpisodeDelete(w http.ResponseWriter, r *http.Request) {
 	var left int
 	_ = h.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM tv_series_identities WHERE series_id=? AND status='matched'", seriesID).Scan(&left)
 	if left == 0 {
-		page = "/tv" // the show's last episode: its pages are gone too
+		page = landing // the show's last episode: its pages are gone too
 	}
 	http.Redirect(w, r, withQuery(page, "deleted", strings.TrimSpace(r.FormValue("name"))), http.StatusSeeOther)
 }
@@ -309,6 +321,7 @@ func (h *Handler) audiobookDelete(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	landing := deletedLanding(h.collectionOf(ctx, audiobookCollectionQuery, id), "/audiobooks")
 	if _, msg := h.deleteLibraryFiles(ctx, []libraryFile{f}, false, func(id int64) error {
 		_, err := h.db.ExecContext(ctx, "DELETE FROM audiobooks WHERE id=?", id)
 		return err
@@ -316,7 +329,7 @@ func (h *Handler) audiobookDelete(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, withQuery(fmt.Sprintf("/audiobook/player?file=%d", id), "error", msg), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, withQuery("/audiobooks", "deleted", title), http.StatusSeeOther)
+	http.Redirect(w, r, withQuery(landing, "deleted", title), http.StatusSeeOther)
 }
 
 // photoDelete (POST /photos/delete?<the viewer's list>, form id) deletes one

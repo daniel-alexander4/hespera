@@ -215,7 +215,7 @@ func (h *Handler) bookCoverPage(w http.ResponseWriter, r *http.Request) {
 		title = "Choose covers"
 	}
 	h.render(w, "book_cover.html", map[string]any{
-		"Breadcrumb": []crumb{bcHome, bcBooks},
+		"Breadcrumb": coverCrumbs(h.collectionOf(ctx, bookCollectionQuery, books[0].ID), books, back),
 		"Title":      title,
 		"Books":      books,
 		"Back":       back,
@@ -383,4 +383,15 @@ func (h *Handler) bookCoverReset(ctx context.Context, w http.ResponseWriter, id,
 	h.enqueueBookThumbs(libID, bookscan.New(h.cfg, h.db))
 	slog.Info("book cover reset", "book_id", id)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "cover": ""})
+}
+
+// coverCrumbs climbs from the cover page to where Done goes: the shelf the
+// books are listed on, then — when Done returns to one book's reader or page —
+// that book.
+func coverCrumbs(coll string, books []coverBook, back string) []crumb {
+	trail := shelfCrumbs(coll, bcBooks)
+	if len(books) == 1 && (strings.HasPrefix(back, "/book/reader") || strings.HasPrefix(back, "/books/view")) {
+		trail = append(trail, crumb{Label: books[0].Title, Href: back})
+	}
+	return trail
 }

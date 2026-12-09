@@ -172,7 +172,7 @@ func TestMuseumArtAddSavesThePictureInOpenMedia(t *testing.T) {
 	}
 	// The viewer climbs to Museum art and shows the museum's credit line.
 	_, body := getPage(t, h, res.Href)
-	for _, want := range []string{"Vincent van Gogh. The Bedroom, 1889. The Art Institute of Chicago.", `href="/free/art"`, "Back to Museum art"} {
+	for _, want := range []string{"Vincent van Gogh. The Bedroom, 1889. The Art Institute of Chicago.", `href="/free/art?tab=added"`, "Back to Museum art"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("viewer lacks %s", want)
 		}

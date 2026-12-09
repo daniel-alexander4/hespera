@@ -130,9 +130,10 @@ func (h *Handler) podcastsHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.render(w, "podcasts_home.html", map[string]any{
-		"Title":    "Podcasts",
-		"Podcasts": rows,
-		"Error":    strings.TrimSpace(r.URL.Query().Get("error")),
+		"Breadcrumb": []crumb{bcHome},
+		"Title":      "Podcasts",
+		"Podcasts":   rows,
+		"Error":      strings.TrimSpace(r.URL.Query().Get("error")),
 	})
 }
 
@@ -191,10 +192,11 @@ func (h *Handler) podcastExplore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := map[string]any{
-		"Title":    "Find podcasts",
-		"Podcasts": subs,
-		"Query":    term,
-		"Explore":  true,
+		"Breadcrumb": []crumb{bcHome, bcPodcasts},
+		"Title":      "Find podcasts",
+		"Podcasts":   subs,
+		"Query":      term,
+		"Explore":    true,
 	}
 	if term != "" {
 		res, err := h.podcastClient().SearchDirectory(r.Context(), term)
@@ -379,6 +381,7 @@ func (h *Handler) podcastShow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.render(w, "podcast_show.html", map[string]any{
+		"Breadcrumb":  shelfCrumbs(podcastCollection(source), bcPodcasts),
 		"Title":       p.Title,
 		"Podcast":     p,
 		"Description": desc,
@@ -542,9 +545,13 @@ func (h *Handler) podcastUnsubscribe(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid id", http.StatusBadRequest)
 		return
 	}
+	// Back to where the show was followed: Podcasts, or old-time radio's or
+	// concerts' own page.
+	var source string
+	_ = h.db.QueryRowContext(r.Context(), "SELECT source FROM podcasts WHERE id=?", id).Scan(&source)
 	if _, err := h.db.ExecContext(r.Context(), "DELETE FROM podcasts WHERE id=?", id); err != nil {
 		httpError(w, 500, "internal server error", "delete failed", "handler", "podcastUnsubscribe", "err", err)
 		return
 	}
-	http.Redirect(w, r, "/podcasts", http.StatusSeeOther)
+	http.Redirect(w, r, shelf(podcastCollection(source), bcPodcasts).Href, http.StatusSeeOther)
 }

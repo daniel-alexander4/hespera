@@ -70,16 +70,7 @@ SELECT l.collection FROM photos p JOIN libraries l ON l.id = p.library_id WHERE 
 			break
 		}
 	}
-	ctxQ := f.query("")
-	back, crumbs := "/photos", []crumb{bcHome, {Label: "Photos", Href: "/photos"}}
-	if ctxQ != "" {
-		back += "?" + ctxQ
-		crumbs[1].Href = back
-	}
-	if col, ok := freeCollectionByKey(f.Coll); ok {
-		back = col.Home() + "?tab=added"
-		crumbs = []crumb{bcHome, bcFree, {Label: col.Name, Href: back}}
-	}
+	back, crumbs := photoShelf(f.Coll, f).Href, photoCrumbs(f.Coll, f)
 	data, _ := json.Marshal(slides)
 	h.render(w, "photo_slideshow.html", map[string]any{
 		"Breadcrumb": crumbs,

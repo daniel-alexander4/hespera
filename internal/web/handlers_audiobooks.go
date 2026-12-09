@@ -272,9 +272,11 @@ func (h *Handler) audiobookPlayer(w http.ResponseWriter, r *http.Request) {
 	}
 	var thumb string
 	_ = h.db.QueryRowContext(r.Context(), "SELECT thumb_path FROM audiobooks WHERE id=?", fileID).Scan(&thumb)
+	coll := h.collectionOf(r.Context(), audiobookCollectionQuery, fileID)
 	h.render(w, "audiobook_player.html", map[string]any{
 		"DeleteError": r.URL.Query().Get("error"),
-		"Breadcrumb":  []crumb{bcHome, bcAudiobooks},
+		"Breadcrumb":  shelfCrumbs(coll, bcAudiobooks),
+		"Shelf":       shelf(coll, bcAudiobooks),
 		"Title":       src.title,
 		"FileID":      src.id,
 		"BookTitle":   src.title,

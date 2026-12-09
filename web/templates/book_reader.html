@@ -29,6 +29,7 @@
     {{template "book-zoom"}}
     <button type="button" class="btn not-tv" id="pdfFindBtn" aria-expanded="false">{{template "icon-search"}} Search</button>
     <button type="button" class="btn" id="pdfOutlineBtn" hidden>{{template "icon-list"}} Contents</button>
+    {{template "book-details-link" .ID}}
     {{template "book-cover-link" .ID}}
     {{template "book-delete" .}}
     <span class="pdf-tools not-tv">
@@ -76,6 +77,7 @@
     <span class="book-reader-pos" id="bookPos"></span>
     <button type="button" class="btn" id="bookNextBtn">Next {{template "icon-chevron-right"}}</button>
     {{if ne .Kind "epub"}}{{template "book-zoom"}}{{end}}
+    {{template "book-details-link" .ID}}
     {{template "book-cover-link" .ID}}
     {{template "book-delete" .}}
   </div>
@@ -104,6 +106,9 @@
      is not. */}}
 {{/* Every book opens straight into the reader, so the cover picker is
      reached from here; it comes back to the reader when done. */}}
+{{/* The book's own page (Start over, its facts). The breadcrumb climbs to the
+     shelf the book was opened from, so this is the way there. */}}
+{{define "book-details-link"}}<a class="btn" id="bookDetailsLink" href="/books/view?id={{.}}">{{template "icon-info"}} Details</a>{{end}}
 {{define "book-cover-link"}}<a class="btn" id="bookCoverLink" href="/books/cover?id={{.}}&amp;back=%2Fbook%2Freader%3Fid%3D{{.}}">{{template "icon-image"}} Cover</a>{{end}}
 {{/* Delete, here for the same reason. pdf_reader.js drops unsaved marks
      when the delete is confirmed, so it doesn't try to save them into the

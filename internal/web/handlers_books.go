@@ -126,7 +126,7 @@ func isComic(format string) bool { return format == "cbz" || format == "cbr" }
 // bookReaderHref is where every "open this book" link goes: straight into the
 // reader, which resumes at the stored place (and sends a format it can't read
 // on to the detail page). The detail page stays one step away, through the
-// reader's breadcrumb, for Start over and Delete.
+// reader bar's Details link, for Start over.
 func bookReaderHref(id int64) string { return fmt.Sprintf("/book/reader?id=%d", id) }
 
 // bookView is the detail page: cover, metadata, Read/Resume.
@@ -149,7 +149,7 @@ func (h *Handler) bookView(w http.ResponseWriter, r *http.Request) {
 	var thumb string
 	_ = h.db.QueryRowContext(r.Context(), "SELECT thumb_path FROM books WHERE id=?", id).Scan(&thumb)
 	h.render(w, "book_view.html", map[string]any{
-		"Breadcrumb":  []crumb{bcHome, bcBooks},
+		"Breadcrumb":  shelfCrumbs(h.collectionOf(r.Context(), bookCollectionQuery, id), bcBooks),
 		"Title":       b.title,
 		"ID":          b.id,
 		"BookTitle":   b.title,
@@ -239,9 +239,12 @@ func (h *Handler) bookReader(w http.ResponseWriter, r *http.Request) {
 	}
 	entriesJSON, _ := json.Marshal(entries)
 	h.render(w, "book_reader.html", map[string]any{
-		"PrevBook":      prevBook,
-		"NextBook":      nextBook,
-		"Breadcrumb":    []crumb{bcHome, bcBooks, {Label: b.title, Href: fmt.Sprintf("/books/view?id=%d", b.id)}},
+		"PrevBook": prevBook,
+		"NextBook": nextBook,
+		// Every book opens straight into the reader from where it is listed,
+		// so that is what it climbs back to; the detail page (Start over) is
+		// the bar's Details link.
+		"Breadcrumb":    shelfCrumbs(h.collectionOf(r.Context(), bookCollectionQuery, b.id), bcBooks),
 		"Title":         b.title,
 		"ID":            b.id,
 		"BookTitle":     b.title,

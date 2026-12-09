@@ -4,7 +4,7 @@
      no metadata: the title is the filename, the parent is the Photos grid. */}}
 <div class="tv-player-page">
   <div class="tv-player-header">
-    <h1><a href="/photos" class="btn btn-head" data-couch-parent>{{.ClipTitle}}</a></h1>
+    <h1><a href="{{.Shelf.Href}}" class="btn btn-head" data-couch-parent>{{.ClipTitle}}</a></h1>
     {{if .When}}<h2>{{.When}}</h2>{{end}}
   </div>
 

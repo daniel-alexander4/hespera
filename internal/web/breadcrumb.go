@@ -1,6 +1,9 @@
 package web
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+)
 
 // crumb is one hop in a page's breadcrumb trail. Every crumb is a link to an
 // ancestor; the trail ends at the immediate parent (the current page is shown
@@ -20,6 +23,8 @@ var (
 	bcMovies     = crumb{"Movies", "/movies"}
 	bcBooks      = crumb{"Books", "/books"}
 	bcAudiobooks = crumb{"Audiobooks", "/audiobooks"}
+	bcPhotos     = crumb{"Home Media", "/photos"}
+	bcPodcasts   = crumb{"Podcasts", "/podcasts"}
 	bcSettings   = crumb{"Settings", "/settings"}
 	// Every free collection's page sits under the Open Media hub, however
 	// it was reached (a media card's tab links to it too): one parent per page.
@@ -40,4 +45,60 @@ func bcAlbum(id int64, title string) crumb {
 // the string TMDB id carried on tv_series_identities.series_id.
 func bcSeries(id, name string) crumb {
 	return crumb{Label: name, Href: "/tv/series/" + id}
+}
+
+// shelfCrumbs is the trail up to the page an item is listed on: its media
+// type's page (own) for the household's own media, or — for anything added
+// from Open Media, whose items are listed only on their collection's page —
+// Home › Open Media › <collection>. coll is the item's libraries.collection.
+// On the TV the last crumb is where the remote's Back goes, so a classic film
+// climbs to Classic films, never to Movies.
+func shelfCrumbs(coll string, own crumb) []crumb {
+	if col, ok := freeCollectionByKey(coll); ok {
+		return []crumb{bcHome, bcFree, {Label: col.Name, Href: col.Home()}}
+	}
+	return []crumb{bcHome, own}
+}
+
+// shelf is the last crumb of shelfCrumbs: the page an item is listed on.
+func shelf(coll string, own crumb) crumb {
+	c := shelfCrumbs(coll, own)
+	return c[len(c)-1]
+}
+
+// collectionOf runs a query that answers one libraries.collection value; any
+// failure (no row) reads as the household's own ("").
+func (h *Handler) collectionOf(ctx context.Context, query string, args ...any) string {
+	var coll string
+	if h.db.QueryRowContext(ctx, query, args...).Scan(&coll) != nil {
+		return ""
+	}
+	return coll
+}
+
+// The collection lookups, one per kind of item page. A film or show with
+// files in more than one library takes the household's own first (” sorts
+// first), so it climbs to where it is listed for the household.
+const (
+	movieCollectionQuery = `SELECT l.collection FROM movie_files f JOIN libraries l ON l.id = f.library_id
+WHERE f.tmdb_id = ? AND f.match_status = 'matched' ORDER BY l.collection LIMIT 1`
+	movieFileCollectionQuery = `SELECT l.collection FROM movie_files f JOIN libraries l ON l.id = f.library_id WHERE f.id = ?`
+	seriesCollectionQuery    = `SELECT l.collection FROM tv_series_identities i
+JOIN tv_series_files f ON f.id = i.file_id JOIN libraries l ON l.id = f.library_id
+WHERE i.series_id = ? AND i.status = 'matched' ORDER BY l.collection LIMIT 1`
+	bookCollectionQuery      = `SELECT l.collection FROM books b JOIN libraries l ON l.id = b.library_id WHERE b.id = ?`
+	audiobookCollectionQuery = `SELECT l.collection FROM audiobooks a JOIN libraries l ON l.id = a.library_id WHERE a.id = ?`
+)
+
+// podcastCollection is the Open Media collection a followed show belongs to,
+// by its podcasts.source: old-time radio and concerts are followed on their
+// own pages; a feed ("rss") is the household's own Podcasts.
+func podcastCollection(source string) string {
+	switch source {
+	case podcastSourceArchive:
+		return "radio"
+	case podcastSourceConcert:
+		return "concerts"
+	}
+	return ""
 }

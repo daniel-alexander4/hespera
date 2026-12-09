@@ -75,6 +75,7 @@ WHERE p.id=? AND p.kind='video'`, fileID,
 		"NextFile":    nextID,
 		"Ctx":         template.URL(f.query("")),
 		"ClipTitle":   strings.TrimSuffix(filepath.Base(absPath), filepath.Ext(absPath)),
+		"Shelf":       photoShelf(coll, f),
 		"When":        when,
 		"CaptionVars": h.captionStyleVars(r.Context()),
 	})

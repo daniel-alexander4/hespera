@@ -88,7 +88,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
 - **Couch-friendly** — the whole UI drives with arrow keys or a TV remote,
   scales itself to the physical display size, and honors hardware media keys.
   On a TV the breadcrumb trail is hidden and the remote's Back button goes up
-  one level instead.
+  one level instead, to the page the thing is listed on: a classic film goes
+  back to Classic films, a show from Open Media to its collection.
 - **Local-first** — one binary, SQLite, your files stay yours: no accounts,
   no telemetry, and external services are used only to *fetch* metadata.
 

@@ -1,7 +1,7 @@
 {{define "content"}}
 <div class="tv-player-page">
   <div class="tv-player-header">
-    <h1><a href="{{if .TMDBID}}/movie/{{.TMDBID}}{{else}}/movies{{end}}" class="btn btn-head" data-couch-parent>{{.MovieTitle}}</a></h1>
+    <h1><a href="{{if .TMDBID}}/movie/{{.TMDBID}}{{else}}{{.Shelf.Href}}{{end}}" class="btn btn-head" data-couch-parent>{{.MovieTitle}}</a></h1>
     {{if .ExtraTitle}}<h2>{{.ExtraTitle}}</h2>{{else if .Year}}<h2>{{.Year}}</h2>{{end}}
   </div>
 
