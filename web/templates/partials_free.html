@@ -1,4 +1,4 @@
-{{/* The Free Resources tab bar, on every free collection's page: all of
+{{/* The Open Media tab bar, on every free collection's page: all of
      them, in the hub's order (freeSections, handlers_free.go), so the page's
      neighbours are the other free collections rather than its media type's
      tabs. Server-driven links like the media tab bars; couch.js lands the
@@ -11,7 +11,7 @@
 {{/* The bar alone: each collection's home (/free/<key>). */}}
 {{define "free-tabs-bar"}}
 {{$cur := .}}
-<nav class="subtabs subtabs--wrap" aria-label="Free Resources">
+<nav class="subtabs subtabs--wrap" aria-label="Open Media">
   {{range freeCollections}}<a class="subtab{{if eq .Key $cur}} active{{end}}" href="{{.Home}}"{{if eq .Key $cur}} aria-current="page"{{end}}>{{.Name}}</a>
   {{end}}
 </nav>

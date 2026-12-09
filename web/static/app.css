@@ -851,7 +851,7 @@ html.using-mouse .grid-pager-btn,
 }
 .subtab:hover { background: var(--accent-bg); color: var(--page-fg); }
 .subtab.active { background: var(--accent-bg); color: var(--page-fg); font-weight: 600; }
-/* The Free Resources bar has eight tabs: let it wrap rather than run off a TV. */
+/* The Open Media bar has eight tabs: let it wrap rather than run off a TV. */
 .subtabs--wrap { flex-wrap: wrap; row-gap: 0.35rem; }
 .subtab-panel { display: none; }
 .subtab-panel.active { display: block; }
@@ -3023,7 +3023,7 @@ code {
 .free-add.is-done { background: var(--accent-bg); color: var(--accent); border-color: transparent; }
 .free-add-error, .free-setup .form-error, .form-error[role="alert"] { color: var(--danger); font-size: 0.8rem; margin: 0.35rem 0 0; }
 
-/* Free Resources list view (free_list.go, the free-view-switch and
+/* Open Media list view (free_list.go, the free-view-switch and
    free-list-head defines): a text table, one row per title, the card's own
    action in the last column. rem throughout so it scales with the TV. Each
    row is one row for couch.js's row-locked move(): Up/Down land on the title

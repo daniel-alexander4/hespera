@@ -128,7 +128,7 @@ func TestFreeMoviesListsEveryFilmWithItsCredit(t *testing.T) {
 		}
 	}
 	if !strings.Contains(body, `aria-current="page">Open movies`) {
-		t.Error("the Open movies tab (the Free Resources bar) isn't marked")
+		t.Error("the Open movies tab (the Open Media bar) isn't marked")
 	}
 }
 

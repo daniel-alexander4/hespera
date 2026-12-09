@@ -71,7 +71,7 @@ func freeCollections() []freeCollection {
 	return all
 }
 
-// freeResources serves /free, the Free Resources hub behind the home card.
+// freeResources serves /free, the Open Media hub behind the home card.
 // The mux registers "/free" as an exact path, so /free/anything never gets here.
 func (h *Handler) freeResources(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -80,7 +80,7 @@ func (h *Handler) freeResources(w http.ResponseWriter, r *http.Request) {
 	}
 	h.render(w, "free_resources.html", map[string]any{
 		"Breadcrumb": []crumb{bcHome},
-		"Title":      "Free Resources",
+		"Title":      "Open Media",
 		"Sections":   freeSections,
 	})
 }

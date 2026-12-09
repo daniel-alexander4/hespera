@@ -697,9 +697,9 @@ says so and saves only when you press **Save anyway**. Only the new marks are
 sent to the server, so saving a 476 MB textbook takes about a second. The
 markup tools are hidden on a TV.
 
-### Free Resources
+### Open Media
 
-The **Free Resources** card on the home screen gathers every free collection
+The **Open Media** card on the home screen gathers every free collection
 Hespera can add from, in three groups. **Education** has textbooks (OpenStax and
 the Open Textbook Library), college courses (MIT OpenCourseWare, Open Yale Courses, Harvard's CS50 and
 Stanford Engineering Everywhere), sheet music
@@ -723,7 +723,7 @@ made inside your Books, TV, Movies and Audiobooks folders are moved into
 `Open Media` the first time the new version starts, keeping your place in
 everything, your matches and your covers.
 
-Every collection's tab bar holds all the Free Resources collections, so you can
+Every collection's tab bar holds all the Open Media collections, so you can
 move from Textbooks to College courses in one press.
 
 Every collection can be shown as **Cards** (covers) or as a **List**, one line

@@ -108,7 +108,7 @@ func (h *Handler) podcastsHome(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	// Old-time radio shows are followed on their own page (Free Resources).
+	// Old-time radio shows are followed on their own page (Open Media).
 	rows, err := h.loadPodcasts(r.Context(), false)
 	if err != nil {
 		httpError(w, 500, "internal server error", "db query failed", "handler", "podcastsHome", "err", err)

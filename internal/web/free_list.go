@@ -12,7 +12,7 @@ import (
 	"hespera/internal/gutenberg"
 )
 
-// The Free Resources list view: every free collection can show its offerings
+// The Open Media list view: every free collection can show its offerings
 // as cover cards (the default) or as a text list, one row per title with the
 // details the catalog holds and the card's own action in the last column.
 //

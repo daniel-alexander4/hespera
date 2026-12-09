@@ -75,7 +75,7 @@ func TestCollegeCoursesListsRenderWithoutContactingAnyone(t *testing.T) {
 			t.Errorf("%s: the source row is missing or doesn't mark it", s.Key)
 		}
 		if !strings.Contains(body, `<a class="subtab active" href="/tv/free?src=ocw"`) {
-			t.Errorf("%s: College courses isn't the active Free Resources tab", s.Key)
+			t.Errorf("%s: College courses isn't the active Open Media tab", s.Key)
 		}
 		if strings.Contains(body, `class="free-search"`) {
 			t.Errorf("%s: a fixed list shows a search box", s.Key)
@@ -104,7 +104,7 @@ func TestCollegeCoursesListsRenderWithoutContactingAnyone(t *testing.T) {
 	if _, body := getPage(t, h, "/tv/free?src=ocw"); !strings.Contains(body, `<a class="subtab active" href="/tv/free?src=ocw"`) || !strings.Contains(body, `href="/tv/free?src=cs50"`) || len(o.searches) != 1 {
 		t.Fatal("MIT's tab lost its search or the source row")
 	}
-	// Prelinger is its own Free Resources tab, without the course row.
+	// Prelinger is its own Open Media tab, without the course row.
 	if _, body := getPage(t, h, "/tv/free?src=prelinger"); strings.Contains(body, `aria-label="Course source"`) {
 		t.Fatal("the films tab shows the course row")
 	}

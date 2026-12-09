@@ -21,9 +21,9 @@ var (
 	bcBooks      = crumb{"Books", "/books"}
 	bcAudiobooks = crumb{"Audiobooks", "/audiobooks"}
 	bcSettings   = crumb{"Settings", "/settings"}
-	// Every free collection's page sits under the Free Resources hub, however
+	// Every free collection's page sits under the Open Media hub, however
 	// it was reached (a media card's tab links to it too): one parent per page.
-	bcFree = crumb{"Free Resources", "/free"}
+	bcFree = crumb{"Open Media", "/free"}
 )
 
 // bcArtist builds the crumb linking to a local artist page.
