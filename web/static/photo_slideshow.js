@@ -13,9 +13,11 @@
 // would count it as one more control in the bar's row (←/→ along the bar
 // would land on it); it is tabindex=-1, out of couch's ring, and ↑ from the
 // bar (on a control that isn't engaged) hands focus back to it here. Back is
-// couch's (the bar's Exit link carries data-couch-parent). The bar
-// fades out after a few idle seconds while playing and comes back on any key or
-// mouse move. A screen wake lock is held while playing so the display doesn't
+// couch's (the bar's Exit link carries data-couch-parent). The bar hides after
+// IDLE_MS with no key or mouse move, playing or paused, wherever the ring is:
+// a ring in the bar goes back to the stage (whose keys still step and pause,
+// and ↓ brings the bar back onto Play/Pause). It waits while a control is
+// engaged, the pointer rests on the bar, or a select's popup is open. A screen wake lock is held while playing so the display doesn't
 // sleep on a picture frame; everything is torn down before Turbo caches the
 // page.
 (() => {
@@ -42,6 +44,22 @@
     return out;
   };
   const saveOptions = (o) => { try { window.localStorage.setItem(KEY, JSON.stringify(o)); } catch (_) { /* private mode */ } };
+
+  // A pan-and-zoom move for one picture, as the transforms it starts and ends
+  // on (--kb-from / --kb-to, read by the slideshow-zoom keyframes): in towards
+  // a point, out from one, or a pan across at a held zoom — each picture its
+  // own, so the show doesn't make the same move over and over.
+  const ZOOM = 1.25;
+  const kenBurns = (rand = Math.random) => {
+    const dx = ((rand() * 2 - 1) * 6).toFixed(2);
+    const dy = ((rand() * 2 - 1) * 4).toFixed(2);
+    const rest = 'scale(1) translate(0%, 0%)';
+    const near = `scale(${ZOOM}) translate(${dx}%, ${dy}%)`;
+    const kind = Math.floor(rand() * 3);
+    if (kind === 0) return [rest, near];
+    if (kind === 1) return [near, rest];
+    return [`scale(${ZOOM}) translate(${dx}%, ${dy}%)`, `scale(${ZOOM}) translate(${-dx}%, ${-dy}%)`];
+  };
 
   // Fisher-Yates over the indices, with `first` moved to the front so the
   // picture the user started from is still the first one shown.
@@ -80,7 +98,10 @@
     const opts = loadOptions();
     for (const k of Object.keys(opts)) if (form.elements[k]) form.elements[k].value = opts[k];
 
-    const startIdx = Math.min(Math.max(parseInt(root.dataset.start, 10) || 0, 0), slides.length - 1);
+    let startIdx = Math.min(Math.max(parseInt(root.dataset.start, 10) || 0, 0), slides.length - 1);
+    // A shuffle not begun from a chosen picture starts anywhere, not on the
+    // list's first one every time.
+    if (opts.order === 'shuffle' && !root.hasAttribute('data-picked')) startIdx = Math.floor(Math.random() * slides.length);
     let order = [];
     let pos = 0; // position in `order`
     const buildOrder = (current) => {
@@ -113,12 +134,17 @@
       const s = slides[i];
       const next = imgs[1 - front];
       const cur = imgs[front];
-      next.classList.remove('is-on');
-      // Restart the pan-and-zoom animation on the incoming picture.
+      // Restart the pan and zoom on the incoming picture with a move of its
+      // own. The outgoing one keeps is-moving, so it carries on moving while
+      // it fades out instead of snapping back to its rest size.
+      next.classList.remove('is-on', 'is-moving');
       void next.offsetWidth;
+      const [from, to] = kenBurns();
+      next.style.setProperty('--kb-from', from);
+      next.style.setProperty('--kb-to', to);
       next.src = src(i);
       next.alt = s.name || '';
-      next.classList.add('is-on');
+      next.classList.add('is-on', 'is-moving');
       cur.classList.remove('is-on');
       front = 1 - front;
       nameEl.textContent = s.name || '';
@@ -177,15 +203,24 @@
       schedule();
     }
 
-    // The bar hides after IDLE_MS of no input while playing; it
-    // stay while paused or while the ring is in the bar.
-    const wake = () => {
+    // The bar hides after IDLE_MS with no input, playing or paused. What
+    // holds it up: an engaged control (moving focus off it would commit the
+    // select's preview), the pointer resting on the bar, a select's popup open.
+    let overBar = false;
+    let popupOpen = false;
+    const hide = () => {
+      const a = document.activeElement;
+      if (overBar || popupOpen || (a && a.hasAttribute && a.hasAttribute('data-couch-engaged'))) { wake(); return; }
+      // The ring can't stay on a control nobody can see: the stage takes it
+      // (its keys step and pause; ↓ wakes the bar onto Play/Pause).
+      if (bar.contains(a)) stage.focus();
+      root.classList.add('is-idle');
+    };
+    function wake() {
       root.classList.remove('is-idle');
       clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => {
-        if (playing && !bar.contains(document.activeElement)) root.classList.add('is-idle');
-      }, IDLE_MS);
-    };
+      idleTimer = setTimeout(hide, IDLE_MS);
+    }
 
     const onKey = (e) => {
       wake();
@@ -228,6 +263,12 @@
       else step(what === 'next' ? 1 : -1, false);
     };
     const onStageClick = () => setPlaying(!playing);
+    const onEnter = () => { overBar = true; wake(); };
+    const onLeave = () => { overBar = false; wake(); };
+    // A mouse press on a select opens its popup, which the page can't see:
+    // the bar stays until it is picked from or left.
+    const onDown = (e) => { popupOpen = !!(e.target.closest && e.target.closest('select')); wake(); };
+    const onPopupDone = () => { if (popupOpen) { popupOpen = false; wake(); } };
     const onChange = (e) => {
       const k = e.target.name;
       if (!(k in DEFAULTS) || !CHOICES[k].includes(e.target.value)) return;
@@ -246,6 +287,11 @@
     document.addEventListener('mousemove', onMove);
     bar.addEventListener('click', onClick);
     form.addEventListener('change', onChange);
+    form.addEventListener('change', onPopupDone);
+    form.addEventListener('focusout', onPopupDone);
+    bar.addEventListener('mouseenter', onEnter);
+    bar.addEventListener('mouseleave', onLeave);
+    bar.addEventListener('mousedown', onDown);
     document.addEventListener('visibilitychange', onVisible);
 
     applyLook();
@@ -263,6 +309,11 @@
       document.removeEventListener('mousemove', onMove);
       bar.removeEventListener('click', onClick);
       form.removeEventListener('change', onChange);
+      form.removeEventListener('change', onPopupDone);
+      form.removeEventListener('focusout', onPopupDone);
+      bar.removeEventListener('mouseenter', onEnter);
+      bar.removeEventListener('mouseleave', onLeave);
+      bar.removeEventListener('mousedown', onDown);
       document.removeEventListener('visibilitychange', onVisible);
     };
     setPlaying(true);

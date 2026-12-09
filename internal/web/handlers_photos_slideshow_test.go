@@ -78,6 +78,9 @@ func TestSlideshowShowsThePicturesOfOneList(t *testing.T) {
 	if start != "0" || got[1].When != "July 4, 2019" || got[1].Name != "IMG_1" {
 		t.Fatalf("start %q, slide %+v", start, got[1])
 	}
+	if strings.Contains(body, "data-picked") {
+		t.Fatal("a slideshow begun from no picture is marked as begun from one (a shuffle would always start on the first)")
+	}
 	if strings.Contains(body, "</script><b>odd") {
 		t.Fatal("a file name closes the slideshow's script element")
 	}
@@ -87,6 +90,12 @@ func TestSlideshowShowsThePicturesOfOneList(t *testing.T) {
 	got, start = slidesIn(t, body)
 	if ids := slideIDs(got); len(ids) != 2 || ids[0] != fam1 || start != "1" {
 		t.Fatalf("asc from fam2 = %v start %s", ids, start)
+	}
+	if !strings.Contains(body, `data-start="1" data-picked`) {
+		t.Fatal("begun from a picture, the page doesn't say so (a shuffle would start elsewhere)")
+	}
+	if _, body = getPage(t, h, "/photos/slideshow?start=999999"); strings.Contains(body, "data-picked") {
+		t.Fatal("a start that isn't in the list is marked as picked")
 	}
 	_, body = getPage(t, h, "/photos/slideshow?dir=Beach&tab=videos")
 	if ids := slideIDs(mustSlides(t, body)); len(ids) != 1 || ids[0] != fam1 {

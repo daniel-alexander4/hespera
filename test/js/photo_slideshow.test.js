@@ -13,13 +13,13 @@ const SLIDES = [
   { id: 13, name: 'IMG_3' },
 ];
 
-function boot({ start = 0, slides = SLIDES, storage = {}, usingMouse = false } = {}) {
+function boot({ start = 0, picked = false, slides = SLIDES, storage = {}, usingMouse = false, random = null } = {}) {
   let nextId = 1;
   const timers = new Map();
   const lockLog = [];
   const env = loadController('photo_slideshow.js', {
     html: `<!DOCTYPE html><html${usingMouse ? ' class="using-mouse"' : ''}><body>
-      <div class="slideshow" id="slideshow" data-start="${start}" data-count="${slides.length}">
+      <div class="slideshow" id="slideshow" data-start="${start}"${picked ? ' data-picked' : ''} data-count="${slides.length}">
         <div class="slideshow-stage" id="slideshowStage" tabindex="-1">
           <img class="slideshow-img" alt=""><img class="slideshow-img" alt="">
           <div class="slideshow-caption"><div class="slideshow-name"></div><div class="slideshow-credit"></div></div>
@@ -65,6 +65,13 @@ function boot({ start = 0, slides = SLIDES, storage = {}, usingMouse = false } =
   env.elapse = () => {
     const t = env.slideTimer();
     assert.ok(t, 'a slide timer is pending');
+    timers.delete(t[0]);
+    t[1].fn();
+  };
+  if (random) env.window.Math.random = random;
+  env.idle = () => {
+    const t = [...timers.entries()].find(([, x]) => x.ms === 3000);
+    assert.ok(t, 'an idle timer is pending');
     timers.delete(t[0]);
     t[1].fn();
   };
@@ -198,7 +205,7 @@ test('"At the end: Stop" stops on the last picture; a press still wraps', () => 
 
 test('shuffle keeps the starting picture first and shows each once a round', () => {
   const slides = Array.from({ length: 12 }, (_, i) => ({ id: 100 + i, name: 'p' + i }));
-  const env = boot({ start: 5, slides, storage: { 'hespera.slideshow': JSON.stringify({ order: 'shuffle' }) } });
+  const env = boot({ start: 5, picked: true, slides, storage: { 'hespera.slideshow': JSON.stringify({ order: 'shuffle' }) } });
   const seen = [env.shown()];
   for (let i = 1; i < slides.length; i++) { env.elapse(); seen.push(env.shown()); }
   assert.strictEqual(seen[0], '/photos/full/105');
@@ -220,4 +227,81 @@ test('holds a screen wake lock while playing and lets it go on pause and on leav
   assert.strictEqual(env.slideTimer(), undefined, 'no timer outlives the page');
   env.press('ArrowRight');
   assert.strictEqual(env.shown(), '/photos/full/11', 'listeners are gone');
+});
+
+test('a shuffle not begun from a picture starts anywhere, not on the first every time', () => {
+  const slides = Array.from({ length: 10 }, (_, i) => ({ id: 200 + i, name: 'p' + i }));
+  const shuffle = { 'hespera.slideshow': JSON.stringify({ order: 'shuffle' }) };
+  // Math.random 0.75 → the first pick is slide 7; the shuffle after it keeps it first.
+  let env = boot({ slides, storage: shuffle, random: () => 0.75 });
+  assert.strictEqual(env.shown(), '/photos/full/207');
+  // Begun from a picture: there, whatever the dice say.
+  env = boot({ start: 2, picked: true, slides, storage: shuffle, random: () => 0.75 });
+  assert.strictEqual(env.shown(), '/photos/full/202');
+  // In order: the list's start.
+  env = boot({ slides, random: () => 0.75 });
+  assert.strictEqual(env.shown(), '/photos/full/200');
+});
+
+test('the bar hides after 3 s wherever the ring is, playing or paused; the stage takes the ring', () => {
+  const env = boot();
+  const root = env.$('#slideshow');
+  const toggle = env.$('[data-slide="toggle"]');
+  env.press('ArrowDown');
+  assert.strictEqual(env.document.activeElement, toggle);
+  env.idle();
+  assert.ok(root.classList.contains('is-idle'), 'hidden with the ring in the bar');
+  assert.strictEqual(env.document.activeElement, env.$('#slideshowStage'), 'the ring left the hidden bar');
+  env.press('Enter'); // pause — a key wakes the bar
+  assert.ok(!root.classList.contains('is-idle'));
+  assert.ok(root.classList.contains('is-paused'));
+  env.idle();
+  assert.ok(root.classList.contains('is-idle'), 'hidden while paused too');
+});
+
+test('the bar waits while a control is engaged, the pointer is on it, or a popup is open', () => {
+  const env = boot();
+  const root = env.$('#slideshow');
+  const bar = env.$('#slideshowBar');
+  const sel = env.$('select[name="effect"]');
+  sel.focus();
+  sel.setAttribute('data-couch-engaged', '');
+  env.idle();
+  assert.ok(!root.classList.contains('is-idle'), 'engaged: stays');
+  assert.strictEqual(env.document.activeElement, sel, 'an engaged select keeps the ring');
+  sel.removeAttribute('data-couch-engaged');
+  env.idle();
+  assert.ok(root.classList.contains('is-idle'), 'released: hides');
+
+  bar.dispatchEvent(new env.window.MouseEvent('mouseenter'));
+  env.idle();
+  assert.ok(!root.classList.contains('is-idle'), 'pointer on the bar: stays');
+  bar.dispatchEvent(new env.window.MouseEvent('mouseleave'));
+  env.idle();
+  assert.ok(root.classList.contains('is-idle'), 'pointer gone: hides');
+
+  sel.dispatchEvent(new env.window.MouseEvent('mousedown', { bubbles: true }));
+  env.idle();
+  assert.ok(!root.classList.contains('is-idle'), 'popup open: stays');
+  env.choose('effect', 'zoom');
+  env.idle();
+  assert.ok(root.classList.contains('is-idle'), 'picked from: hides');
+});
+
+test('pan and zoom: each picture gets its own move and keeps moving while it fades out', () => {
+  const rolls = [0.1, 0.9, 0.2, 0.5, 0.5, 0.95, 0.7, 0.3, 0.4];
+  let n = 0;
+  const env = boot({ storage: { 'hespera.slideshow': JSON.stringify({ effect: 'zoom' }) }, random: () => rolls[n++ % rolls.length] });
+  // The first picture goes into the second <img>; they alternate from there.
+  const [b, a] = env.document.querySelectorAll('.slideshow-img');
+  assert.ok(a.classList.contains('is-moving'));
+  const firstMove = a.style.getPropertyValue('--kb-from') + ' → ' + a.style.getPropertyValue('--kb-to');
+  assert.match(firstMove, /scale\(1\.25\)/);
+  env.elapse();
+  assert.ok(!a.classList.contains('is-on') && a.classList.contains('is-moving'), 'the outgoing picture keeps its move through the fade');
+  assert.ok(b.classList.contains('is-on') && b.classList.contains('is-moving'));
+  const secondMove = b.style.getPropertyValue('--kb-from') + ' → ' + b.style.getPropertyValue('--kb-to');
+  assert.notStrictEqual(secondMove, firstMove, 'a different move');
+  env.elapse();
+  assert.ok(a.classList.contains('is-on') && a.classList.contains('is-moving'), 'reused and restarted');
 });

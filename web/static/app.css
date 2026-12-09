@@ -3127,7 +3127,7 @@ code {
 
 /* ---- Photo slideshow (/photos/slideshow, photo_slideshow.js) -------------
    The page covers the whole window: two stacked <img> layers cross-fade, the
-   bar fades out while playing and idle (.is-idle). Options set
+   bar fades out after 3 s with no input (.is-idle). Options set
    data-fit / data-effect / data-captions on #slideshow and --slide-secs. */
 .photo-view-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .slideshow { position: fixed; inset: 0; z-index: 900; background: #000; color: var(--page-fg); }
@@ -3138,11 +3138,14 @@ code {
 .slideshow-img.is-on { opacity: 1; }
 .slideshow[data-effect="fade"] .slideshow-img,
 .slideshow[data-effect="zoom"] .slideshow-img { transition: opacity 1.2s ease; }
-.slideshow[data-effect="zoom"] .slideshow-img.is-on { animation: slideshow-zoom calc(var(--slide-secs, 8s) + 1.2s) linear forwards; }
-.slideshow[data-effect="zoom"].is-paused .slideshow-img.is-on { animation-play-state: paused; }
-@keyframes slideshow-zoom { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.12) translate(-2%, -1.5%); } }
+/* A picture moves for its whole time on screen — fade in, its interval, fade
+   out — so .is-moving outlives .is-on by the fade. The move itself is the JS's
+   per picture (--kb-from / --kb-to). */
+.slideshow[data-effect="zoom"] .slideshow-img.is-moving { animation: slideshow-zoom calc(var(--slide-secs, 8s) + 2.4s) ease-in-out forwards; }
+.slideshow[data-effect="zoom"].is-paused .slideshow-img.is-moving { animation-play-state: paused; }
+@keyframes slideshow-zoom { from { transform: var(--kb-from, scale(1)); } to { transform: var(--kb-to, scale(1.25)); } }
 @media (prefers-reduced-motion: reduce) {
-  .slideshow[data-effect="zoom"] .slideshow-img.is-on { animation: none; }
+  .slideshow[data-effect="zoom"] .slideshow-img.is-moving { animation: none; }
 }
 .slideshow-caption {
   position: absolute; left: 0; right: 0; bottom: 4.5rem; padding: 0.6rem 1.5rem; text-align: center;

@@ -6,7 +6,7 @@
      and ↓ (into the bar) before couch.js; it is tabindex=-1 so couch never
      offers it — it covers the window, so couch would read it as part of
      the bar's row. */}}
-<div class="slideshow" id="slideshow" data-start="{{.Start}}" data-count="{{.Count}}">
+<div class="slideshow" id="slideshow" data-start="{{.Start}}"{{if .Picked}} data-picked{{end}} data-count="{{.Count}}">
   {{if .Count}}
   <div class="slideshow-stage" id="slideshowStage" tabindex="-1" aria-label="Slideshow">
     <img class="slideshow-img" alt="" />

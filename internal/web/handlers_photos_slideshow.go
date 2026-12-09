@@ -63,10 +63,10 @@ SELECT l.collection FROM photos p JOIN libraries l ON l.id = p.library_id WHERE 
 		httpError(w, 500, "internal server error", "db query failed", "handler", "photoSlideshow", "err", err)
 		return
 	}
-	at := 0
+	at, picked := 0, false
 	for i, s := range slides {
 		if s.ID == start {
-			at = i
+			at, picked = i, true
 			break
 		}
 	}
@@ -86,7 +86,10 @@ SELECT l.collection FROM photos p JOIN libraries l ON l.id = p.library_id WHERE 
 		"Title":      "Slideshow",
 		"Count":      len(slides),
 		"Start":      at,
-		"Back":       back,
+		// Begun from a picture ("Slideshow from here"): a shuffle starts there;
+		// otherwise it starts anywhere.
+		"Picked": picked,
+		"Back":   back,
 		// Server-built JSON inside a <script type="application/json">: the
 		// template's JS-context escaping would quote it as a string, so it
 		// goes in as template.JS — json.Marshal escapes <, > and & itself.

@@ -974,12 +974,13 @@ Nothing reaches either museum until you press Set up.
 another; clips are skipped. **Slideshow from here** in the photo viewer starts
 at that picture, and Museum art has its own. The bar at the bottom sets how long
 each picture stays (3 seconds to 5 minutes), the order (as listed or shuffled),
-the effect (fade, a slow pan and zoom, or none), whether a picture shows whole
+the effect (fade, a slow pan and zoom that moves each picture its own way, or none), whether a picture shows whole
 or fills the screen, captions (the name and date, or a museum's credit line), and
 whether it starts over or stops at the end. The choices are kept on each device.
 On a remote, left and right step, OK pauses, down goes to the bar and Back
-leaves. The bar hides after a few seconds, and the screen is kept awake while
-the slideshow plays.
+leaves. A shuffled show started from the toolbar begins on a random picture.
+The bar hides 3 seconds after the last key press or mouse move, playing or
+paused, and the screen is kept awake while the slideshow plays.
 
 ### Local shows: video TMDB doesn't know
 
