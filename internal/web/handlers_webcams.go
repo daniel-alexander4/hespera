@@ -1,13 +1,16 @@
 package web
 
-// Open Media → Webcams: the National Park Service's cameras. The list comes
-// from the Park Service's Data API (one request for every camera), kept in
-// DataDir/cache and refreshed weekly; a camera's page reads its nps.gov page
-// once for the picture it refreshes, and the browser then loads that picture
-// straight from its host every minute (webcam.js). Nothing is downloaded or
-// kept in a library. Rules: internal/webcams/CLAUDE.md.
+// Open Media → Webcams, two sources picked by ?src=. "nps" (the default): the
+// National Park Service's cameras, listed by its Data API (one request for
+// every camera) and refreshed weekly; a camera's page reads its nps.gov page
+// once for the picture it refreshes. "weather": the FAA's Alaska weather
+// cameras from the Alaska Volcano Observatory's list, refreshed daily, whose
+// pictures the list names. Either way each list is kept in DataDir/cache and
+// the browser loads the picture straight from its host every Refresh seconds
+// (webcam.js). Nothing is downloaded or kept in a library. Rules:
+// internal/webcams/CLAUDE.md.
 //
-// Nothing here contacts the Park Service before the user opens the page.
+// Nothing here contacts a source before the user opens its page.
 
 import (
 	"context"
@@ -30,22 +33,21 @@ import (
 
 const (
 	webcamsPath = "/webcams"
-	// webcamListMaxAge is how old the kept list may grow before a visit
-	// refreshes it in the background; the Park Service changes it rarely.
-	webcamListMaxAge = 7 * 24 * time.Hour
 	// webcamLiveMaxAge is how long a camera page's answer is kept: the
 	// picture's address is stable, only its bytes change.
 	webcamLiveMaxAge = 6 * time.Hour
-	// webcamRefreshSeconds is how often the browser reloads a live picture,
-	// the Park Service's own page's rate.
-	webcamRefreshSeconds = 60
 )
 
-// webcamFetcher is the seam between the handlers and the Park Service. A
-// Handler field so no test makes a live request.
+// webcamFetcher is the seam between the handlers and the Park Service, and
+// weatherCamFetcher the one to AVO's list. Handler fields so no test makes a
+// live request.
 type webcamFetcher interface {
 	Cams(ctx context.Context) ([]webcams.Cam, error)
 	Live(ctx context.Context, id string) (webcams.Live, error)
+}
+
+type weatherCamFetcher interface {
+	WeatherCams(ctx context.Context) ([]webcams.Cam, error)
 }
 
 func (h *Handler) webcamClient(ctx context.Context) webcamFetcher {
@@ -55,15 +57,126 @@ func (h *Handler) webcamClient(ctx context.Context) webcamFetcher {
 	return webcams.NewClient("Hespera/"+h.version+" (+"+projectURL+")", h.effectiveNPSKey(ctx))
 }
 
+func (h *Handler) weatherCamClient() weatherCamFetcher {
+	if h.weatherCamSrc != nil {
+		return h.weatherCamSrc
+	}
+	return webcams.NewAVOClient("Hespera/" + h.version + " (+" + projectURL + ")")
+}
+
+// webcamSource is one source of cameras: where its list comes from, how it
+// is kept, and the words its pages use.
+type webcamSource struct {
+	Key, Name string
+	// file is the kept list's name under DataDir/cache; maxAge how old it
+	// may grow before a visit refreshes it in the background.
+	file   string
+	maxAge time.Duration
+	// Refresh is how often the browser reloads a live picture, in seconds;
+	// Every says it in words.
+	Refresh int
+	Every   string
+	// groupParam/AllGroups/GroupLabel are the filter: by state for the
+	// parks, by place for the weather cameras (all in Alaska).
+	groupParam, AllGroups, GroupLabel string
+	groups                            func(webcams.Cam) []string
+	Placeholder, Intro, Credit        string
+	PageLink, Note                    string
+	noAnswer                          string
+	list                              func(h *Handler, ctx context.Context) ([]webcams.Cam, error)
+	// live reads a camera's page for its picture; nil when the list names it.
+	live func(h *Handler, ctx context.Context, id string) (webcams.Live, error)
+}
+
+var webcamSources = []*webcamSource{
+	{
+		Key: "nps", Name: "National parks", file: "webcams-nps.json",
+		// The Park Service changes its list rarely; its own page reloads a
+		// picture every minute.
+		maxAge: 7 * 24 * time.Hour, Refresh: 60, Every: "minute",
+		groupParam: "state", AllGroups: "Every state", GroupLabel: "State",
+		groups:      webcams.Cam.StateList,
+		Placeholder: "Search by camera or park",
+		Intro:       "Live cameras in the national parks, from the National Park Service. A camera's picture updates every minute while you watch it; nothing is downloaded.",
+		Credit:      "Cameras and pictures: the U.S. National Park Service.",
+		PageLink:    "This camera on nps.gov",
+		noAnswer:    "The National Park Service didn't answer. Try again in a moment.",
+		list:        func(h *Handler, ctx context.Context) ([]webcams.Cam, error) { return h.webcamClient(ctx).Cams(ctx) },
+		live: func(h *Handler, ctx context.Context, id string) (webcams.Live, error) {
+			return h.webcamClient(ctx).Live(ctx, id)
+		},
+	},
+	{
+		Key: "weather", Name: "Alaska weather", file: "webcams-weather.json",
+		// A camera listed is one with a picture in the last week, so the
+		// list is re-read daily; the cameras send a picture about every ten
+		// minutes (measured 2026-12-10), so a two-minute reload misses little.
+		maxAge: 24 * time.Hour, Refresh: 120, Every: "two minutes",
+		groupParam: "place", AllGroups: "Every place", GroupLabel: "Place",
+		groups:      func(c webcams.Cam) []string { return []string{c.Park} },
+		Placeholder: "Search by place or volcano",
+		Intro:       "The FAA's weather cameras at Alaska's airports and mountain passes, several looking different ways from each place. A camera's picture updates every two minutes while you watch it; nothing is downloaded.",
+		Credit:      "Cameras: FAA WeatherCams. Pictures by way of the Alaska Volcano Observatory.",
+		PageLink:    "FAA WeatherCams",
+		Note:        "Not for flight planning: use the FAA's own WeatherCams site.",
+		noAnswer:    "The Alaska Volcano Observatory, which lists these cameras, didn't answer. Try again in a moment.",
+		list: func(h *Handler, ctx context.Context) ([]webcams.Cam, error) {
+			return h.weatherCamClient().WeatherCams(ctx)
+		},
+	},
+}
+
+// webcamSourceFor is the source ?src= names: "" is the parks, anything
+// unknown is nil.
+func webcamSourceFor(key string) *webcamSource {
+	if key == "" {
+		key = "nps"
+	}
+	for _, s := range webcamSources {
+		if s.Key == key {
+			return s
+		}
+	}
+	return nil
+}
+
+// href is the source's list page.
+func (s *webcamSource) href() string {
+	if s.Key == "nps" {
+		return webcamsPath
+	}
+	return webcamsPath + "?src=" + s.Key
+}
+
 // webcamListError is what the page says when the list can't be had.
-func webcamListError(err error) string {
+func webcamListError(src *webcamSource, err error) string {
 	if errors.Is(err, webcams.ErrBusy) {
 		return "The National Park Service is turning away requests from this address for now. Try again in an hour, or add a free key in Settings → Integrations."
 	}
-	return "The National Park Service didn't answer. Try again in a moment."
+	return src.noAnswer
 }
 
-// webcamState is the kept list and each camera's live answer.
+// webcamStates is one webcamState per source.
+type webcamStates struct {
+	mu  sync.Mutex
+	src map[string]*webcamState
+}
+
+func (h *Handler) webcamStateFor(key string) *webcamState {
+	h.webcams.mu.Lock()
+	defer h.webcams.mu.Unlock()
+	if h.webcams.src == nil {
+		h.webcams.src = map[string]*webcamState{}
+	}
+	s := h.webcams.src[key]
+	if s == nil {
+		s = &webcamState{}
+		h.webcams.src[key] = s
+	}
+	return s
+}
+
+// webcamState is a source's kept list and each camera's live answer.
 type webcamState struct {
 	mu         sync.Mutex
 	cams       []webcams.Cam
@@ -84,18 +197,18 @@ type webcamFile struct {
 	Cams    []webcams.Cam `json:"cams"`
 }
 
-func (h *Handler) webcamListPath() string {
-	return filepath.Join(h.cfg.DataDir, "cache", "webcams-nps.json")
+func (h *Handler) webcamListPath(src *webcamSource) string {
+	return filepath.Join(h.cfg.DataDir, "cache", src.file)
 }
 
-// webcamCams is the camera list: the kept one, fetched now when there is
+// webcamCams is src's camera list: the kept one, fetched now when there is
 // none, refreshed in the background when it is old.
-func (h *Handler) webcamCams(ctx context.Context) ([]webcams.Cam, error) {
-	s := &h.webcams
+func (h *Handler) webcamCams(ctx context.Context, src *webcamSource) ([]webcams.Cam, error) {
+	s := h.webcamStateFor(src.Key)
 	s.mu.Lock()
 	if !s.loaded {
 		s.loaded = true
-		if b, err := os.ReadFile(h.webcamListPath()); err == nil {
+		if b, err := os.ReadFile(h.webcamListPath(src)); err == nil {
 			var f webcamFile
 			if json.Unmarshal(b, &f) == nil && len(f.Cams) > 0 {
 				s.cams, s.fetched = f.Cams, f.Fetched
@@ -103,7 +216,7 @@ func (h *Handler) webcamCams(ctx context.Context) ([]webcams.Cam, error) {
 		}
 	}
 	cams, fetched := s.cams, s.fetched
-	stale := len(cams) > 0 && time.Since(fetched) > webcamListMaxAge && !s.refreshing
+	stale := len(cams) > 0 && time.Since(fetched) > src.maxAge && !s.refreshing
 	if stale {
 		s.refreshing = true
 	}
@@ -112,8 +225,8 @@ func (h *Handler) webcamCams(ctx context.Context) ([]webcams.Cam, error) {
 		safego.Go("webcams refresh", func() {
 			rctx, cancel := context.WithTimeout(h.bgCtx, 2*time.Minute)
 			defer cancel()
-			if _, err := h.fetchWebcams(rctx); err != nil {
-				slog.Warn("webcams: refresh failed, keeping the old list", "err", err)
+			if _, err := h.fetchWebcams(rctx, src); err != nil {
+				slog.Warn("webcams: refresh failed, keeping the old list", "src", src.Key, "err", err)
 			}
 			s.mu.Lock()
 			s.refreshing = false
@@ -123,45 +236,51 @@ func (h *Handler) webcamCams(ctx context.Context) ([]webcams.Cam, error) {
 	if len(cams) > 0 {
 		return cams, nil
 	}
-	return h.fetchWebcams(ctx)
+	return h.fetchWebcams(ctx, src)
 }
 
-// fetchWebcams asks the Park Service for the list and keeps it.
-func (h *Handler) fetchWebcams(ctx context.Context) ([]webcams.Cam, error) {
-	cams, err := h.webcamClient(ctx).Cams(ctx)
+// fetchWebcams asks src for its list and keeps it.
+func (h *Handler) fetchWebcams(ctx context.Context, src *webcamSource) ([]webcams.Cam, error) {
+	cams, err := src.list(h, ctx)
 	if err != nil {
 		return nil, err
 	}
 	if len(cams) == 0 {
-		return nil, errors.New("the National Park Service listed no cameras")
+		return nil, errors.New("the source listed no cameras")
 	}
 	now := time.Now()
-	s := &h.webcams
+	s := h.webcamStateFor(src.Key)
 	s.mu.Lock()
 	s.cams, s.fetched, s.loaded = cams, now, true
 	s.mu.Unlock()
 	if b, err := json.Marshal(webcamFile{Fetched: now, Cams: cams}); err == nil {
-		dir := filepath.Dir(h.webcamListPath())
+		path := h.webcamListPath(src)
+		dir := filepath.Dir(path)
 		if err := os.MkdirAll(dir, 0o755); err == nil {
-			err = writeFileAtomic(dir, h.webcamListPath(), b)
+			err = writeFileAtomic(dir, path, b)
 		}
 		if err != nil {
-			slog.Warn("webcams: couldn't keep the list", "err", err)
+			slog.Warn("webcams: couldn't keep the list", "src", src.Key, "err", err)
 		}
 	}
 	return cams, nil
 }
 
-// webcamLiveFor is what camera id shows now, from its page, kept a while.
-func (h *Handler) webcamLiveFor(ctx context.Context, id string) (webcams.Live, error) {
-	s := &h.webcams
+// webcamLiveFor is what cam shows now: the picture its list names, else the
+// one its page names, kept a while.
+func (h *Handler) webcamLiveFor(ctx context.Context, src *webcamSource, cam webcams.Cam) (webcams.Live, error) {
+	if src.live == nil {
+		return webcams.Live{Image: cam.Image}, nil
+	}
+	id := cam.ID
+	s := h.webcamStateFor(src.Key)
 	s.mu.Lock()
 	if l, ok := s.live[id]; ok && time.Since(l.at) < webcamLiveMaxAge {
 		s.mu.Unlock()
 		return l.Live, nil
 	}
 	s.mu.Unlock()
-	l, err := h.webcamClient(ctx).Live(ctx, id)
+	l, err := src.live(h, ctx, id)
 	if err != nil {
 		return webcams.Live{}, err
 	}
@@ -180,10 +299,24 @@ type webcamCard struct {
 	Href string
 }
 
-// webcamStateOpt is one entry of the state picker.
-type webcamStateOpt struct {
+// webcamGroupOpt is one entry of the state (or place) picker.
+type webcamGroupOpt struct {
 	Code string
 	On   bool
+}
+
+// webcamTab is one entry of the source row.
+type webcamTab struct {
+	Key, Name, Href string
+	On              bool
+}
+
+func webcamTabs(cur *webcamSource) []webcamTab {
+	out := make([]webcamTab, 0, len(webcamSources))
+	for _, s := range webcamSources {
+		out = append(out, webcamTab{Key: s.Key, Name: s.Name, Href: s.href(), On: s == cur})
+	}
+	return out
 }
 
 func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
@@ -195,34 +328,46 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
+	src := webcamSourceFor(r.URL.Query().Get("src"))
+	if src == nil {
+		http.NotFound(w, r)
+		return
+	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if len([]rune(q)) < freeMinQuery {
 		q = ""
 	}
-	state := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("state")))
+	group := strings.TrimSpace(r.URL.Query().Get(src.groupParam))
+	if src.groupParam == "state" {
+		group = strings.ToUpper(group)
+	}
 	data := map[string]any{
 		"Breadcrumb": []crumb{bcHome, bcFree},
 		"Title":      "Webcams",
 		"Q":          q,
-		"State":      state,
+		"Group":      group,
+		"Source":     src,
+		"Tabs":       webcamTabs(src),
+		"GroupParam": src.groupParam,
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	cams, err := h.webcamCams(ctx)
+	cams, err := h.webcamCams(ctx, src)
 	if err != nil {
-		slog.Warn("webcams: list failed", "err", err)
-		data["ListError"] = webcamListError(err)
+		slog.Warn("webcams: list failed", "src", src.Key, "err", err)
+		data["ListError"] = webcamListError(src, err)
 		h.render(w, "webcams.html", data)
 		return
 	}
-	states := map[string]bool{}
+	groups := map[string]bool{}
 	var picked []webcams.Cam
 	words := strings.Fields(strings.ToLower(q))
 	for _, c := range cams {
-		for _, st := range c.StateList() {
-			states[st] = true
+		gs := src.groups(c)
+		for _, g := range gs {
+			groups[g] = true
 		}
-		if state != "" && !slices.Contains(c.StateList(), state) {
+		if group != "" && !slices.Contains(gs, group) {
 			continue
 		}
 		hay := strings.ToLower(c.Title + " " + c.Park + " " + c.Description)
@@ -237,13 +382,16 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 			picked = append(picked, c)
 		}
 	}
-	var opts []webcamStateOpt
-	for st := range states {
-		opts = append(opts, webcamStateOpt{Code: st, On: st == state})
+	var opts []webcamGroupOpt
+	for g := range groups {
+		opts = append(opts, webcamGroupOpt{Code: g, On: g == group})
 	}
-	slices.SortFunc(opts, func(a, b webcamStateOpt) int { return strings.Compare(a.Code, b.Code) })
+	slices.SortFunc(opts, func(a, b webcamGroupOpt) int { return strings.Compare(a.Code, b.Code) })
 	nav, offset := paginate(pageParam(r), len(picked), webcamsPath)
-	query := url.Values{"q": {q}, "state": {state}}
+	query := url.Values{"q": {q}, src.groupParam: {group}}
+	if src.Key != "nps" {
+		query.Set("src", src.Key)
+	}
 	for k, v := range query {
 		if v[0] == "" {
 			delete(query, k)
@@ -253,13 +401,22 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 	end := min(offset+listPageSize, len(picked))
 	cards := make([]webcamCard, 0, end-offset)
 	for _, c := range picked[offset:end] {
-		cards = append(cards, webcamCard{Cam: c, Href: webcamsPath + "/view?id=" + url.QueryEscape(c.ID)})
+		cards = append(cards, webcamCard{Cam: c, Href: webcamViewHref(src, c.ID)})
 	}
-	data["States"] = opts
+	data["Groups"] = opts
 	data["Cards"] = cards
 	data["Total"] = len(picked)
 	data["Pager"] = nav
 	h.render(w, "webcams.html", data)
+}
+
+// webcamViewHref is a camera's page.
+func webcamViewHref(src *webcamSource, id string) string {
+	q := url.Values{"id": {id}}
+	if src.Key != "nps" {
+		q.Set("src", src.Key)
+	}
+	return webcamsPath + "/view?" + q.Encode()
 }
 
 func (h *Handler) webcamView(w http.ResponseWriter, r *http.Request) {
@@ -267,13 +424,18 @@ func (h *Handler) webcamView(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
+	src := webcamSourceFor(r.URL.Query().Get("src"))
+	if src == nil {
+		http.NotFound(w, r)
+		return
+	}
 	id := r.URL.Query().Get("id")
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	cams, err := h.webcamCams(ctx)
+	cams, err := h.webcamCams(ctx, src)
 	if err != nil {
-		slog.Warn("webcams: list failed", "err", err)
-		http.Error(w, webcamListError(err), http.StatusBadGateway)
+		slog.Warn("webcams: list failed", "src", src.Key, "err", err)
+		http.Error(w, webcamListError(src, err), http.StatusBadGateway)
 		return
 	}
 	// Only a camera the list holds reaches a request to its page.
@@ -284,15 +446,16 @@ func (h *Handler) webcamView(w http.ResponseWriter, r *http.Request) {
 	}
 	cam := cams[i]
 	data := map[string]any{
-		"Breadcrumb": []crumb{bcHome, bcFree, {"Webcams", webcamsPath}},
+		"Breadcrumb": []crumb{bcHome, bcFree, {"Webcams", src.href()}},
 		"Title":      cam.Title,
 		"Cam":        cam,
-		"Refresh":    webcamRefreshSeconds,
+		"Source":     src,
+		"Refresh":    src.Refresh,
 	}
-	live, err := h.webcamLiveFor(ctx, cam.ID)
+	live, err := h.webcamLiveFor(ctx, src, cam)
 	if err != nil {
-		slog.Warn("webcams: camera page failed", "id", cam.ID, "err", err)
-		data["LiveError"] = "The National Park Service didn't answer. Try again in a moment."
+		slog.Warn("webcams: camera page failed", "src", src.Key, "id", cam.ID, "err", err)
+		data["LiveError"] = src.noAnswer
 	}
 	data["Live"] = live
 	h.render(w, "webcam.html", data)

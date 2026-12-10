@@ -146,7 +146,11 @@ type Handler struct {
 	// webcamSrc reaches the National Park Service for Open Media → Webcams
 	// (nil → the real client); webcams is its kept list and live answers.
 	webcamSrc webcamFetcher
-	webcams   webcamState
+	// weatherCamSrc reaches the Alaska Volcano Observatory's list for the
+	// FAA's weather cameras (nil → the real client); webcams holds each
+	// source's kept list and live answers.
+	weatherCamSrc weatherCamFetcher
+	webcams       webcamStates
 	// yaleSrc and courseFileSrc download the fixed course lists' lectures
 	// (nil → the real clients).
 	yaleSrc       archiveDownloader

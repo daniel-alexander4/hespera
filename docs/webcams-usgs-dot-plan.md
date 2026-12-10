@@ -48,9 +48,11 @@ stay. Ids are namespaced by source in URLs (`usgs:akunIsland-N`) and validated p
   public-domain status of USGS images is **unverified** and has to be read before this ships.
 - **State filter** becomes a **volcano/region** filter for this source (Alaska, Hawaii, Cascades).
 
-## Alaska weather cameras (the FAA's)
+## Alaska weather cameras (the FAA's) — built, v0.77.0
 
-Dan, 2026-12-10: a separate source, not mixed into the volcanoes.
+Dan, 2026-12-10: a separate source, not mixed into the volcanoes, **built treating the FAA's
+pictures as public domain** while the FAA is asked in writing. Steps 1 (sources) and 5 of the build
+order are done; rules now live in `internal/webcams/CLAUDE.md`.
 
 - **What they are**: the FAA's WeatherCams at Alaska airports and passes, for pilots. AVO's list names
   FAA for 242 cameras; 123 had a picture in the last 7 days and 119 in the last day, and 35 are tied
@@ -128,11 +130,11 @@ each key stays user-entered unless the agency agrees in writing.
 
 ## Build order
 
-1. `Cam.Source`, `Image`, `Refresh`; per-source state; the source row. NPS unchanged in behaviour.
+1. ~~`Cam.Source`, `Image`, `Refresh`; per-source state; the source row.~~ Done in v0.77.0 with the FAA source.
 2. USGS volcano cameras, after the copyright page is read.
 3. Caltrans, after its terms are read.
 4. WSDOT through KML, then the keyed states as keys arrive.
-5. Alaska weather cameras (FAA), once the FAA answers on reuse.
+5. ~~Alaska weather cameras (FAA).~~ Done in v0.77.0, treated as public domain (Dan); the FAA was asked.
 
 Each step: fixtures from a dated real response in `internal/webcams/testdata`, a fake fetcher in
 the handler tests, a live check on a throwaway instance in Chrome (pictures load and refresh), the

@@ -736,7 +736,7 @@ lectures as audio, free comics, old-time radio and live concerts from the
 Live Music Archive.
 **Watch** has the Blender Foundation's open movies, classic films from the
 Internet Archive, Soundies, museum art from the Art Institute of Chicago and The Met, and
-the National Park Service's webcams. Each collection has its own page with three tabs: **Recent**
+webcams from the national parks and Alaska's airports. Each collection has its own page with three tabs: **Recent**
 (what you watched, read or added lately), **Added** (everything you have added
 from it) and **Browse** (the catalog, where you add more). Old-time radio and
 Concerts have **Following** instead of the first two, since they stream and
@@ -982,9 +982,9 @@ after another (a page of the Art Institute's 60 took about half a minute).
 **Delete** in the viewer removes a work you added, and its card on the museum's
 page offers Add again. Nothing reaches either museum until you press Set up.
 
-### Webcams from the National Park Service
+### Webcams
 
-**Webcams** lists the National Park Service's live cameras, about 240 of them,
+**Webcams** has two lists. **National parks** is the National Park Service's live cameras, about 240 of them,
 which you can narrow by state or search by camera, park or what the camera
 shows. A camera's page shows its picture and fetches a new one every minute
 while you watch, straight from the camera's own server; nothing is downloaded or
@@ -994,6 +994,13 @@ is asked for the first time you open the page and refreshed once a week.
 Without a key of your own Hespera uses the Park Service's shared demo key,
 which runs out when many people use it from one address; a free key from
 api.data.gov, entered in Settings → Integrations, avoids that.
+
+**Alaska weather** is the FAA's weather cameras at Alaska's airports and mountain
+passes, about 120 of them, most places with four cameras looking different ways.
+You can narrow it by place or search by place or nearby volcano. Hespera reads the
+list from the Alaska Volcano Observatory, which keeps a copy of each camera's
+picture, once a day; a camera's picture reloads every two minutes while you watch.
+The pictures are not for flight planning.
 
 ### Slideshow
 

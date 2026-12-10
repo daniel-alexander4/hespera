@@ -101,7 +101,7 @@ func TestWebcamsListsFiltersAndKeepsTheList(t *testing.T) {
 		t.Fatalf("the list was fetched %d times", f.listCalls)
 	}
 	// A restart reads the kept list instead of asking again.
-	if _, err := os.Stat(h.webcamListPath()); err != nil {
+	if _, err := os.Stat(h.webcamListPath(webcamSourceFor("nps"))); err != nil {
 		t.Fatalf("the list wasn't kept: %v", err)
 	}
 	h2, f2 := newWebcamsHandler(t, dir)
@@ -114,9 +114,10 @@ func TestWebcamsRefreshesAStaleListInTheBackground(t *testing.T) {
 	dir := t.TempDir()
 	h, f := newWebcamsHandler(t, dir)
 	getPage(t, h, "/webcams")
-	h.webcams.mu.Lock()
-	h.webcams.fetched = time.Now().Add(-webcamListMaxAge - time.Hour)
-	h.webcams.mu.Unlock()
+	st := h.webcamStateFor("nps")
+	st.mu.Lock()
+	st.fetched = time.Now().Add(-webcamSourceFor("nps").maxAge - time.Hour)
+	st.mu.Unlock()
 	f.mu.Lock()
 	f.cams = f.cams[:1]
 	f.mu.Unlock()
@@ -126,9 +127,9 @@ func TestWebcamsRefreshesAStaleListInTheBackground(t *testing.T) {
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		h.webcams.mu.Lock()
-		n, busy := len(h.webcams.cams), h.webcams.refreshing
-		h.webcams.mu.Unlock()
+		st.mu.Lock()
+		n, busy := len(st.cams), st.refreshing
+		st.mu.Unlock()
 		if n == 1 && !busy {
 			return
 		}
@@ -202,5 +203,106 @@ func TestWebcamsIsAnOpenMediaCollectionWithNoHomeOfItsOwn(t *testing.T) {
 	}
 	if _, body := getPage(t, h, "/free"); !strings.Contains(body, `<a href="/webcams" class="card">`) {
 		t.Fatal("the hub has no Webcams tile")
+	}
+}
+
+// fakeWeatherCams stands in for the Alaska Volcano Observatory's list.
+type fakeWeatherCams struct {
+	mu    sync.Mutex
+	cams  []webcams.Cam
+	calls int
+}
+
+func (f *fakeWeatherCams) WeatherCams(ctx context.Context) ([]webcams.Cam, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	return f.cams, nil
+}
+
+func weatherCam(code, name, volcano string) webcams.Cam {
+	c := webcams.Cam{
+		Source: "weather", ID: code, Title: name, Park: webcams.Place(name), States: "AK",
+		Image:   "https://avo.alaska.edu/ashcam-api/images/" + code + "/current.jpg",
+		Photo:   "https://avo.alaska.edu/ashcam-api/images/" + code + "/current-medium.jpg",
+		PageURL: webcams.WeatherCamsURL,
+	}
+	if volcano != "" {
+		c.Description = "Near " + volcano + " volcano."
+	}
+	return c
+}
+
+func withWeatherCams(h *Handler) *fakeWeatherCams {
+	f := &fakeWeatherCams{cams: []webcams.Cam{
+		weatherCam("anchorPoint-N", "Anchor Point - N", ""),
+		weatherCam("anchorPoint-W", "Anchor Point - W", "Iliamna"),
+		weatherCam("homer-NE", "Homer NorthEast", ""),
+	}}
+	h.weatherCamSrc = f
+	return f
+}
+
+// The weather source lists only its own cameras, filters by place, keeps its
+// own list, and its links carry the source; the parks never hear of it.
+func TestWeatherCamsListByPlace(t *testing.T) {
+	dir := t.TempDir()
+	h, nps := newWebcamsHandler(t, dir)
+	wf := withWeatherCams(h)
+	_, body := getPage(t, h, "/webcams?src=weather")
+	for _, want := range []string{"Anchor Point - N", "Homer NorthEast", "3 cameras", `<option value="Homer">`,
+		`href="/webcams/view?id=anchorPoint-N&amp;src=weather"`, "FAA WeatherCams", `aria-current="page">Alaska weather`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q", want)
+		}
+	}
+	if strings.Contains(body, "El Capitan") || nps.listCalls != 0 {
+		t.Fatalf("the parks were asked or shown (%d)", nps.listCalls)
+	}
+	_, body = getPage(t, h, "/webcams?src=weather&place=Anchor+Point")
+	if !strings.Contains(body, "2 cameras") || strings.Contains(body, "Homer NorthEast") || !strings.Contains(body, `<option value="Anchor Point" selected>`) {
+		t.Fatal("the place filter didn't narrow the list")
+	}
+	if _, body = getPage(t, h, "/webcams?src=weather&q=iliamna"); !strings.Contains(body, "Anchor Point - W") || !strings.Contains(body, "1 camera") {
+		t.Fatal("the search didn't find a camera by its volcano")
+	}
+	if _, err := os.Stat(h.webcamListPath(webcamSourceFor("weather"))); err != nil {
+		t.Fatalf("the weather list wasn't kept: %v", err)
+	}
+	if wf.calls != 1 {
+		t.Fatalf("the list was asked %d times", wf.calls)
+	}
+	// The parks' page still shows only the parks, with both tabs.
+	if _, body = getPage(t, h, "/webcams"); !strings.Contains(body, "El Capitan") || strings.Contains(body, "Anchor Point") ||
+		!strings.Contains(body, `href="/webcams?src=weather"`) {
+		t.Fatal("the parks' page changed")
+	}
+	if code, _ := getPage(t, h, "/webcams?src=nope"); code != http.StatusNotFound {
+		t.Fatalf("an unknown source answered %d", code)
+	}
+}
+
+// A weather camera's page shows the picture its list names, reloaded every
+// two minutes, with no page request; an id from the other source is 404.
+func TestWeatherCamPageShowsTheListedPicture(t *testing.T) {
+	h, nps := newWebcamsHandler(t, t.TempDir())
+	withWeatherCams(h)
+	code, body := getPage(t, h, "/webcams/view?src=weather&id=anchorPoint-W")
+	if code != http.StatusOK {
+		t.Fatalf("code %d", code)
+	}
+	for _, want := range []string{`data-webcam-live="https://avo.alaska.edu/ashcam-api/images/anchorPoint-W/current.jpg"`,
+		`data-webcam-refresh="120"`, "Updates every two minutes.", "Near Iliamna volcano.", "Not for flight planning", `href="/webcams?src=weather"`, "FAA WeatherCams"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q", want)
+		}
+	}
+	if len(nps.liveCalls) != 0 {
+		t.Fatalf("a page was read: %v", nps.liveCalls)
+	}
+	for _, u := range []string{"/webcams/view?src=weather&id=" + camElCap, "/webcams/view?id=anchorPoint-W", "/webcams/view?src=nope&id=anchorPoint-W"} {
+		if code, _ := getPage(t, h, u); code != http.StatusNotFound {
+			t.Fatalf("%s answered %d", u, code)
+		}
 	}
 }

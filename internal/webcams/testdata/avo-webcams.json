@@ -1,0 +1,108 @@
+{
+ "webcams": [
+  {
+   "webcamCode": "anchorPoint-N",
+   "webcamName": "Anchor Point - N",
+   "organization": "FAA",
+   "hasImages": "Y",
+   "isPublic": null,
+   "lastImageTimestamp": 1796902203,
+   "currentImageUrl": "https://avo.alaska.edu/ashcam-api/images/anchorPoint-N/current.jpg",
+   "currentMediumImageUrl": "https://avo.alaska.edu/ashcam-api/images/anchorPoint-N/current-medium.jpg",
+   "currentThumbImageUrl": "https://avo.alaska.edu/ashcam-api/images/anchorPoint-N/current-thumb.jpg",
+   "vName": null,
+   "externalUrl": "http://avcams.faa.gov/viewsite.php?bookmark=721BZORF"
+  },
+  {
+   "webcamCode": "anchorPoint-NE",
+   "webcamName": "Anchor Point - NE",
+   "organization": "FAA",
+   "hasImages": "Y",
+   "isPublic": null,
+   "lastImageTimestamp": 1796902033,
+   "currentImageUrl": "https://avo.alaska.edu/ashcam-api/images/anchorPoint-NE/current.jpg",
+   "currentMediumImageUrl": "https://avo.alaska.edu/ashcam-api/images/anchorPoint-NE/current-medium.jpg",
+   "currentThumbImageUrl": "https://avo.alaska.edu/ashcam-api/images/anchorPoint-NE/current-thumb.jpg",
+   "vName": null,
+   "externalUrl": "http://avcams.faa.gov/viewsite.php?bookmark=721BZORF"
+  },
+  {
+   "webcamCode": "homer-NE",
+   "webcamName": "Homer NorthEast",
+   "organization": "FAA",
+   "hasImages": "Y",
+   "isPublic": null,
+   "lastImageTimestamp": 1796901941,
+   "currentImageUrl": "https://avo.alaska.edu/ashcam-api/images/homer-NE/current.jpg",
+   "currentMediumImageUrl": "https://avo.alaska.edu/ashcam-api/images/homer-NE/current-medium.jpg",
+   "currentThumbImageUrl": "https://avo.alaska.edu/ashcam-api/images/homer-NE/current-thumb.jpg",
+   "vName": null,
+   "externalUrl": "https://avcamsplus.faa.gov/map/-151.528807,59.647587,11/cameraSite/100.0/details/camera/100.0"
+  },
+  {
+   "webcamCode": "anchorPoint-W",
+   "webcamName": "Anchor Point - W",
+   "organization": "FAA",
+   "hasImages": "Y",
+   "isPublic": "Y",
+   "lastImageTimestamp": 1796902231,
+   "currentImageUrl": "https://avo.alaska.edu/ashcam-api/images/anchorPoint-W/current.jpg",
+   "currentMediumImageUrl": "https://avo.alaska.edu/ashcam-api/images/anchorPoint-W/current-medium.jpg",
+   "currentThumbImageUrl": "https://avo.alaska.edu/ashcam-api/images/anchorPoint-W/current-thumb.jpg",
+   "vName": "Iliamna",
+   "externalUrl": "http://avcams.faa.gov/viewsite.php?bookmark=721BZORF"
+  },
+  {
+   "webcamCode": "akunIsland-N",
+   "webcamName": "Akun Island - N",
+   "organization": "FAA",
+   "hasImages": "Y",
+   "isPublic": "Y",
+   "lastImageTimestamp": 1781841533,
+   "currentImageUrl": "https://avo.alaska.edu/ashcam-api/images/akunIsland-N/current.jpg",
+   "currentMediumImageUrl": "https://avo.alaska.edu/ashcam-api/images/akunIsland-N/current-medium.jpg",
+   "currentThumbImageUrl": "https://avo.alaska.edu/ashcam-api/images/akunIsland-N/current-thumb.jpg",
+   "vName": "Akutan",
+   "externalUrl": "http://avcams.faa.gov/viewsite.php?bookmark=74IBZOLY"
+  },
+  {
+   "webcamCode": "chitina-N",
+   "webcamName": "Chitina - N",
+   "organization": "FAA",
+   "hasImages": "Y",
+   "isPublic": "N",
+   "lastImageTimestamp": 1796901495,
+   "currentImageUrl": "https://avo.alaska.edu/ashcam-api/images/chitina-N/current.jpg",
+   "currentMediumImageUrl": "https://avo.alaska.edu/ashcam-api/images/chitina-N/current-medium.jpg",
+   "currentThumbImageUrl": "https://avo.alaska.edu/ashcam-api/images/chitina-N/current-thumb.jpg",
+   "vName": null,
+   "externalUrl": "https://weathercams.faa.gov/map/-145.92274,60.76022,-139.9654,62.38501/cameraSite/243/details/camera"
+  },
+  {
+   "webcamCode": "akutan_aksd",
+   "webcamName": "Akutan [AKS, 720 ft]",
+   "organization": "AVO",
+   "hasImages": "Y",
+   "isPublic": "Y",
+   "lastImageTimestamp": 1796900400,
+   "currentImageUrl": "https://avo.alaska.edu/ashcam-api/images/akutan_aksd/current.jpg",
+   "currentMediumImageUrl": "https://avo.alaska.edu/ashcam-api/images/akutan_aksd/current-medium.jpg",
+   "currentThumbImageUrl": "https://avo.alaska.edu/ashcam-api/images/akutan_aksd/current-thumb.jpg",
+   "vName": "Akutan",
+   "externalUrl": null
+  },
+  {
+   "webcamCode": "offsite-N",
+   "webcamName": "Offsite - N",
+   "organization": "FAA",
+   "hasImages": "Y",
+   "isPublic": null,
+   "lastImageTimestamp": 1796902203,
+   "currentImageUrl": "https://example.com/current.jpg",
+   "currentMediumImageUrl": "https://avo.alaska.edu/ashcam-api/images/anchorPoint-N/current-medium.jpg",
+   "currentThumbImageUrl": "https://avo.alaska.edu/ashcam-api/images/anchorPoint-N/current-thumb.jpg",
+   "vName": null,
+   "externalUrl": "http://avcams.faa.gov/viewsite.php?bookmark=721BZORF"
+  }
+ ]
+}

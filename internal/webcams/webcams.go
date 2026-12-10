@@ -1,8 +1,10 @@
 // Package webcams is Open Media → Webcams: live cameras the browser shows
-// as they refresh, nothing downloaded and nothing kept. Today's one source is
-// the National Park Service: its Data API lists the cameras (one request for
-// all of them), and each camera's page on nps.gov names the picture it
-// refreshes. Rules: CLAUDE.md beside this file.
+// as they refresh, nothing downloaded and nothing kept. Two sources: the
+// National Park Service (its Data API lists the cameras, and each camera's
+// page on nps.gov names the picture it refreshes), and the FAA's Alaska
+// weather cameras, read from the Alaska Volcano Observatory's list, which
+// also keeps a copy of each picture (avo.go). Rules: CLAUDE.md beside this
+// file.
 package webcams
 
 import (
@@ -45,6 +47,8 @@ const (
 
 // Cam is one camera.
 type Cam struct {
+	// Source is the camera's source key ("" or "nps", "weather").
+	Source      string `json:",omitempty"`
 	ID          string
 	Title       string
 	Description string
@@ -56,8 +60,11 @@ type Cam struct {
 	Photo string
 	// Streaming cameras are live video on nps.gov rather than a picture.
 	Streaming bool
-	// PageURL is the camera's own page on nps.gov.
+	// PageURL is the camera's own page at its source.
 	PageURL string
+	// Image is the live picture when the list itself names it (the
+	// weather cameras); "" when a camera page must be read for it (NPS).
+	Image string `json:",omitempty"`
 }
 
 // StateList is the camera's states, split.
@@ -124,31 +131,37 @@ func NewClient(userAgent, key string) *Client {
 // URL: the Park Service's FAQ says the key "must be sent as a request header
 // (Authorization) and not as a query string parameter", and a URL lands in logs.
 func (c *Client) get(ctx context.Context, rawURL string, max int64, key string) ([]byte, error) {
+	return getBody(ctx, c.hc, c.ua, rawURL, max, key, ErrNoAnswer, ErrBusy)
+}
+
+// getBody is one GET for either client: noAnswer wraps a refusal, busy is
+// what a 429 returns.
+func getBody(ctx context.Context, hc *http.Client, ua, rawURL string, max int64, key string, noAnswer, busy error) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", c.ua)
+	req.Header.Set("User-Agent", ua)
 	if key != "" {
 		req.Header.Set("X-Api-Key", key)
 	}
-	resp, err := c.hc.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusTooManyRequests {
-		return nil, ErrBusy
+		return nil, busy
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%w (HTTP %d)", ErrNoAnswer, resp.StatusCode)
+		return nil, fmt.Errorf("%w (HTTP %d)", noAnswer, resp.StatusCode)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
 	if err != nil {
 		return nil, err
 	}
 	if int64(len(b)) > max {
-		return nil, fmt.Errorf("%w: the answer was too large", ErrNoAnswer)
+		return nil, fmt.Errorf("%w: the answer was too large", noAnswer)
 	}
 	return b, nil
 }
@@ -196,7 +209,7 @@ func parseCams(b []byte) ([]Cam, error) {
 		}
 		seen[a.ID] = true
 		cam := Cam{
-			ID: a.ID, Title: strings.TrimSpace(a.Title), Description: strings.TrimSpace(a.Description),
+			Source: "nps", ID: a.ID, Title: strings.TrimSpace(a.Title), Description: strings.TrimSpace(a.Description),
 			Streaming: a.IsStreaming, PageURL: "https://" + SiteHost + "/media/webcam/view.htm?id=" + a.ID,
 		}
 		if len(a.RelatedParks) > 0 {
