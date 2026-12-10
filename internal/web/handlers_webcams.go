@@ -1,17 +1,20 @@
 package web
 
-// Open Media → Webcams, six sources picked by ?src=. "nps" (the default): the
-// National Park Service's cameras, listed by its Data API (one request for
-// every camera) and refreshed weekly; a camera's page reads its nps.gov page
-// once for the picture it refreshes. "weather": the FAA's Alaska weather
-// cameras from the Alaska Volcano Observatory's list, refreshed daily, whose
-// pictures the list names. "volcanoes" (USGS, daily) and "ca", "or", "wa"
-// (each state's traffic cameras, weekly) are list-only too. Each list is kept in DataDir/cache and
-// the browser loads the picture straight from its host every Refresh seconds
-// (webcam.js). Nothing is downloaded or kept in a library. Rules:
-// internal/webcams/CLAUDE.md.
+// Open Media → Webcams, by state (Dan, 2026-12-10): /webcams is one pill per
+// state or territory, a state is one pill per source with cameras there
+// (?state=&src=), and a source opens on its folders (place, volcano, road) or,
+// for the parks, its cameras. Six sources: "nps", the National Park Service's
+// cameras, listed by its Data API (one request for every camera) and refreshed
+// weekly, a camera's page read once for the picture it refreshes; "weather",
+// the FAA's Alaska weather cameras from the Alaska Volcano Observatory's list,
+// refreshed daily; "volcanoes" (USGS, daily) and "ca", "or", "wa" (each
+// state's traffic cameras, weekly), whose lists name their pictures. Each list
+// is kept in DataDir/cache and the browser loads the picture straight from its
+// host every Refresh seconds (webcam.js). Nothing is downloaded or kept in a
+// library. Rules: internal/webcams/CLAUDE.md.
 //
-// Nothing here contacts a source before the user opens its page.
+// Nothing here contacts a source before the user opens Webcams; the first
+// visit asks every source side by side (webcamLists).
 
 import (
 	"context"
@@ -25,6 +28,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -97,8 +101,10 @@ func (h *Handler) weatherCamClient() weatherCamFetcher {
 }
 
 // webcamSource is one source of cameras: where its list comes from, how it
-// is kept, and the words its pages use.
+// is kept, and the words its pages use. Webcams opens on one folder per state
+// or territory; inside a state, one per source that has cameras there.
 type webcamSource struct {
+	// Name is the source's folder inside a state ("National parks", "Roads").
 	Key, Name string
 	// file is the kept list's name under DataDir/cache; maxAge how old it
 	// may grow before a visit refreshes it in the background.
@@ -108,85 +114,26 @@ type webcamSource struct {
 	// Every says it in words.
 	Refresh int
 	Every   string
-	// The list opens on one folder per group: a state or territory for
-	// the parks, a place for the weather cameras (all in Alaska), a volcano,
-	// a road for each state's traffic cameras. groupParam names the folder
-	// in the URL, GroupsWord says the folders in a heading, groups is a
-	// camera's folders (several for a park that spans states), groupName a
-	// folder's name, and groupLess the folders' order (nil → by name).
-	groupParam, GroupsWord     string
-	groups                     func(webcams.Cam) []string
-	groupName                  func(string) string
-	groupLess                  func(a, b string) bool
-	Placeholder, Intro, Credit string
-	PageLink, Note             string
-	noAnswer                   string
-	list                       func(h *Handler, ctx context.Context) ([]webcams.Cam, error)
+	// states is a camera's states or territories, as codes (none → Other);
+	// home is the one state of a source that has one, where an old link to
+	// the source's own page goes.
+	states func(webcams.Cam) []string
+	home   string
+	// Inside a state, a source with groups opens on one folder per group: a
+	// place for the weather cameras, a volcano, a road. groupParam names the
+	// folder in the URL, GroupWord/GroupsWord say one folder or several in a
+	// heading, groups is
+	// a camera's folders, groupLess their order (nil → by name). A source
+	// with no groups (the parks) lists the state's cameras at once.
+	groupParam, GroupWord, GroupsWord string
+	groups                            func(webcams.Cam) []string
+	groupLess                         func(a, b string) bool
+	Intro, Credit                     string
+	PageLink, Note                    string
+	noAnswer                          string
+	list                              func(h *Handler, ctx context.Context) ([]webcams.Cam, error)
 	// live reads a camera's page for its picture; nil when the list names it.
 	live func(h *Handler, ctx context.Context, id string) (webcams.Live, error)
-	// underKey and underGroup put a source inside another source's folder
-	// instead of on a tab of its own: the FAA's weather cameras are a folder
-	// in the parks' Alaska folder (Dan, 2026-12-10).
-	underKey, underGroup string
-}
-
-// parent is the source whose folder holds s, nil for a source with its own tab.
-func (s *webcamSource) parent() *webcamSource {
-	if s.underKey == "" {
-		return nil
-	}
-	return webcamSourceFor(s.underKey)
-}
-
-// rootCrumbs are the crumbs above s's own list: Open Media for a tab, and
-// for a source in another's folder, that tab and that folder too.
-func (s *webcamSource) rootCrumbs() []crumb {
-	if p := s.parent(); p != nil {
-		return []crumb{bcHome, bcFree, {"Webcams", p.href()}, {p.folderName(s.underGroup), p.folderHref(s.underGroup)}}
-	}
-	return []crumb{bcHome, bcFree}
-}
-
-// homeCrumb is s's own list.
-func (s *webcamSource) homeCrumb() crumb {
-	if s.parent() != nil {
-		return crumb{s.Name, s.href()}
-	}
-	return crumb{"Webcams", s.href()}
-}
-
-// heading is the title over s's folders.
-func (s *webcamSource) heading() string {
-	if s.parent() != nil {
-		return s.Name
-	}
-	return "Webcams"
-}
-
-// subFolders are the sources kept in src's folder group ("" → every folder),
-// each a folder card: its count and first still from its own list, or a bare
-// card when that list can't be had.
-func (h *Handler) subFolders(ctx context.Context, src *webcamSource, group string) []webcamFolder {
-	var out []webcamFolder
-	for _, s := range webcamSources {
-		if s.underKey != src.Key || (group != "" && !strings.EqualFold(s.underGroup, group)) {
-			continue
-		}
-		f := webcamFolder{Code: s.Key, Name: s.Name, Href: s.href()}
-		if cams, err := h.webcamCams(ctx, s); err == nil {
-			f.Count = len(cams)
-			for _, c := range cams {
-				if c.Photo != "" {
-					f.Photo = c.Photo
-					break
-				}
-			}
-		} else {
-			slog.Warn("webcams: list failed", "src", s.Key, "err", err)
-		}
-		out = append(out, f)
-	}
-	return out
 }
 
 var webcamSources = []*webcamSource{
@@ -195,34 +142,30 @@ var webcamSources = []*webcamSource{
 		// The Park Service changes its list rarely; its own page reloads a
 		// picture every minute.
 		maxAge: 7 * 24 * time.Hour, Refresh: 60, Every: "minute",
-		groupParam: "state", GroupsWord: "states and territories",
-		groups: webcams.Cam.StateList, groupName: webcams.StateName,
-		Placeholder: "Search by camera or park",
-		Intro:       "Live cameras in the national parks, from the National Park Service. A camera's picture updates every minute while you watch it; nothing is downloaded.",
-		Credit:      "Cameras and pictures: the U.S. National Park Service.",
-		PageLink:    "This camera on nps.gov",
-		noAnswer:    "The National Park Service didn't answer. Try again in a moment.",
-		list:        func(h *Handler, ctx context.Context) ([]webcams.Cam, error) { return h.webcamClient(ctx).Cams(ctx) },
+		states:   webcams.Cam.StateList,
+		Intro:    "Live cameras in the national parks, from the National Park Service. A camera's picture updates every minute while you watch it; nothing is downloaded.",
+		Credit:   "Cameras and pictures: the U.S. National Park Service.",
+		PageLink: "This camera on nps.gov",
+		noAnswer: "The National Park Service didn't answer. Try again in a moment.",
+		list:     func(h *Handler, ctx context.Context) ([]webcams.Cam, error) { return h.webcamClient(ctx).Cams(ctx) },
 		live: func(h *Handler, ctx context.Context, id string) (webcams.Live, error) {
 			return h.webcamClient(ctx).Live(ctx, id)
 		},
 	},
 	{
 		Key: "weather", Name: "FAA weather", file: "webcams-weather.json",
-		underKey: "nps", underGroup: "AK",
 		// A camera listed is one with a picture in the last week, so the
 		// list is re-read daily; the cameras send a picture about every ten
 		// minutes (measured 2026-12-10), so a two-minute reload misses little.
 		maxAge: 24 * time.Hour, Refresh: 120, Every: "two minutes",
-		groupParam: "place", GroupsWord: "places",
-		groups:      func(c webcams.Cam) []string { return []string{c.Park} },
-		groupName:   func(g string) string { return g },
-		Placeholder: "Search by place or volcano",
-		Intro:       "The FAA's weather cameras at Alaska's airports and mountain passes, several looking different ways from each place. A camera's picture updates every two minutes while you watch it; nothing is downloaded.",
-		Credit:      "Cameras: FAA WeatherCams. Pictures by way of the Alaska Volcano Observatory.",
-		PageLink:    "FAA WeatherCams",
-		Note:        "Not for flight planning: use the FAA's own WeatherCams site.",
-		noAnswer:    "The Alaska Volcano Observatory, which lists these cameras, didn't answer. Try again in a moment.",
+		states: oneState("AK"), home: "AK",
+		groupParam: "place", GroupWord: "place", GroupsWord: "places",
+		groups:   func(c webcams.Cam) []string { return []string{c.Park} },
+		Intro:    "The FAA's weather cameras at Alaska's airports and mountain passes, several looking different ways from each place. A camera's picture updates every two minutes while you watch it; nothing is downloaded.",
+		Credit:   "Cameras: FAA WeatherCams. Pictures by way of the Alaska Volcano Observatory.",
+		PageLink: "FAA WeatherCams",
+		Note:     "Not for flight planning: use the FAA's own WeatherCams site.",
+		noAnswer: "The Alaska Volcano Observatory, which lists the FAA's weather cameras, didn't answer. Try again in a moment.",
 		list: func(h *Handler, ctx context.Context) ([]webcams.Cam, error) {
 			return h.weatherCamClient().WeatherCams(ctx)
 		},
@@ -230,26 +173,34 @@ var webcamSources = []*webcamSource{
 	{
 		Key: "volcanoes", Name: "Volcanoes", file: "webcams-volcanoes.json",
 		// Like the weather cameras: listed with a picture in the last week,
-		// so re-read daily; most send one every five to ten minutes.
+		// so re-read daily; most send one every five to ten minutes. A
+		// camera's state is its observatory's (webcams.observatory).
 		maxAge: 24 * time.Hour, Refresh: 120, Every: "two minutes",
-		groupParam: "volcano", GroupsWord: "volcanoes",
-		groups: camGroup, groupName: sameName,
-		Placeholder: "Search by volcano or camera",
-		Intro:       "Cameras watching the volcanoes of Alaska, the Cascades and Hawaii, from the U.S. Geological Survey's volcano observatories. A camera's picture updates every two minutes while you watch it; nothing is downloaded.",
-		Credit:      "Cameras and pictures: the U.S. Geological Survey's Alaska, Cascades and Hawaiian volcano observatories.",
-		PageLink:    "USGS volcano hazards",
-		noAnswer:    "The U.S. Geological Survey, which lists these cameras, didn't answer. Try again in a moment.",
-		list:        listFrom("volcanoes", func(ua string) camLister { return webcams.NewUSGSClient(ua) }),
+		states:     webcams.Cam.StateList,
+		groupParam: "volcano", GroupWord: "volcano", GroupsWord: "volcanoes",
+		groups:   camGroup,
+		Intro:    "Cameras watching the volcanoes, from the U.S. Geological Survey's volcano observatories. A camera's picture updates every two minutes while you watch it; nothing is downloaded.",
+		Credit:   "Cameras and pictures: the U.S. Geological Survey's volcano observatories.",
+		PageLink: "USGS volcano hazards",
+		noAnswer: "The U.S. Geological Survey, which lists the volcano cameras, didn't answer. Try again in a moment.",
+		list:     listFrom("volcanoes", func(ua string) camLister { return webcams.NewUSGSClient(ua) }),
 	},
-	roadSource("ca", "California roads", "Caltrans's traffic cameras across California", "Cameras and pictures: Caltrans.",
+	roadSource("ca", "CA", "Caltrans's traffic cameras across California", "Cameras and pictures: Caltrans.",
 		"Caltrans QuickMap", "Caltrans didn't answer. Try again in a moment.",
 		func(ua string) camLister { return webcams.NewCaltransClient(ua) }),
-	roadSource("or", "Oregon roads", "Oregon's traffic cameras on TripCheck, the state's own and those cities and counties share there", "Cameras and pictures: the Oregon Department of Transportation's TripCheck, with the cities and counties that share cameras there.",
+	roadSource("or", "OR", "Oregon's traffic cameras on TripCheck, the state's own and those cities and counties share there", "Cameras and pictures: the Oregon Department of Transportation's TripCheck, with the cities and counties that share cameras there.",
 		"TripCheck", "Oregon's TripCheck didn't answer. Try again in a moment.",
 		func(ua string) camLister { return webcams.NewTripCheckClient(ua) }),
-	roadSource("wa", "Washington roads", "The Washington State Department of Transportation's traffic and pass cameras", "Camera image provided by WSDOT.",
+	// WSDOT's "Use of travel information" policy grants display on condition
+	// of this attribution, in its own words (read 2026-12-10).
+	roadSource("wa", "WA", "The Washington State Department of Transportation's traffic and pass cameras", "Camera image provided by WSDOT.",
 		"WSDOT cameras", "WSDOT didn't answer. Try again in a moment.",
 		func(ua string) camLister { return webcams.NewWSDOTClient(ua) }),
+}
+
+// oneState is the states func of a source whose cameras are all in one state.
+func oneState(code string) func(webcams.Cam) []string {
+	return func(webcams.Cam) []string { return []string{code} }
 }
 
 // camGroup is a camera's one group: its volcano or road ("" → the other folder).
@@ -260,24 +211,21 @@ func camGroup(c webcams.Cam) []string {
 	return []string{c.Group}
 }
 
-// sameName is a folder named by its own code (a place, a volcano, a road).
-func sameName(g string) string { return g }
-
 // roadSource is one state's traffic cameras: listed by road, the list kept a
 // week (Caltrans's is twelve requests and 11 MB), each picture reloaded every
 // two minutes (Caltrans's change every five; 2026-12-10).
-func roadSource(key, name, what, credit, pageLink, noAnswer string, real func(ua string) camLister) *webcamSource {
+func roadSource(key, state, what, credit, pageLink, noAnswer string, real func(ua string) camLister) *webcamSource {
 	return &webcamSource{
-		Key: key, Name: name, file: "webcams-" + key + ".json",
+		Key: key, Name: "Roads", file: "webcams-" + key + ".json",
 		maxAge: 7 * 24 * time.Hour, Refresh: 120, Every: "two minutes",
-		groupParam: "road", GroupsWord: "roads",
-		groups: camGroup, groupName: sameName, groupLess: webcams.RoadLess,
-		Placeholder: "Search by road or place",
-		Intro:       what + ", by road. A camera's picture updates every two minutes while you watch it; nothing is downloaded.",
-		Credit:      credit,
-		PageLink:    pageLink,
-		noAnswer:    noAnswer,
-		list:        listFrom(key, real),
+		states: oneState(state), home: state,
+		groupParam: "road", GroupWord: "road", GroupsWord: "roads",
+		groups: camGroup, groupLess: webcams.RoadLess,
+		Intro:    what + ", by road. A camera's picture updates every two minutes while you watch it; nothing is downloaded.",
+		Credit:   credit,
+		PageLink: pageLink,
+		noAnswer: noAnswer,
+		list:     listFrom(key, real),
 	}
 }
 
@@ -293,14 +241,6 @@ func webcamSourceFor(key string) *webcamSource {
 		}
 	}
 	return nil
-}
-
-// href is the source's list page.
-func (s *webcamSource) href() string {
-	if s.Key == "nps" {
-		return webcamsPath
-	}
-	return webcamsPath + "?src=" + s.Key
 }
 
 // webcamListError is what the page says when the list can't be had.
@@ -504,11 +444,19 @@ type webcamCard struct {
 	Href string
 }
 
-// webcamOther is the folder of cameras the source gives no group (the Park
-// Service lists 13 of 241 with no park or state, 2026-12-10).
+// webcamOther is the state, or the folder, of cameras the source gives none
+// (the Park Service lists 13 of 241 with no park or state, 2026-12-10).
 const webcamOther = "other"
 
-// camGroups is cam's folders: its groups, else the other folder.
+// camStates is cam's states: its own, else Other.
+func (s *webcamSource) camStates(c webcams.Cam) []string {
+	if st := s.states(c); len(st) > 0 {
+		return st
+	}
+	return []string{webcamOther}
+}
+
+// camGroups is cam's folders inside a state: its groups, else the other folder.
 func (s *webcamSource) camGroups(c webcams.Cam) []string {
 	if gs := s.groups(c); len(gs) > 0 {
 		return gs
@@ -521,73 +469,176 @@ func (s *webcamSource) folderName(g string) string {
 	if g == webcamOther {
 		return "Other"
 	}
-	return s.groupName(g)
+	return g
 }
 
-// folderHref is a folder's page.
-func (s *webcamSource) folderHref(g string) string {
-	q := url.Values{s.groupParam: {g}}
-	if s.Key != "nps" {
-		q.Set("src", s.Key)
+// stateName is a state folder's name.
+func stateName(code string) string {
+	if code == webcamOther {
+		return "Other"
 	}
-	return webcamsPath + "?" + q.Encode()
+	return webcams.StateName(code)
 }
 
-// webcamFolder is one folder on the list's first page.
-type webcamFolder struct {
-	Code, Name, Href, Photo string
-	Count                   int
+// webcamScope is where a Webcams page stands: every state, one state, one
+// source in that state, or one folder of that source.
+type webcamScope struct {
+	State string        // a state code or webcamOther; "" above the states
+	Src   *webcamSource // nil above the sources
+	Group string        // "" above the source's folders
 }
 
-// webcamFolders is every folder cams fill, by name, Other last; each
-// shows the first of its cameras that has a still.
-func webcamFolders(src *webcamSource, cams []webcams.Cam) []webcamFolder {
-	byCode := map[string]*webcamFolder{}
+func (sc webcamScope) query() url.Values {
+	q := url.Values{}
+	if sc.State != "" {
+		q.Set("state", sc.State)
+	}
+	if sc.Src != nil {
+		q.Set("src", sc.Src.Key)
+	}
+	if sc.Group != "" {
+		q.Set(sc.Src.groupParam, sc.Group)
+	}
+	return q
+}
+
+func (sc webcamScope) href() string {
+	if q := sc.query().Encode(); q != "" {
+		return webcamsPath + "?" + q
+	}
+	return webcamsPath
+}
+
+// levels is the scope's path from Webcams down to itself.
+func (sc webcamScope) levels() []crumb {
+	out := []crumb{{"Webcams", webcamsPath}}
+	if sc.State != "" {
+		out = append(out, crumb{stateName(sc.State), webcamScope{State: sc.State}.href()})
+	}
+	if sc.Src != nil {
+		out = append(out, crumb{sc.Src.Name, webcamScope{State: sc.State, Src: sc.Src}.href()})
+	}
+	if sc.Group != "" {
+		out = append(out, crumb{sc.Src.folderName(sc.Group), sc.href()})
+	}
+	return out
+}
+
+// crumbs climb to the scope's parent, or to the scope itself when the page
+// is below it (a search inside it, a camera in it).
+func (sc webcamScope) crumbs(self bool) []crumb {
+	lv := sc.levels()
+	if !self {
+		lv = lv[:len(lv)-1]
+	}
+	return append([]crumb{bcHome, bcFree}, lv...)
+}
+
+// heading is the scope's name over its page: a source is named with its
+// state ("Roads in Oregon").
+func (sc webcamScope) heading() string {
+	switch {
+	case sc.Group != "":
+		return sc.Src.folderName(sc.Group)
+	case sc.Src != nil && sc.State != webcamOther:
+		return sc.Src.Name + " in " + stateName(sc.State)
+	case sc.Src != nil:
+		return sc.Src.Name
+	case sc.State != "":
+		return stateName(sc.State)
+	}
+	return "Webcams"
+}
+
+// holds is whether src's camera c is inside the scope.
+func (sc webcamScope) holds(src *webcamSource, c webcams.Cam) bool {
+	if sc.State != "" && !slices.Contains(src.camStates(c), sc.State) {
+		return false
+	}
+	if sc.Src != nil && sc.Src != src {
+		return false
+	}
+	return sc.Group == "" || slices.Contains(src.camGroups(c), sc.Group)
+}
+
+// srcCam is one camera and the source that lists it.
+type srcCam struct {
+	src *webcamSource
+	cam webcams.Cam
+}
+
+// webcamList is one source's list as a page found it.
+type webcamList struct {
+	src  *webcamSource
+	cams []webcams.Cam
+	err  error
+}
+
+// webcamLists reads srcs' lists side by side: the first visit to Webcams
+// asks every source at once rather than one after another.
+func (h *Handler) webcamLists(ctx context.Context, srcs []*webcamSource) []webcamList {
+	out := make([]webcamList, len(srcs))
+	var wg sync.WaitGroup
+	for i, s := range srcs {
+		out[i].src = s
+		wg.Add(1)
+		safego.Go("webcams list", func() {
+			defer wg.Done()
+			out[i].cams, out[i].err = h.webcamCams(ctx, s)
+		})
+	}
+	wg.Wait()
+	return out
+}
+
+// webcamPill is one folder: a state, a source in a state, or a source's
+// folder. Folders are pills; only a camera shows a picture.
+type webcamPill struct {
+	Name, Href, Count string
+}
+
+// pillsBy is one pill per key cams fall under, Other last, the rest by less
+// (nil → by name).
+func pillsBy(cams []srcCam, keys func(srcCam) []string, name func(string) string, href func(string) string, less func(a, b string) bool) []webcamPill {
+	count := map[string]int{}
 	for _, c := range cams {
-		for _, g := range src.camGroups(c) {
-			f := byCode[g]
-			if f == nil {
-				f = &webcamFolder{Code: g, Name: src.folderName(g), Href: src.folderHref(g)}
-				byCode[g] = f
-			}
-			f.Count++
-			if f.Photo == "" {
-				f.Photo = c.Photo
-			}
+		for _, k := range keys(c) {
+			count[k]++
 		}
 	}
-	out := make([]webcamFolder, 0, len(byCode))
-	for _, f := range byCode {
-		out = append(out, *f)
+	codes := make([]string, 0, len(count))
+	for k := range count {
+		codes = append(codes, k)
 	}
-	slices.SortFunc(out, func(a, b webcamFolder) int {
-		if (a.Code == webcamOther) != (b.Code == webcamOther) {
-			if a.Code == webcamOther {
+	slices.SortFunc(codes, func(a, b string) int {
+		if (a == webcamOther) != (b == webcamOther) {
+			if a == webcamOther {
 				return 1
 			}
 			return -1
 		}
-		if src.groupLess != nil {
+		if less != nil {
 			switch {
-			case src.groupLess(a.Code, b.Code):
+			case less(a, b):
 				return -1
-			case src.groupLess(b.Code, a.Code):
+			case less(b, a):
 				return 1
 			}
 		}
-		return strings.Compare(a.Name, b.Name)
+		return strings.Compare(name(a), name(b))
 	})
+	out := make([]webcamPill, len(codes))
+	for i, k := range codes {
+		out[i] = webcamPill{Name: name(k), Href: href(k), Count: thousands(count[k])}
+	}
 	return out
 }
 
-// folderOf is the folder among cams' groups that the URL's value names
-// (any case), "" when none does.
-func folderOf(src *webcamSource, cams []webcams.Cam, v string) string {
-	if v == "" {
-		return ""
-	}
+// folderOf is the folder of src's cameras that the URL's value names (any
+// case), "" when none does.
+func folderOf(src *webcamSource, cams []srcCam, v string) string {
 	for _, c := range cams {
-		for _, g := range src.camGroups(c) {
+		for _, g := range src.camGroups(c.cam) {
 			if strings.EqualFold(g, v) {
 				return g
 			}
@@ -596,128 +647,204 @@ func folderOf(src *webcamSource, cams []webcams.Cam, v string) string {
 	return ""
 }
 
-// webcamTab is one entry of the source row.
-type webcamTab struct {
-	Key, Name, Href string
-	On              bool
+// stateParam is the state a URL names, as its code: any case.
+func stateParam(v string) string {
+	v = strings.TrimSpace(v)
+	if strings.EqualFold(v, webcamOther) {
+		return webcamOther
+	}
+	return strings.ToUpper(v)
 }
 
-func webcamTabs(cur *webcamSource) []webcamTab {
-	out := make([]webcamTab, 0, len(webcamSources))
-	for _, s := range webcamSources {
-		if s.underKey != "" {
-			continue // its folder is in another tab's list
-		}
-		out = append(out, webcamTab{Key: s.Key, Name: s.Name, Href: s.href(), On: s == cur || cur.parent() == s})
+// thousands is n with commas: "3,449".
+func thousands(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
 	}
-	return out
+	return s
 }
+
+// countCams says a number of cameras: "1 camera", "3,449 cameras".
+func countCams(n int) string {
+	if n == 1 {
+		return "1 camera"
+	}
+	return thousands(n) + " cameras"
+}
+
+// webcamHidden is one hidden input that keeps a search inside its scope.
+type webcamHidden struct{ Name, Value string }
 
 func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != webcamsPath {
-		http.NotFound(w, r)
-		return
-	}
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	src := webcamSourceFor(r.URL.Query().Get("src"))
-	if src == nil {
-		http.NotFound(w, r)
-		return
-	}
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	qv := r.URL.Query()
+	q := strings.TrimSpace(qv.Get("q"))
 	if len([]rune(q)) < freeMinQuery {
 		q = ""
 	}
-	asked := strings.TrimSpace(r.URL.Query().Get(src.groupParam))
-	data := map[string]any{
-		"Breadcrumb": src.rootCrumbs(),
-		"Title":      "Webcams",
-		"Heading":    src.heading(),
-		"Q":          q,
-		"Source":     src,
-		"Tabs":       webcamTabs(src),
-		"GroupParam": src.groupParam,
+	var sc webcamScope
+	if k := qv.Get("src"); k != "" {
+		if sc.Src = webcamSourceFor(k); sc.Src == nil {
+			http.NotFound(w, r)
+			return
+		}
+	}
+	sc.State = stateParam(qv.Get("state"))
+	if sc.Src != nil && sc.State == "" {
+		// A link from when each source had its own tab: the source in its
+		// state, else every state.
+		to := webcamsPath
+		if sc.Src.home != "" {
+			to = webcamScope{State: sc.Src.home, Src: sc.Src}.href()
+		}
+		http.Redirect(w, r, to, http.StatusFound)
+		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	cams, err := h.webcamCams(ctx, src)
-	if err != nil {
-		slog.Warn("webcams: list failed", "src", src.Key, "err", err)
-		data["ListError"] = webcamListError(src, err)
-		// A folder kept inside this list stays reachable when the list isn't.
-		data["SubFolders"] = h.subFolders(ctx, src, "")
-		h.render(w, "webcams.html", data)
-		return
+	srcs := webcamSources
+	if sc.Src != nil {
+		srcs = []*webcamSource{sc.Src}
 	}
-	group := folderOf(src, cams, asked)
-	if asked != "" && group == "" {
+	var notes []string
+	var inScope []srcCam
+	for _, l := range h.webcamLists(ctx, srcs) {
+		if l.err != nil {
+			slog.Warn("webcams: list failed", "src", l.src.Key, "err", l.err)
+			notes = append(notes, webcamListError(l.src, l.err))
+			continue
+		}
+		for _, c := range l.cams {
+			if sc.holds(l.src, c) {
+				inScope = append(inScope, srcCam{l.src, c})
+			}
+		}
+	}
+	if sc.Src != nil && sc.Src.groupParam != "" {
+		if v := strings.TrimSpace(qv.Get(sc.Src.groupParam)); v != "" {
+			// A folder no camera is in leaves nothing in scope: 404 below.
+			sc.Group = folderOf(sc.Src, inScope, v)
+			kept := inScope[:0]
+			for _, c := range inScope {
+				if sc.Group != "" && sc.holds(c.src, c.cam) {
+					kept = append(kept, c)
+				}
+			}
+			inScope = kept
+		}
+	}
+	// A state, source or folder no camera is in is no page — unless a list
+	// that might have held it couldn't be read.
+	if sc.State != "" && len(inScope) == 0 && len(notes) == 0 {
 		http.NotFound(w, r)
 		return
 	}
-	if group != "" || q != "" {
-		// Inside a folder, or a search across them: Back climbs to the folders.
-		data["Breadcrumb"] = append(src.rootCrumbs(), src.homeCrumb())
+	var hidden []webcamHidden
+	for k, v := range sc.query() {
+		hidden = append(hidden, webcamHidden{k, v[0]})
 	}
-	if group != "" && q == "" {
-		data["SubFolders"] = h.subFolders(ctx, src, group)
+	slices.SortFunc(hidden, func(a, b webcamHidden) int { return strings.Compare(a.Name, b.Name) })
+	data := map[string]any{
+		"Breadcrumb": sc.crumbs(q != ""),
+		"Title":      "Webcams",
+		"Heading":    sc.heading(),
+		"Q":          q,
+		"Hidden":     hidden,
+		"Notes":      notes,
+		"Intro":      "Live cameras by state: the national parks, volcanoes, the FAA's weather cameras in Alaska, and road cameras in California, Oregon and Washington. A camera's picture updates while you watch it; nothing is downloaded.",
 	}
-	if group == "" && q == "" {
-		data["Folders"] = webcamFolders(src, cams)
-		data["Total"] = len(cams)
-		h.render(w, "webcams.html", data)
-		return
+	if sc.Src != nil {
+		data["Intro"], data["Credit"], data["Note"] = sc.Src.Intro, sc.Src.Credit, sc.Src.Note
 	}
-	data["Group"] = group
-	data["GroupName"] = src.folderName(group)
-	var picked []webcams.Cam
-	words := strings.Fields(strings.ToLower(q))
-	for _, c := range cams {
-		if group != "" && !slices.Contains(src.camGroups(c), group) {
-			continue
+	if sc.State == "" {
+		data["Placeholder"] = "Search every camera"
+	} else {
+		data["Placeholder"] = "Search in " + sc.heading()
+	}
+	if q == "" {
+		var pills []webcamPill
+		var word, words string
+		switch {
+		case sc.State == "":
+			pills = pillsBy(inScope, func(c srcCam) []string { return c.src.camStates(c.cam) }, stateName,
+				func(k string) string { return webcamScope{State: k}.href() }, nil)
+			word, words = "state or territory", "states and territories"
+		case sc.Src == nil:
+			pills = pillsBy(inScope, func(c srcCam) []string { return []string{c.src.Key} },
+				func(k string) string { return webcamSourceFor(k).Name },
+				func(k string) string { return webcamScope{State: sc.State, Src: webcamSourceFor(k)}.href() },
+				func(a, b string) bool { return sourceIndex(a) < sourceIndex(b) })
+		case sc.Src.groups != nil && sc.Group == "":
+			pills = pillsBy(inScope, func(c srcCam) []string { return c.src.camGroups(c.cam) }, sc.Src.folderName,
+				func(k string) string { return webcamScope{State: sc.State, Src: sc.Src, Group: k}.href() }, sc.Src.groupLess)
+			word, words = sc.Src.GroupWord, sc.Src.GroupsWord
 		}
-		hay := strings.ToLower(c.Title + " " + c.Park + " " + c.Group + " " + c.Description)
-		match := true
-		for _, wd := range words {
-			if !strings.Contains(hay, wd) {
-				match = false
-				break
+		if pills != nil || (sc.Src == nil && len(inScope) == 0) {
+			count := countCams(len(inScope))
+			if len(pills) == 1 {
+				words = word
 			}
+			if words != "" {
+				count += fmt.Sprintf(" in %d %s", len(pills), words)
+			}
+			data["Pills"], data["Count"] = pills, count
+			h.render(w, "webcams.html", data)
+			return
 		}
-		if match {
-			picked = append(picked, c)
+	}
+	// Cameras: a source's state or folder, or a search inside the scope.
+	picked := inScope
+	if words := strings.Fields(strings.ToLower(q)); len(words) > 0 {
+		picked = nil
+		for _, c := range inScope {
+			hay := strings.ToLower(c.cam.Title + " " + c.cam.Park + " " + c.cam.Group + " " + c.cam.Description)
+			if !slices.ContainsFunc(words, func(wd string) bool { return !strings.Contains(hay, wd) }) {
+				picked = append(picked, c)
+			}
 		}
 	}
 	nav, offset := paginate(pageParam(r), len(picked), webcamsPath)
-	query := url.Values{"q": {q}, src.groupParam: {group}}
-	if src.Key != "nps" {
-		query.Set("src", src.Key)
-	}
-	for k, v := range query {
-		if v[0] == "" {
-			delete(query, k)
-		}
+	query := sc.query()
+	if q != "" {
+		query.Set("q", q)
 	}
 	nav.Query = template.URL(query.Encode())
 	end := min(offset+listPageSize, len(picked))
 	cards := make([]webcamCard, 0, end-offset)
+	var credits []string
 	for _, c := range picked[offset:end] {
-		cards = append(cards, webcamCard{Cam: c, Href: webcamViewHref(src, c.ID, group)})
+		cards = append(cards, webcamCard{Cam: c.cam, Href: webcamViewHref(c.src, c.cam.ID, sc.State, sc.Group)})
+		if sc.Src == nil && !slices.Contains(credits, c.src.Credit) {
+			credits = append(credits, c.src.Credit)
+		}
 	}
-	data["Cards"] = cards
-	data["Total"] = len(picked)
-	data["Pager"] = nav
+	count := countCams(len(picked))
+	if q != "" {
+		count += " for “" + q + "”"
+	}
+	data["Cards"], data["Count"], data["Pager"] = cards, count, nav
+	if sc.Src == nil {
+		data["Credits"] = credits
+	}
 	h.render(w, "webcams.html", data)
 }
 
-// webcamViewHref is a camera's page, opened from folder group ("" from a
-// search), which its Back returns to.
-func webcamViewHref(src *webcamSource, id, group string) string {
-	q := url.Values{"id": {id}}
-	if src.Key != "nps" {
-		q.Set("src", src.Key)
+// sourceIndex is a source's place in webcamSources: a state's folders keep
+// that order (parks, weather, volcanoes, roads).
+func sourceIndex(key string) int {
+	return slices.IndexFunc(webcamSources, func(s *webcamSource) bool { return s.Key == key })
+}
+
+// webcamViewHref is a camera's page, opened from a state and folder ("" when
+// the page didn't name one), which its Back returns to.
+func webcamViewHref(src *webcamSource, id, state, group string) string {
+	q := url.Values{"id": {id}, "src": {src.Key}}
+	if state != "" {
+		q.Set("state", state)
 	}
 	if group != "" {
 		q.Set(src.groupParam, group)
@@ -725,17 +852,27 @@ func webcamViewHref(src *webcamSource, id, group string) string {
 	return webcamsPath + "/view?" + q.Encode()
 }
 
+// pickOf is the one of have that the URL's value names (any case), else
+// have's first.
+func pickOf(have []string, v string) string {
+	if j := slices.IndexFunc(have, func(g string) bool { return strings.EqualFold(g, v) }); v != "" && j >= 0 {
+		return have[j]
+	}
+	return have[0]
+}
+
 func (h *Handler) webcamView(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	src := webcamSourceFor(r.URL.Query().Get("src"))
+	qv := r.URL.Query()
+	src := webcamSourceFor(qv.Get("src"))
 	if src == nil {
 		http.NotFound(w, r)
 		return
 	}
-	id := r.URL.Query().Get("id")
+	id := qv.Get("id")
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	cams, err := h.webcamCams(ctx, src)
@@ -751,16 +888,13 @@ func (h *Handler) webcamView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cam := cams[i]
-	// Back climbs to the folder it was opened from, else its first one.
-	gs := src.camGroups(cam)
-	folder := gs[0]
-	if v := r.URL.Query().Get(src.groupParam); v != "" {
-		if j := slices.IndexFunc(gs, func(g string) bool { return strings.EqualFold(g, v) }); j >= 0 {
-			folder = gs[j]
-		}
+	// Back climbs to the state and folder it was opened from, else its first.
+	sc := webcamScope{State: pickOf(src.camStates(cam), stateParam(qv.Get("state"))), Src: src}
+	if src.groups != nil {
+		sc.Group = pickOf(src.camGroups(cam), qv.Get(src.groupParam))
 	}
 	data := map[string]any{
-		"Breadcrumb": append(src.rootCrumbs(), src.homeCrumb(), crumb{src.folderName(folder), src.folderHref(folder)}),
+		"Breadcrumb": sc.crumbs(true),
 		"Title":      cam.Title,
 		"Cam":        cam,
 		"Source":     src,

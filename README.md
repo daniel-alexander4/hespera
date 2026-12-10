@@ -985,36 +985,43 @@ page offers Add again. Nothing reaches either museum until you press Set up.
 
 ### Webcams
 
-**Webcams** has six lists: five tabs, and the FAA's weather cameras as a folder inside the parks' Alaska folder. **National parks** is the National Park Service's live cameras, about 240 of them,
-in a folder for each state and territory (a park that spans two states is in
-both, and cameras the Park Service gives no state are under Other). A search by
-camera, park or what the camera shows looks in every folder. A camera's page shows its picture and fetches a new one every minute
-while you watch, straight from the camera's own server; nothing is downloaded or
-kept. About thirty-five cameras are live video, which plays only on the Park
-Service's site, so their page shows a still and a link (not on the TV). The list
-is asked for the first time you open the page and refreshed once a week.
-Without a key of your own Hespera uses the Park Service's shared demo key,
-which runs out when many people use it from one address; a free key from
-api.data.gov, entered in Settings → Integrations, avoids that.
+**Webcams** opens on a button for each state and territory that has a camera.
+A state opens on a button for each kind of camera it has: **National parks**,
+**FAA weather**, **Volcanoes** and **Roads**. Parks go straight to their cameras;
+the others open on a button for each place, volcano or road first. Only a camera
+shows a picture. A search looks in whatever you're inside: every camera, one
+state, or one kind in one state. A camera's page shows its picture and fetches a
+new one while you watch, straight from the camera's own server; nothing is
+downloaded or kept. Opening Webcams for the first time asks every source for its
+list at once.
 
-**FAA weather**, a folder inside National parks → Alaska, is the FAA's weather cameras at Alaska's airports and mountain
-passes, about 120 of them, most places with four cameras looking different ways.
-It opens on a folder for each place; a search by place or nearby volcano looks in all of them. Hespera reads the
-list from the Alaska Volcano Observatory, which keeps a copy of each camera's
-picture, once a day; a camera's picture reloads every two minutes while you watch.
-The pictures are not for flight planning.
+**National parks** is the National Park Service's live cameras, about 240 of
+them. A park that spans two states is in both, and cameras the Park Service gives
+no state are under Other. A picture updates every minute. About thirty-five
+cameras are live video, which plays only on the Park Service's site, so their
+page shows a still and a link (not on the TV). The list is refreshed once a week.
+Without a key of your own Hespera uses the Park Service's shared demo key, which
+runs out when many people use it from one address; a free key from api.data.gov,
+entered in Settings → Integrations, avoids that.
 
-**Volcanoes** is the U.S. Geological Survey's volcano cameras, about ninety of them,
-from its observatories in Alaska, the Cascades and Hawaii, in a folder for each
-volcano. The list is read once a day and lists only cameras that sent a picture
-in the last week; a camera's picture reloads every two minutes while you watch.
+**FAA weather**, under Alaska, is the FAA's weather cameras at Alaska's airports
+and mountain passes, about 120 of them in 34 places, most with four cameras
+looking different ways. Hespera reads the list from the Alaska Volcano
+Observatory, which keeps a copy of each camera's picture, once a day. The
+pictures are not for flight planning.
 
-**California roads**, **Oregon roads** and **Washington roads** are each state's
-traffic cameras: Caltrans's (about 3,400 in service), the ones on Oregon's TripCheck,
+**Volcanoes** is the U.S. Geological Survey's volcano cameras, about ninety of
+them, under Alaska, Washington, Oregon, California and Hawaii by the observatory
+that runs them. The list is read once a day and lists only cameras that sent a
+picture in the last week.
+
+**Roads**, under California, Oregon and Washington, is each state's traffic
+cameras: Caltrans's (about 3,400 in service), the ones on Oregon's TripCheck,
 including the cameras cities and counties share there (about 1,200), and WSDOT's
-(about 1,600). Each opens on a folder for each road, interstates first, and a
-search by road or place looks in all of them. A state's list is read once a week and a camera's picture
-reloads every two minutes while you watch. None of them needs a key.
+(about 1,600), interstates first. A state's list is read once a week.
+
+The FAA, volcano and road pictures reload every two minutes while you watch. None
+of them needs a key.
 
 ### Slideshow
 

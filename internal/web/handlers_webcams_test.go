@@ -74,8 +74,14 @@ func newWebcamsHandler(t *testing.T, dataDir string) (*Handler, *fakeWebcams) {
 		},
 	}
 	h.webcamSrc = f
+	withWeatherCams(h)
+	withCamLists(h)
 	return h, f
 }
+
+// The fixtures: 13 cameras in 6 states — Alaska 5 (1 park, 3 FAA weather,
+// 1 volcano), California 4 (1 park, 3 roads), Hawaii, Oregon, Texas and
+// Washington 1 each.
 
 func TestWebcamsListsFiltersAndKeepsTheList(t *testing.T) {
 	dir := t.TempDir()
@@ -83,35 +89,49 @@ func TestWebcamsListsFiltersAndKeepsTheList(t *testing.T) {
 	if _, body := getPage(t, h, "/"); f.listCalls != 0 || strings.Contains(body, "Bearcam") {
 		t.Fatal("the home page asked the Park Service")
 	}
-	// The list opens on a folder per state, by name, with no camera cards.
+	// Webcams opens on a pill per state, by name, with no pictures.
 	code, body := getPage(t, h, "/webcams")
-	if code != 200 || !strings.Contains(body, "3 cameras in 3 states and territories") || strings.Contains(body, "Brooks Falls Bearcam") {
-		t.Fatalf("folders %d: %s", code, body)
+	if code != 200 || !strings.Contains(body, "13 cameras in 6 states and territories") || strings.Contains(body, "band-album-card") || strings.Contains(body, "<img") {
+		t.Fatalf("states %d: %s", code, body)
 	}
-	ak, ca, tx := strings.Index(body, `href="/webcams?state=AK"`), strings.Index(body, `href="/webcams?state=CA"`), strings.Index(body, `href="/webcams?state=TX"`)
-	if ak < 0 || !(ak < ca && ca < tx) || !strings.Contains(body, ">Alaska<") || !strings.Contains(body, ">Texas<") {
-		t.Fatalf("folders missing or out of order: %d %d %d", ak, ca, tx)
+	pill := func(body, href string) int { return strings.Index(body, `class="webcam-pill" href="`+href+`"`) }
+	ak, ca, hi, tx, wa := pill(body, "/webcams?state=AK"), pill(body, "/webcams?state=CA"), pill(body, "/webcams?state=HI"), pill(body, "/webcams?state=TX"), pill(body, "/webcams?state=WA")
+	if ak < 0 || !(ak < ca && ca < hi && hi < tx && tx < wa) || !strings.Contains(body, `>Alaska <span class="webcam-pill-count">5</span>`) {
+		t.Fatalf("state pills missing or out of order: %d %d %d %d %d", ak, ca, hi, tx, wa)
 	}
-	if !strings.Contains(body, `src="https://www.nps.gov/common/uploads/elcap.jpg"`) || !strings.Contains(body, `referrerpolicy="no-referrer"`) {
-		t.Fatal("a folder doesn't show its camera's still, hotlinked without a referrer")
-	}
-	// A folder lists its own cameras (any case in the URL) and climbs back to the folders.
+	// A state (any case in the URL) is a pill per source with cameras there,
+	// in the sources' order, and climbs to Webcams.
 	_, body = getPage(t, h, "/webcams?state=ak")
-	if !strings.Contains(body, "Brooks Falls") || strings.Contains(body, "El Capitan") || !strings.Contains(body, "Alaska <span") {
-		t.Fatalf("the Alaska folder: %s", body)
-	}
-	if !strings.Contains(body, `href="/webcams/view?id=`+camBear+`&amp;state=AK"`) || !strings.Contains(body, "Live video") {
-		t.Fatal("a camera card doesn't open its page from its folder or doesn't mark live video")
+	parks, weather, volc := pill(body, "/webcams?src=nps&amp;state=AK"), pill(body, "/webcams?src=weather&amp;state=AK"), pill(body, "/webcams?src=volcanoes&amp;state=AK")
+	if parks < 0 || !(parks < weather && weather < volc) || strings.Contains(body, "Brooks Falls") || strings.Contains(body, "<img") ||
+		!strings.Contains(body, `>FAA weather <span class="webcam-pill-count">3</span>`) || !strings.Contains(body, "Alaska <span") {
+		t.Fatalf("the Alaska pills: %s", body)
 	}
 	if !strings.Contains(body, `<a href="/webcams">Webcams</a>`) || !strings.Contains(body, `name="state" value="AK"`) {
-		t.Fatal("the folder doesn't climb to the folders, or its search leaves it")
+		t.Fatal("the state doesn't climb to Webcams, or its search leaves it")
+	}
+	if _, body := getPage(t, h, "/webcams?state=CA"); pill(body, "/webcams?src=ca&amp;state=CA") < 0 || pill(body, "/webcams?src=weather&amp;state=CA") >= 0 {
+		t.Fatal("California's pills")
 	}
 	if code, _ := getPage(t, h, "/webcams?state=ZZ"); code != http.StatusNotFound {
 		t.Fatalf("a state with no cameras answered %d", code)
 	}
-	// Words search every folder.
-	if _, body := getPage(t, h, "/webcams?q=yosemite+valley"); !strings.Contains(body, "Turtleback") || strings.Contains(body, "Brooks") {
-		t.Fatal("search doesn't match title, park and description words")
+	if code, _ := getPage(t, h, "/webcams?state=TX&src=weather"); code != http.StatusNotFound {
+		t.Fatalf("a source with no cameras in the state answered %d", code)
+	}
+	// The parks in a state are its cameras at once.
+	_, body = getPage(t, h, "/webcams?state=AK&src=nps")
+	if !strings.Contains(body, "Brooks Falls") || strings.Contains(body, "El Capitan") || !strings.Contains(body, "National parks in Alaska <span") ||
+		!strings.Contains(body, `href="/webcams/view?id=`+camBear+`&amp;src=nps&amp;state=AK"`) || !strings.Contains(body, "Live video") {
+		t.Fatalf("the parks in Alaska: %s", body)
+	}
+	if !strings.Contains(body, `<a href="/webcams?state=AK">Alaska</a>`) || !strings.Contains(body, "National Park Service") {
+		t.Fatal("the parks don't climb to their state or don't credit the Park Service")
+	}
+	// Words search every camera, crediting only the sources shown.
+	if _, body := getPage(t, h, "/webcams?q=yosemite+valley"); !strings.Contains(body, "Turtleback") || strings.Contains(body, "Brooks") ||
+		!strings.Contains(body, "U.S. National Park Service") || strings.Contains(body, "Caltrans") {
+		t.Fatal("search doesn't match title, park and description words, or credits sources it didn't show")
 	}
 	if f.listCalls != 1 {
 		t.Fatalf("the list was fetched %d times", f.listCalls)
@@ -121,7 +141,7 @@ func TestWebcamsListsFiltersAndKeepsTheList(t *testing.T) {
 		t.Fatalf("the list wasn't kept: %v", err)
 	}
 	h2, f2 := newWebcamsHandler(t, dir)
-	if _, body := getPage(t, h2, "/webcams"); !strings.Contains(body, ">Texas<") || f2.listCalls != 0 {
+	if _, body := getPage(t, h2, "/webcams"); !strings.Contains(body, ">Texas <") || f2.listCalls != 0 {
 		t.Fatalf("a restart asked again (%d)", f2.listCalls)
 	}
 }
@@ -138,7 +158,7 @@ func TestWebcamsRefreshesAStaleListInTheBackground(t *testing.T) {
 	f.cams = f.cams[:1]
 	f.mu.Unlock()
 	// The visit that finds it old is answered from the old list at once.
-	if _, body := getPage(t, h, "/webcams"); !strings.Contains(body, "3 cameras") {
+	if _, body := getPage(t, h, "/webcams"); !strings.Contains(body, "13 cameras") {
 		t.Fatal("a stale list wasn't served while it refreshed")
 	}
 	deadline := time.Now().Add(5 * time.Second)
@@ -157,7 +177,9 @@ func TestWebcamsRefreshesAStaleListInTheBackground(t *testing.T) {
 func TestWebcamsSaysSoWhenTheParkServiceIsDown(t *testing.T) {
 	h, f := newWebcamsHandler(t, t.TempDir())
 	f.fail = true
-	if code, body := getPage(t, h, "/webcams"); code != 200 || !strings.Contains(body, "answer. Try again in a moment.") {
+	// The other sources' states are still there.
+	if code, body := getPage(t, h, "/webcams"); code != 200 || !strings.Contains(body, "The National Park Service didn&#39;t answer. Try again in a moment.") ||
+		!strings.Contains(body, ">Hawaii <") || strings.Contains(body, ">Texas <") {
 		t.Fatalf("down: %d %s", code, body)
 	}
 }
@@ -183,8 +205,9 @@ func TestWebcamPageShowsTheLivePictureAndAsksOnlyForListedCameras(t *testing.T) 
 	if code != 200 || !strings.Contains(body, `data-webcam-live="https://www.nps.gov/featurecontent/ard/webcams/images/yoselarge.jpg"`) || !strings.Contains(body, `data-webcam-refresh="60"`) {
 		t.Fatalf("still camera %d: %s", code, body)
 	}
-	if !strings.Contains(body, "The view west from near Yosemite Valley.") || !strings.Contains(body, `<a href="/webcams">Webcams</a>`) {
-		t.Fatal("no description, or the breadcrumb doesn't climb to Webcams")
+	if !strings.Contains(body, "The view west from near Yosemite Valley.") || !strings.Contains(body, `<a href="/webcams?state=CA">California</a>`) ||
+		!strings.Contains(body, `<a href="/webcams?src=nps&amp;state=CA">National parks</a>`) {
+		t.Fatal("no description, or the breadcrumb doesn't climb through its state")
 	}
 	// The page's answer is kept: a second visit doesn't ask again.
 	getPage(t, h, "/webcams/view?id="+camYose)
@@ -259,53 +282,47 @@ func withWeatherCams(h *Handler) *fakeWeatherCams {
 	return f
 }
 
-// The weather source lists only its own cameras, filters by place, keeps its
-// own list, and its links carry the source; the parks never hear of it.
+// The FAA's weather cameras are a source in Alaska: a pill per place, a
+// place lists its cameras, a search stays inside them, and the list is kept;
+// an old link to their tab lands there.
 func TestWeatherCamsListByPlace(t *testing.T) {
-	dir := t.TempDir()
-	h, nps := newWebcamsHandler(t, dir)
-	wf := withWeatherCams(h)
-	_, body := getPage(t, h, "/webcams?src=weather")
-	for _, want := range []string{"3 cameras in 2 places", `href="/webcams?place=Homer&amp;src=weather"`, ">Anchor Point<",
-		"FAA WeatherCams", `aria-current="page">National parks`, `>FAA weather <`,
-		`<a href="/webcams?state=AK">Alaska</a>`} {
+	h, nps := newWebcamsHandler(t, t.TempDir())
+	wf := h.weatherCamSrc.(*fakeWeatherCams)
+	_, body := getPage(t, h, "/webcams?state=AK&src=weather")
+	for _, want := range []string{"FAA weather in Alaska", "3 cameras in 2 places", `class="webcam-pill" href="/webcams?place=Homer&amp;src=weather&amp;state=AK"`,
+		">Anchor Point <", "FAA WeatherCams", "Not for flight planning", `<a href="/webcams?state=AK">Alaska</a>`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %q", want)
 		}
 	}
-	if strings.Contains(body, "El Capitan") || nps.listCalls != 0 {
-		t.Fatalf("the parks were asked or shown (%d)", nps.listCalls)
+	if strings.Contains(body, "Brooks Falls") || strings.Contains(body, "<img") {
+		t.Fatal("the places show a park or a picture")
 	}
-	_, body = getPage(t, h, "/webcams?src=weather&place=Anchor+Point")
+	_, body = getPage(t, h, "/webcams?state=AK&src=weather&place=anchor+point")
 	if !strings.Contains(body, "2 cameras") || strings.Contains(body, "Homer NorthEast") || !strings.Contains(body, "Anchor Point - N") ||
-		!strings.Contains(body, `href="/webcams/view?id=anchorPoint-N&amp;place=Anchor&#43;Point&amp;src=weather"`) {
-		t.Fatal("the place folder didn't hold its cameras")
+		!strings.Contains(body, `href="/webcams/view?id=anchorPoint-N&amp;place=Anchor&#43;Point&amp;src=weather&amp;state=AK"`) ||
+		!strings.Contains(body, `<a href="/webcams?src=weather&amp;state=AK">FAA weather</a>`) {
+		t.Fatal("the place folder didn't hold its cameras or climb to FAA weather")
 	}
-	if _, body = getPage(t, h, "/webcams?src=weather&q=iliamna"); !strings.Contains(body, "Anchor Point - W") || !strings.Contains(body, "1 camera") {
-		t.Fatal("the search didn't find a camera by its volcano")
+	if code, _ := getPage(t, h, "/webcams?state=AK&src=weather&place=Nowhere"); code != http.StatusNotFound {
+		t.Fatalf("an unknown place answered %d", code)
+	}
+	if _, body = getPage(t, h, "/webcams?state=AK&src=weather&q=iliamna"); !strings.Contains(body, "Anchor Point - W") || !strings.Contains(body, "1 camera") || strings.Contains(body, "Akutan") {
+		t.Fatal("the search didn't stay inside the weather cameras")
 	}
 	if _, err := os.Stat(h.webcamListPath(webcamSourceFor("weather"))); err != nil {
 		t.Fatalf("the weather list wasn't kept: %v", err)
 	}
-	if wf.calls != 1 {
-		t.Fatalf("the list was asked %d times", wf.calls)
+	if wf.calls != 1 || nps.listCalls != 0 {
+		t.Fatalf("the list was asked %d times, the parks %d", wf.calls, nps.listCalls)
 	}
-	// The weather cameras have no tab: the parks' page shows only the parks,
-	// and their folder is in the parks' Alaska folder, with its count.
-	if _, body = getPage(t, h, "/webcams"); !strings.Contains(body, ">Texas<") || strings.Contains(body, "Anchor Point") ||
-		strings.Contains(body, `href="/webcams?src=weather"`) || strings.Contains(body, ">FAA weather<") {
-		t.Fatal("the parks' page changed")
-	}
-	_, body = getPage(t, h, "/webcams?state=AK")
-	if !strings.Contains(body, `href="/webcams?src=weather"`) || !strings.Contains(body, ">FAA weather<") || !strings.Contains(body, "3 cameras") ||
-		!strings.Contains(body, "Brooks Falls Bearcam") {
-		t.Fatal("the Alaska folder doesn't hold the FAA weather folder beside its parks")
-	}
-	if _, body = getPage(t, h, "/webcams?state=TX"); strings.Contains(body, `href="/webcams?src=weather"`) {
-		t.Fatal("the FAA weather folder is in Texas")
-	}
-	if wf.calls != 1 {
-		t.Fatalf("the list was asked %d times", wf.calls)
+	for from, to := range map[string]string{"/webcams?src=weather": "/webcams?src=weather&state=AK", "/webcams?src=ca&road=I-5": "/webcams?src=ca&state=CA",
+		"/webcams?src=volcanoes": "/webcams", "/webcams?src=nps": "/webcams"} {
+		rr := httptest.NewRecorder()
+		h.Router().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, from, nil))
+		if rr.Code != http.StatusFound || rr.Header().Get("Location") != to {
+			t.Fatalf("%s → %d %q", from, rr.Code, rr.Header().Get("Location"))
+		}
 	}
 	if code, _ := getPage(t, h, "/webcams?src=nope"); code != http.StatusNotFound {
 		t.Fatalf("an unknown source answered %d", code)
@@ -316,15 +333,14 @@ func TestWeatherCamsListByPlace(t *testing.T) {
 // two minutes, with no page request; an id from the other source is 404.
 func TestWeatherCamPageShowsTheListedPicture(t *testing.T) {
 	h, nps := newWebcamsHandler(t, t.TempDir())
-	withWeatherCams(h)
 	code, body := getPage(t, h, "/webcams/view?src=weather&id=anchorPoint-W")
 	if code != http.StatusOK {
 		t.Fatalf("code %d", code)
 	}
 	for _, want := range []string{`data-webcam-live="https://avo.alaska.edu/ashcam-api/images/anchorPoint-W/current.jpg"`,
-		`data-webcam-refresh="120"`, "Updates every two minutes.", "Near Iliamna volcano.", "Not for flight planning", `href="/webcams?src=weather"`,
-		`<a href="/webcams?place=Anchor&#43;Point&amp;src=weather">Anchor Point</a>`, "FAA WeatherCams",
-		`<a href="/webcams?state=AK">Alaska</a>`, `<a href="/webcams?src=weather">FAA weather</a>`} {
+		`data-webcam-refresh="120"`, "Updates every two minutes.", "Near Iliamna volcano.", "Not for flight planning",
+		`<a href="/webcams?place=Anchor&#43;Point&amp;src=weather&amp;state=AK">Anchor Point</a>`, "FAA WeatherCams",
+		`<a href="/webcams?state=AK">Alaska</a>`, `<a href="/webcams?src=weather&amp;state=AK">FAA weather</a>`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %q", want)
 		}
@@ -366,7 +382,7 @@ func TestWebcamsWaitOutTheParkServicesRetryAfter(t *testing.T) {
 	if err := h.saveAPIKey(context.Background(), "nps_api_key", "mine"); err != nil {
 		t.Fatal(err)
 	}
-	if _, body := getPage(t, h, "/webcams"); f.listCalls != 2 || !strings.Contains(body, ">Texas<") {
+	if _, body := getPage(t, h, "/webcams"); f.listCalls != 2 || !strings.Contains(body, ">Texas <") {
 		t.Fatalf("a new key didn't ask again (%d): %s", f.listCalls, body)
 	}
 }
@@ -413,7 +429,7 @@ func TestWebcamsDontRefreshWhileTheParkServiceSaysWait(t *testing.T) {
 	st.fetched = time.Now().Add(-webcamSourceFor("nps").maxAge - time.Hour)
 	st.busyUntil, st.busyCause = time.Now().Add(time.Hour), webcams.ErrBusy
 	st.mu.Unlock()
-	if _, body := getPage(t, h, "/webcams"); !strings.Contains(body, "3 cameras") {
+	if _, body := getPage(t, h, "/webcams"); !strings.Contains(body, "13 cameras") {
 		t.Fatal("the old list wasn't served")
 	}
 	time.Sleep(50 * time.Millisecond)
@@ -434,25 +450,25 @@ func TestNPSUserAgentLeavesOutTheProjectURL(t *testing.T) {
 	}
 }
 
-// A park in two states is in both folders, and its page climbs to the one it
-// was opened from; a camera with no state is in Other, listed last.
+// A park in two states is in both, and its page climbs to the one it was
+// opened from; a camera with no state is in Other, listed last.
 func TestWebcamFoldersForTwoStatesAndNone(t *testing.T) {
 	h, f := newWebcamsHandler(t, t.TempDir())
 	f.cams = append(f.cams,
 		webcams.Cam{ID: camTwo, Title: "Lake Mead Overlook", Park: "Lake Mead National Recreation Area", States: "AZ,NV"},
 		webcams.Cam{ID: camNone, Title: "Old Faithful"})
 	_, body := getPage(t, h, "/webcams")
-	tx, other := strings.Index(body, `href="/webcams?state=TX"`), strings.Index(body, `href="/webcams?state=other"`)
-	if !strings.Contains(body, "5 cameras in 6 states and territories") || !strings.Contains(body, ">Arizona<") || !strings.Contains(body, ">Nevada<") || tx < 0 || other < tx {
-		t.Fatalf("folders: %s", body)
+	wa, other := strings.Index(body, `href="/webcams?state=WA"`), strings.Index(body, `href="/webcams?state=other"`)
+	if !strings.Contains(body, "15 cameras in 9 states and territories") || !strings.Contains(body, ">Arizona <") || !strings.Contains(body, ">Nevada <") || wa < 0 || other < wa {
+		t.Fatalf("states: %s", body)
 	}
 	for _, st := range []string{"AZ", "NV"} {
-		if _, body := getPage(t, h, "/webcams?state="+st); !strings.Contains(body, "Lake Mead Overlook") {
+		if _, body := getPage(t, h, "/webcams?src=nps&state="+st); !strings.Contains(body, "Lake Mead Overlook") {
 			t.Fatalf("not in %s", st)
 		}
 	}
-	if _, body := getPage(t, h, "/webcams?state=other"); !strings.Contains(body, "Old Faithful") || strings.Contains(body, "Lake Mead") {
-		t.Fatal("the Other folder")
+	if _, body := getPage(t, h, "/webcams?src=nps&state=other"); !strings.Contains(body, "Old Faithful") || strings.Contains(body, "Lake Mead") {
+		t.Fatal("the Other state")
 	}
 	_, body = getPage(t, h, "/webcams/view?id="+camTwo+"&state=NV")
 	if !strings.Contains(body, `<a href="/webcams?state=NV">Nevada</a>`) {
@@ -468,17 +484,28 @@ func TestWebcamFoldersForTwoStatesAndNone(t *testing.T) {
 	}
 }
 
-// While the Park Service refuses its list, the parks' page still opens the FAA
-// weather folder it holds, so those cameras never wait on the parks.
-func TestWeatherFolderReachableWhileParksAreBusy(t *testing.T) {
+// While the Park Service refuses its list, Webcams says so and still shows
+// every other source's states and cameras.
+func TestOtherSourcesReachableWhileParksAreBusy(t *testing.T) {
 	h, f := newWebcamsHandler(t, t.TempDir())
 	f.busy, f.busyWait = true, time.Hour
-	withWeatherCams(h)
 	_, body := getPage(t, h, "/webcams")
-	if !strings.Contains(body, "an hour") || !strings.Contains(body, `href="/webcams?src=weather"`) || !strings.Contains(body, "3 cameras") {
-		t.Fatal("the FAA weather folder isn't offered while the parks are busy")
+	if !strings.Contains(body, "an hour") || !strings.Contains(body, `href="/webcams?state=AK"`) || !strings.Contains(body, "10 cameras") {
+		t.Fatal("the other sources aren't offered while the parks are busy")
 	}
-	if code, body := getPage(t, h, "/webcams?src=weather"); code != http.StatusOK || !strings.Contains(body, "3 cameras in 2 places") {
-		t.Fatalf("the weather cameras waited on the parks (%d)", code)
+	if _, body := getPage(t, h, "/webcams?state=AK"); !strings.Contains(body, `href="/webcams?src=weather&amp;state=AK"`) || strings.Contains(body, `href="/webcams?src=nps&amp;state=AK"`) {
+		t.Fatal("Alaska while the parks are busy")
+	}
+	// A state only the parks fill says why it's empty rather than 404.
+	if code, body := getPage(t, h, "/webcams?state=TX"); code != http.StatusOK || !strings.Contains(body, "an hour") {
+		t.Fatalf("Texas while the parks are busy: %d", code)
+	}
+}
+
+func TestCountCams(t *testing.T) {
+	for n, want := range map[int]string{1: "1 camera", 2: "2 cameras", 999: "999 cameras", 3449: "3,449 cameras", 1234567: "1,234,567 cameras"} {
+		if got := countCams(n); got != want {
+			t.Errorf("%d: %q, want %q", n, got, want)
+		}
 	}
 }

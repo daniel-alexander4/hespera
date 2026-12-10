@@ -1,61 +1,36 @@
 {{define "content"}}
 {{template "free-tabs" "webcams"}}
-{{/* Open Media → Webcams: one source at a time (?src=) — the National Park
-     Service's cameras, the FAA's Alaska weather cameras (no tab: a folder
-     inside the parks' Alaska folder), the USGS volcano
-     cameras, or one state's traffic cameras (CA, OR, WA). Each list is the
-     source's own, kept a while. It opens on one folder per state or territory
-     (per place, volcano or road for the others); a search reaches every
-     folder; a card opens the camera's page, where its picture refreshes
-     straight from its host. Rules: internal/webcams/CLAUDE.md. */}}
-<nav class="subtabs" aria-label="Webcam source">
-  {{range .Tabs}}<a class="subtab{{if .On}} active{{end}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{.Name}}</a>
-  {{end}}
-</nav>
+{{/* Open Media → Webcams, by state: every state or territory as a pill, then
+     a state's sources (national parks, FAA weather, volcanoes, roads) as
+     pills, then a source's folders (place, volcano, road) as pills, and only
+     then cameras, each card showing its camera's still. A search stays inside
+     the page's state, source and folder (the hidden inputs). A card opens the
+     camera's page, where its picture refreshes straight from its host.
+     Rules: internal/webcams/CLAUDE.md. */}}
 <form method="get" action="/webcams" class="free-search" role="search">
-  {{if ne .Source.Key "nps"}}<input type="hidden" name="src" value="{{.Source.Key}}" />{{end}}
-  {{if .Group}}<input type="hidden" name="{{.GroupParam}}" value="{{.Group}}" />{{end}}
+  {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}" />{{end}}
   <input type="search" name="q" class="input free-q" value="{{.Q}}"
-         placeholder="{{if .Group}}Search in {{.GroupName}}{{else}}{{.Source.Placeholder}}{{end}}" aria-label="Search webcams" autocomplete="off" />
+         placeholder="{{.Placeholder}}" aria-label="Search webcams" autocomplete="off" />
   <button type="submit" class="btn btn-primary">{{template "icon-search"}} Search</button>
 </form>
 
-<p class="form-help">{{.Source.Intro}}</p>
+<p class="form-help">{{.Intro}}</p>
+{{range .Notes}}<p class="form-help">{{.}}</p>{{end}}
 
-{{if .ListError}}
-<p class="form-help">{{.ListError}}</p>
-{{template "webcam-subfolders" .SubFolders}}
-{{else if .Folders}}
 <div class="free-list-bar">
-  <h2 class="section-title">{{.Heading}} <span class="free-count">{{.Total}} camera{{if ne .Total 1}}s{{end}} in {{len .Folders}} {{.Source.GroupsWord}}</span></h2>
+  <h2 class="section-title">{{.Heading}} <span class="free-count">{{.Count}}</span></h2>
 </div>
-<div class="band-albums-grid webcam-grid">
-  {{range .Folders}}
-  <a href="{{.Href}}" class="band-album-card webcam-card webcam-folder">
-    <div class="band-album-art">
-      {{if .Photo}}<img src="{{.Photo}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />{{end}}
-      <div class="album-art-ph"{{if .Photo}} hidden{{end}}>{{template "icon-camera"}}</div>
-    </div>
-    <div class="band-album-meta">
-      <div class="artist-card-name" title="{{.Name}}">{{.Name}}</div>
-      <div class="artist-card-stats">{{.Count}} camera{{if ne .Count 1}}s{{end}}</div>
-    </div>
-  </a>
+{{if .Pills}}
+<nav class="webcam-pills" aria-label="{{.Heading}}">
+  {{range .Pills}}<a class="webcam-pill" href="{{.Href}}">{{.Name}} <span class="webcam-pill-count">{{.Count}}</span></a>
   {{end}}
-</div>
-{{else}}
-<div class="free-list-bar">
-  <h2 class="section-title">{{if .Group}}{{.GroupName}}{{else}}{{.Heading}}{{end}} <span class="free-count">{{.Total}} camera{{if ne .Total 1}}s{{end}}{{if .Q}} for &ldquo;{{.Q}}&rdquo;{{end}}</span></h2>
-</div>
-{{template "webcam-subfolders" .SubFolders}}
-{{if not .Cards}}
-<p class="form-help">No camera matches.</p>
-{{else}}
+</nav>
+{{else if .Cards}}
 <div class="band-albums-grid webcam-grid">
   {{range .Cards}}
   <a href="{{.Href}}" class="band-album-card webcam-card">
     <div class="band-album-art">
-      {{/* The Park Service's chosen still, or the weather camera's latest
+      {{/* The Park Service's chosen still, or a listed camera's latest
            picture as the card loads; hotlinked with no referrer. */}}
       {{if .Photo}}<img src="{{.Photo}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />{{end}}
       <div class="album-art-ph"{{if .Photo}} hidden{{end}}>{{template "icon-camera"}}</div>
@@ -69,26 +44,10 @@
   {{end}}
 </div>
 {{template "pagination" .Pager}}
+{{else if .Count}}
+<p class="form-help">No camera matches.</p>
 {{end}}
-{{end}}
-<p class="form-help">{{.Source.Credit}}</p>
-{{end}}
-
-{{define "webcam-subfolders"}}
-{{/* Another source kept inside this folder (the FAA's weather cameras in
-     the parks' Alaska): one card that opens that source's own folders. */}}
-{{if .}}<div class="band-albums-grid webcam-grid webcam-subfolders">
-  {{range .}}
-  <a href="{{.Href}}" class="band-album-card webcam-card webcam-folder">
-    <div class="band-album-art">
-      {{if .Photo}}<img src="{{.Photo}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />{{end}}
-      <div class="album-art-ph"{{if .Photo}} hidden{{end}}>{{template "icon-camera"}}</div>
-    </div>
-    <div class="band-album-meta">
-      <div class="artist-card-name" title="{{.Name}}">{{.Name}}</div>
-      <div class="artist-card-stats">{{if .Count}}{{.Count}} camera{{if ne .Count 1}}s{{end}}{{else}}Folder{{end}}</div>
-    </div>
-  </a>
-  {{end}}
-</div>{{end}}
+{{if .Note}}<p class="form-help">{{.Note}}</p>{{end}}
+{{if .Credit}}<p class="form-help">{{.Credit}}</p>{{end}}
+{{range .Credits}}<p class="form-help">{{.}}</p>{{end}}
 {{end}}

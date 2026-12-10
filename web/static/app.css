@@ -3193,8 +3193,18 @@ code {
 .webcam-card .band-album-art { aspect-ratio: 16 / 10; }
 .webcam-card .band-album-art img { object-fit: cover; }
 .webcam-card .badge { margin-top: 0.35rem; }
-/* Another source's folder (FAA weather in Alaska) sits above the cameras. */
-.webcam-subfolders { margin-bottom: 1.25rem; }
+/* Folders (states, a state's sources, a source's places/volcanoes/roads) are
+   pills; only a camera shows a picture. */
+.webcam-pills { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.25rem 0 1.25rem; }
+.webcam-pill {
+  display: inline-flex; align-items: baseline; gap: 0.45rem;
+  padding: 0.45rem 0.95rem; border-radius: 999px;
+  background: var(--surface-card); border: 1px solid var(--border-default);
+  color: var(--page-fg); font-size: 0.9rem; text-decoration: none;
+  transition: background 0.15s, border-color 0.15s;
+}
+.webcam-pill:hover, .webcam-pill:focus-visible { background: var(--accent-bg); border-color: var(--accent); }
+.webcam-pill-count { color: var(--text-muted); font-size: 0.8rem; }
 .webcam-view .webcam-park { color: var(--text-muted); margin-top: -0.25rem; }
 .webcam-live-wrap { margin: 1rem 0; }
 .webcam-live { display: block; max-width: 100%; max-height: max(50vh, calc(100vh - 19rem)); width: auto; height: auto; border-radius: 8px; background: var(--bg-deep); }

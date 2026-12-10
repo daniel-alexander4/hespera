@@ -63,69 +63,58 @@ func withCamLists(h *Handler) map[string]*fakeCamList {
 	return fakes
 }
 
-// Every source with a tab has it on every source's page, and each page asks
-// only its own source. A source kept in another's folder has no tab, and its
-// pages mark its parent's tab.
-func TestWebcamSourceTabs(t *testing.T) {
+// The first visit to Webcams asks every source once, side by side, and has
+// no tab per source; every folder level is pills, never a picture.
+func TestWebcamsAskEverySourceOnceAndShowFoldersAsPills(t *testing.T) {
 	h, nps := newWebcamsHandler(t, t.TempDir())
-	withWeatherCams(h)
-	fakes := withCamLists(h)
-	for _, src := range webcamSources {
-		code, body := getPage(t, h, src.href())
-		if code != http.StatusOK {
-			t.Fatalf("%s answered %d", src.Key, code)
-		}
-		for _, other := range webcamSources {
-			tab := `class="subtab"`
-			if other == src || other == src.parent() {
-				tab = `class="subtab active"`
-			}
-			tab += ` href="` + strings.ReplaceAll(other.href(), "&", "&amp;") + `"`
-			if got := strings.Contains(body, tab); got != (other.underKey == "") {
-				t.Fatalf("%s's page: tab for %s shown %v", src.Key, other.Key, got)
-			}
-		}
-		cur := src
-		if p := src.parent(); p != nil {
-			cur = p
-		}
-		if !strings.Contains(body, `aria-current="page">`+cur.Name) {
-			t.Fatalf("%s's page doesn't mark %s's tab", src.Key, cur.Key)
+	wf := h.weatherCamSrc.(*fakeWeatherCams)
+	for _, u := range []string{"/webcams", "/webcams?state=CA", "/webcams?state=CA&src=ca", "/webcams?state=AK&src=volcanoes"} {
+		code, body := getPage(t, h, u)
+		if code != http.StatusOK || !strings.Contains(body, `class="webcam-pills"`) || strings.Contains(body, "band-album-card") ||
+			strings.Contains(body, `aria-label="Webcam source"`) {
+			t.Fatalf("%s (%d) isn't pills", u, code)
 		}
 	}
-	if nps.listCalls != 1 {
-		t.Fatalf("the parks were asked %d times", nps.listCalls)
+	if nps.listCalls != 1 || wf.calls != 1 {
+		t.Fatalf("the parks were asked %d times, the weather %d", nps.listCalls, wf.calls)
 	}
-	for k, f := range fakes {
-		if f.calls != 1 {
+	for k, f := range h.camListSrc {
+		if f := f.(*fakeCamList); f.calls != 1 {
 			t.Fatalf("%s was asked %d times", k, f.calls)
 		}
 	}
 }
 
-// The volcano tab opens on a folder per volcano, a folder lists its cameras,
-// and a camera's page shows the listed picture and names the observatory.
+// Volcanoes are a source in each state that has them: a pill per volcano, a
+// volcano lists its cameras, a camera's page names the observatory and
+// climbs through its state.
 func TestVolcanoCams(t *testing.T) {
 	h, _ := newWebcamsHandler(t, t.TempDir())
-	withCamLists(h)
-	_, body := getPage(t, h, "/webcams?src=volcanoes")
-	for _, want := range []string{"2 cameras in 2 volcanoes", `href="/webcams?src=volcanoes&amp;volcano=Kilauea"`,
-		`href="/webcams?src=volcanoes&amp;volcano=Akutan"`, "U.S. Geological Survey"} {
+	_, body := getPage(t, h, "/webcams?state=HI")
+	if !strings.Contains(body, `href="/webcams?src=volcanoes&amp;state=HI"`) || strings.Contains(body, `src=nps`) {
+		t.Fatal("Hawaii's pills")
+	}
+	_, body = getPage(t, h, "/webcams?state=AK&src=volcanoes")
+	for _, want := range []string{"Volcanoes in Alaska", "1 camera in 1 volcano</span>", `href="/webcams?src=volcanoes&amp;state=AK&amp;volcano=Akutan"`, "U.S. Geological Survey"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %q", want)
 		}
 	}
-	_, body = getPage(t, h, "/webcams?src=volcanoes&volcano=Kilauea")
-	if !strings.Contains(body, "Kilauea (B1)") || !strings.Contains(body, "1 camera") || strings.Contains(body, "Akutan [AKS") ||
-		!strings.Contains(body, `href="/webcams/view?id=kilauea-b1-cam&amp;src=volcanoes&amp;volcano=Kilauea"`) {
-		t.Fatal("the volcano folder doesn't list just its cameras")
+	if strings.Contains(body, "Kilauea") {
+		t.Fatal("Hawaii's volcano is in Alaska")
+	}
+	_, body = getPage(t, h, "/webcams?state=HI&src=volcanoes&volcano=Kilauea")
+	if !strings.Contains(body, "Kilauea (B1)") || !strings.Contains(body, "1 camera") ||
+		!strings.Contains(body, `href="/webcams/view?id=kilauea-b1-cam&amp;src=volcanoes&amp;state=HI&amp;volcano=Kilauea"`) {
+		t.Fatal("the volcano folder doesn't list its cameras")
 	}
 	code, body := getPage(t, h, "/webcams/view?src=volcanoes&id=kilauea-b1-cam")
 	if code != http.StatusOK {
 		t.Fatalf("code %d", code)
 	}
 	for _, want := range []string{`data-webcam-live="https://avo-volcview.wr.usgs.gov/ashcam-api/images/webcams/kilauea-b1-cam/current.jpg"`,
-		`data-webcam-refresh="120"`, "Camera: Hawaiian Volcano Observatory.", `href="/webcams?src=volcanoes"`} {
+		`data-webcam-refresh="120"`, "Camera: Hawaiian Volcano Observatory.", `<a href="/webcams?state=HI">Hawaii</a>`,
+		`<a href="/webcams?src=volcanoes&amp;state=HI">Volcanoes</a>`, `<a href="/webcams?src=volcanoes&amp;state=HI&amp;volcano=Kilauea">Kilauea</a>`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %q", want)
 		}
@@ -135,31 +124,35 @@ func TestVolcanoCams(t *testing.T) {
 	}
 }
 
-// A state's tab opens on a folder per road in a driver's order (I-80 before
-// I-580, though "I-580" sorts first as text); a folder lists its road; search
-// finds a place; a camera's page shows its listed picture.
+// A state's roads open on a pill per road in a driver's order (I-80 before
+// I-580, though "I-580" sorts first as text); a road lists its cameras; a
+// search finds a place; a camera's page shows its listed picture.
 func TestRoadCams(t *testing.T) {
 	h, _ := newWebcamsHandler(t, t.TempDir())
-	withCamLists(h)
-	_, body := getPage(t, h, "/webcams?src=ca")
-	folder := func(road string) int { return strings.Index(body, `href="/webcams?road=`+road+`&amp;src=ca"`) }
+	_, body := getPage(t, h, "/webcams?state=CA&src=ca")
+	folder := func(road string) int {
+		return strings.Index(body, `href="/webcams?road=`+road+`&amp;src=ca&amp;state=CA"`)
+	}
 	i80, i580, sr84 := folder("I-80"), folder("I-580"), folder("SR-84")
 	if i80 < 0 || i580 < 0 || sr84 < 0 || !(i80 < i580 && i580 < sr84) {
-		t.Fatalf("road folder order: I-80 %d, I-580 %d, SR-84 %d", i80, i580, sr84)
+		t.Fatalf("road order: I-80 %d, I-580 %d, SR-84 %d", i80, i580, sr84)
 	}
-	if !strings.Contains(body, "3 cameras in 3 roads") || !strings.Contains(body, "Caltrans") {
-		t.Fatal("the California page is missing its count or credit")
+	if !strings.Contains(body, "Roads in California") || !strings.Contains(body, "3 cameras in 3 roads") || !strings.Contains(body, "Caltrans") {
+		t.Fatal("California's roads are missing their heading, count or credit")
 	}
-	if _, body = getPage(t, h, "/webcams?src=ca&road=I-580"); !strings.Contains(body, "1 camera") || !strings.Contains(body, "West of SR-24") ||
+	if _, body = getPage(t, h, "/webcams?state=CA&src=ca&road=I-580"); !strings.Contains(body, "1 camera") || !strings.Contains(body, "West of SR-24") ||
 		strings.Contains(body, "Vallecitos") {
 		t.Fatal("the road folder doesn't list just its cameras")
 	}
-	if _, body = getPage(t, h, "/webcams?src=ca&q=pleasanton"); !strings.Contains(body, "Vallecitos") || !strings.Contains(body, "1 camera") {
+	if _, body = getPage(t, h, "/webcams?state=CA&src=ca&q=pleasanton"); !strings.Contains(body, "Vallecitos") || !strings.Contains(body, "1 camera") {
 		t.Fatal("search didn't find a camera by its place")
+	}
+	if code, _ := getPage(t, h, "/webcams?state=OR&src=ca"); code != http.StatusNotFound {
+		t.Fatalf("California's roads in Oregon answered %d", code)
 	}
 	code, body := getPage(t, h, "/webcams/view?src=or&id=497")
 	if code != http.StatusOK || !strings.Contains(body, `data-webcam-live="https://tripcheck.com/RoadCams/cams/i205powl_pid497.jpg"`) ||
-		!strings.Contains(body, "TripCheck") {
+		!strings.Contains(body, "TripCheck") || !strings.Contains(body, `<a href="/webcams?state=OR">Oregon</a>`) {
 		t.Fatalf("Oregon camera page %d: %s", code, body)
 	}
 	// An id from another state is not this state's.
@@ -169,11 +162,13 @@ func TestRoadCams(t *testing.T) {
 }
 
 // WSDOT grants display on condition of its own attribution wording
-// ("Use of travel information", read 2026-12-10), so the page says exactly that.
+// ("Use of travel information", read 2026-12-10), so every page showing its
+// pictures says exactly that: its roads, and a search that finds them.
 func TestWSDOTAttribution(t *testing.T) {
 	h, _ := newWebcamsHandler(t, t.TempDir())
-	withCamLists(h)
-	if _, body := getPage(t, h, "/webcams?src=wa"); !strings.Contains(body, "Camera image provided by WSDOT.") {
-		t.Fatal("the Washington page doesn't carry WSDOT's attribution")
+	for _, u := range []string{"/webcams?state=WA&src=wa&road=I-90", "/webcams?q=ritzville"} {
+		if _, body := getPage(t, h, u); !strings.Contains(body, "Camera image provided by WSDOT.") || !strings.Contains(body, "Ritzville") {
+			t.Fatalf("%s doesn't carry WSDOT's attribution", u)
+		}
 	}
 }
