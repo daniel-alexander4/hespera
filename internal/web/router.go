@@ -188,6 +188,7 @@ func (h *Handler) Router() http.Handler {
 	mux.HandleFunc("/book/file/", h.bookFile)
 	mux.HandleFunc("/book/reading-progress", h.bookReadingProgress)
 	mux.HandleFunc("/book/save", h.bookSave)
+	mux.HandleFunc("/book/epub", h.bookEPUBRoute)
 	mux.HandleFunc("/art/book/", h.bookArt)
 
 	// Audiobooks browse / player / streaming (the fourth thin clone of the

@@ -456,3 +456,48 @@ test('zoom: a PDF gets the remembered fit, each change is passed to pdf_reader.j
   assert.deepStrictEqual(env.fits, ['page']);
   assert.strictEqual(env.window.__beacons.length, 0, 'book_reader.js sends nothing for a PDF — pdf_reader.js owns its progress');
 });
+
+// Make EPUB: while nib works the bar says so; book_reader.js polls /book/epub
+// and swaps the line for Open EPUB (or nib's reason) without reloading.
+function makeEPUBFixture() {
+  return `
+  <main>
+    <div id="bookReader" data-book-id="7" data-kind="pdf" data-entry-count="0" data-start-index="0" data-start-fraction="0">
+      <div class="book-reader-bar">
+        <span class="book-epub-status" id="bookEpubStatus" role="status" data-book-epub="7">Making an EPUB…</span>
+      </div>
+    </div>
+  </main>`;
+}
+
+async function bootMakeEPUB(answers) {
+  let n = 0;
+  const fetch = makeFetch({ '/book/epub?id=7': () => answers[Math.min(n++, answers.length - 1)] });
+  const env = loadController('book_reader.js', {
+    html: makeEPUBFixture(),
+    url: 'http://localhost/book/reader?id=7',
+    // The poll's 3 s, made a few ms so the test doesn't wait on it.
+    stubs: { fetch, setTimeout: (fn) => setTimeout(fn, 2), clearTimeout },
+  });
+  env.window.document.dispatchEvent(new env.window.Event('turbo:load'));
+  await flush(20);
+  return { env, fetch };
+}
+
+test('Make EPUB: the line becomes Open EPUB when the EPUB is on the shelf', async () => {
+  const { env, fetch } = await bootMakeEPUB([{ state: 'making' }, { state: 'done', epub: 12 }]);
+  const link = env.document.getElementById('bookEpubLink');
+  assert.ok(link, 'Open EPUB link appears');
+  assert.strictEqual(link.getAttribute('href'), '/book/reader?id=12');
+  assert.strictEqual(env.document.getElementById('bookEpubStatus'), null, 'the status line is replaced');
+  const polls = fetch.calls.filter((c) => c.url.indexOf('/book/epub?id=7') >= 0).length;
+  await flush(10);
+  assert.strictEqual(fetch.calls.filter((c) => c.url.indexOf('/book/epub?id=7') >= 0).length, polls, 'polling stops once done');
+});
+
+test("Make EPUB: a refusal shows nib's reason and stops polling", async () => {
+  const { env } = await bootMakeEPUB([{ state: 'failed', error: 'every page is a picture with no text (a scan)' }]);
+  const st = env.document.getElementById('bookEpubStatus');
+  assert.strictEqual(st.textContent, "Couldn't make an EPUB: every page is a picture with no text (a scan)");
+  assert.strictEqual(env.document.getElementById('bookEpubLink'), null);
+});

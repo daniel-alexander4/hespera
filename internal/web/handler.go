@@ -70,6 +70,11 @@ type Handler struct {
 	// keyed by e.g. "cast:123"/"person:456", so a cache-miss page view enqueues
 	// at most one job per entity while it's queued/running.
 	metaFetch sync.Map
+	// nibExport is the path of an installed nib that can export a PDF as
+	// EPUB, or "" (Make EPUB, handlers_books_epub.go). A field so a test can
+	// hand it a fake nib; the default asks the real one once per binary.
+	nibExport func() string
+	nibProbe  nibProbe
 	// appMode + displayClassAt drive display-scale auto-detection (see
 	// Deps.AppMode). displayClassAt is a field so tests can stub the xrandr
 	// lookup.
@@ -358,6 +363,7 @@ func New(d Deps) (*Handler, error) {
 		openstax:         textbooks.OpenStore(filepath.Join(d.Cfg.DataDir, "openstax-catalog.json")),
 	}
 	h.bgCtx, h.bgCancel = context.WithCancel(context.Background())
+	h.nibExport = h.installedNib
 	h.incoming = h.newIncoming(d.Cfg.DownloadsDir)
 
 	// Boot auto-resume: re-kick the scan chain of any library whose jobs the

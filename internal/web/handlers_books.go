@@ -254,6 +254,7 @@ func (h *Handler) bookReader(w http.ResponseWriter, r *http.Request) {
 		"StartIndex":    startIndex,
 		"StartFraction": startFrac,
 		"FileVersion":   fileVersion,
+		"EPUB":          h.bookEPUB(r.Context(), b),
 	})
 }
 

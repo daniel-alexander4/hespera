@@ -29,6 +29,7 @@
     {{template "book-zoom"}}
     <button type="button" class="btn not-tv" id="pdfFindBtn" aria-expanded="false">{{template "icon-search"}} Search</button>
     <button type="button" class="btn" id="pdfOutlineBtn" hidden>{{template "icon-list"}} Contents</button>
+    {{template "book-epub" .}}
     {{template "book-details-link" .ID}}
     {{template "book-cover-link" .ID}}
     {{template "book-delete" .}}
@@ -118,6 +119,14 @@
   <input type="hidden" name="id" value="{{.ID}}" />
   <button type="submit" class="btn">{{template "icon-trash"}} Delete</button>
 </form>{{end}}
+{{/* Make EPUB (a PDF only): nib turns the PDF into an EPUB beside it, in the
+     background. Offered only when an installed nib can (handlers_books_epub.go),
+     never for sheet music or comics. While it runs, book_reader.js polls
+     /book/epub and swaps the line for Open EPUB when it is on the shelf. */}}
+{{define "book-epub"}}{{with .EPUB}}{{if .OpenID}}<a class="btn" id="bookEpubLink" href="/book/reader?id={{.OpenID}}">{{template "icon-book"}} Open EPUB</a>{{else if .Making}}<span class="book-epub-status" id="bookEpubStatus" role="status" data-book-epub="{{$.ID}}">Making an EPUB…</span>{{else}}{{if .Can}}<form method="post" action="/book/epub" class="book-reader-epub">
+  <input type="hidden" name="id" value="{{$.ID}}" />
+  <button type="submit" class="btn" id="bookEpubBtn">{{template "icon-book"}} Make EPUB</button>
+</form>{{end}}{{if .Error}}<span class="book-epub-status" role="status">Couldn't make an EPUB: {{.Error}}</span>{{end}}{{end}}{{end}}{{end}}
 {{define "book-zoom"}}<span class="book-zoom" role="group" aria-label="Zoom">
   <button type="button" class="btn" id="bookZoomOut" title="Zoom out (Ctrl+-)" aria-label="Zoom out">{{template "icon-zoom-out"}}</button>
   <button type="button" class="btn book-zoom-pct" id="bookZoomPct" title="Actual size (100%)" aria-label="Zoom level; press for actual size">100%</button>

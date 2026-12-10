@@ -2799,6 +2799,8 @@ code {
    has the UA's normal one, so match it or the link stands 4px taller. */
 .book-reader-bar a.btn { line-height: normal; }
 .book-reader-delete { display: flex; margin: 0; }
+.book-reader-epub { display: flex; margin: 0; }
+.book-epub-status { color: var(--text-muted); align-self: center; }
 .book-reader-pos { color: var(--text-muted); font-variant-numeric: tabular-nums; min-width: 5rem; text-align: center; }
 /* EPUB documents assume a light page and rarely set a background — give the
    frame one so dark-theme chrome never bleeds black-on-black text. */

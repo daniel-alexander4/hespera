@@ -49,7 +49,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
 - **Books** — EPUB, CBZ and CBR comics, and PDF in an in-app reader with covers,
   embedded metadata, page turns (arrows, a remote, or the wheel), per-book resume, a cover you can change, and a Delete button that removes the book's file (metadata comes from the files
   themselves). PDFs can be searched and marked up with highlights, drawings and
-  typed notes, which are saved into the PDF itself. **Free books** browses Project Gutenberg's 78,000 public-domain
+  typed notes, which are saved into the PDF itself. With Nib 2.65 or later
+  installed, **Make EPUB** turns a PDF into an EPUB that reflows to the screen. **Free books** browses Project Gutenberg's 78,000 public-domain
   titles by category, author, subject or title and copies the ones you pick
   into your media folder's `Open Media` folder with one press each. **Textbooks** adds OpenStax's
   open college textbooks the same way and searches the Open Textbook Library.
@@ -712,6 +713,16 @@ opened it, for instance because you marked it up on another device, Hespera
 says so and saves only when you press **Save anyway**. Only the new marks are
 sent to the server, so saving a 476 MB textbook takes about a second. The
 markup tools are hidden on a TV.
+
+If [Nib](https://github.com/daniel-alexander4/nib) 2.65 or later is installed,
+a PDF's reader bar also has **Make EPUB**. Nib reads the PDF's text and pictures
+into an EPUB, and Hespera saves it next to the PDF under the same name and puts
+it on the shelf with the PDF's title, author, chosen cover and your place. The
+PDF stays where it is. The work happens in the background, and a 750-page
+textbook took about ten seconds; the bar changes to **Open EPUB** when it's
+done. A scanned PDF has no text to reflow, and the bar says so. Tables come out
+as plain lines, and maths comes out as pictures when Nib finds `pdftocairo`.
+Sheet music and comics don't get the button.
 
 ### Open Media
 

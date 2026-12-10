@@ -137,6 +137,44 @@
     setFit(storedFit(), false);
   }
 
+  // Make EPUB: while nib works, ask /book/epub every 3 s and swap the line
+  // for Open EPUB (or the reason) when it ends. Never a reload: a PDF with
+  // unsaved marks would lose them.
+  let epubTeardown = null;
+  const EPUB_POLL_MS = 3000;
+  function bootEPUB() {
+    const status = document.getElementById('bookEpubStatus');
+    if (!status || !status.dataset.bookEpub) return;
+    let timer = null;
+    let stopped = false;
+    const stop = () => { stopped = true; clearTimeout(timer); epubTeardown = null; };
+    const again = () => { if (!stopped) timer = setTimeout(tick, EPUB_POLL_MS); };
+    function tick() {
+      fetch('/book/epub?id=' + encodeURIComponent(status.dataset.bookEpub), { headers: { Accept: 'application/json' } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((st) => {
+          if (stopped) return;
+          if (!st || st.state === 'making') { again(); return; }
+          if (st.state === 'done' && st.epub) {
+            const a = document.createElement('a');
+            a.className = 'btn';
+            a.id = 'bookEpubLink';
+            a.href = '/book/reader?id=' + st.epub;
+            a.textContent = 'Open EPUB';
+            status.replaceWith(a);
+          } else if (st.state === 'failed') {
+            status.textContent = "Couldn't make an EPUB: " + (st.error || '');
+          } else {
+            status.textContent = "The EPUB wasn't made.";
+          }
+          // Terminal: nothing schedules another poll.
+        })
+        .catch(again);
+    }
+    epubTeardown = stop;
+    again();
+  }
+
   function boot() {
     const root = document.getElementById('bookReader');
     if (!root || !root.dataset.kind) return;
@@ -147,6 +185,7 @@
     if (root.__hesperaBooted) return;
     root.__hesperaBooted = true;
     bootZoom(root);
+    bootEPUB();
     if (root.dataset.kind === 'pdf') return; // pdf_reader.js owns everything else
 
     const bookID = parseInt(root.dataset.bookId, 10) || 0;
@@ -486,7 +525,7 @@ pre { white-space: pre-wrap !important; }
 
   document.addEventListener('turbo:load', boot);
   // before-render too: Turbo skips before-cache after a non-GET form submit.
-  const leave = () => { if (teardown) teardown(); if (zoomTeardown) zoomTeardown(); };
+  const leave = () => { if (teardown) teardown(); if (zoomTeardown) zoomTeardown(); if (epubTeardown) epubTeardown(); };
   document.addEventListener('turbo:before-cache', leave);
   document.addEventListener('turbo:before-render', leave);
   if (document.readyState !== 'loading') boot();
