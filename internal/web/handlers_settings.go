@@ -539,6 +539,10 @@ func (h *Handler) keyStatus(ctx context.Context, dbKey, envVal, effective string
 
 // saveAPIKey upserts a non-empty value or clears the row (revert to env) on empty.
 func (h *Handler) saveAPIKey(ctx context.Context, dbKey, value string) error {
+	if dbKey == "nps_api_key" {
+		// A different key has its own limit: ask the Park Service again.
+		defer h.clearWebcamBusy("nps")
+	}
 	if value == "" {
 		_, err := h.db.ExecContext(ctx, "DELETE FROM app_settings WHERE key=?", dbKey)
 		return err

@@ -16,6 +16,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -151,9 +152,37 @@ func (s *webcamSource) href() string {
 // webcamListError is what the page says when the list can't be had.
 func webcamListError(src *webcamSource, err error) string {
 	if errors.Is(err, webcams.ErrBusy) {
-		return "The National Park Service is turning away requests from this address for now. Try again in an hour, or add a free key in Settings → Integrations."
+		if wait := webcams.RetryAfter(err); wait > 0 {
+			return "The National Park Service is turning away requests from this address. It says to wait " + aboutWait(wait) + " before asking again. A free key of your own, added in Settings → Integrations, gets around this."
+		}
+		return "The National Park Service is turning away requests from this address for now. Try again later, or add a free key of your own in Settings → Integrations."
 	}
 	return src.noAnswer
+}
+
+// aboutWait says a wait the way a person would: "about 11 hours".
+func aboutWait(d time.Duration) string {
+	switch {
+	case d < 90*time.Second:
+		return "about a minute"
+	case d < 55*time.Minute:
+		return fmt.Sprintf("about %d minutes", int(d.Round(time.Minute)/time.Minute))
+	case d < 90*time.Minute:
+		return "about an hour"
+	}
+	return fmt.Sprintf("about %d hours", int(d.Round(time.Hour)/time.Hour))
+}
+
+// webcamBusyDefault is how long a source that refused with no Retry-After
+// is left alone.
+const webcamBusyDefault = time.Hour
+
+// clearWebcamBusy forgets a source's refusal: a new key is a new limit.
+func (h *Handler) clearWebcamBusy(key string) {
+	s := h.webcamStateFor(key)
+	s.mu.Lock()
+	s.busyUntil, s.busyCause = time.Time{}, nil
+	s.mu.Unlock()
 }
 
 // webcamStates is one webcamState per source.
@@ -184,6 +213,11 @@ type webcamState struct {
 	loaded     bool // the file has been read (or found missing)
 	refreshing bool
 	live       map[string]webcamLive
+	// busyUntil is when a source that answered 429 may be asked again;
+	// busyCause the error it answered with. Until then a visit with no list
+	// is told how long is left, and nothing is asked.
+	busyUntil time.Time
+	busyCause error
 }
 
 type webcamLive struct {
@@ -216,7 +250,13 @@ func (h *Handler) webcamCams(ctx context.Context, src *webcamSource) ([]webcams.
 		}
 	}
 	cams, fetched := s.cams, s.fetched
-	stale := len(cams) > 0 && time.Since(fetched) > src.maxAge && !s.refreshing
+	wait := time.Until(s.busyUntil)
+	if len(cams) == 0 && wait > 0 {
+		cause := s.busyCause
+		s.mu.Unlock()
+		return nil, webcams.NewBusyError(cause, wait)
+	}
+	stale := len(cams) > 0 && time.Since(fetched) > src.maxAge && !s.refreshing && wait <= 0
 	if stale {
 		s.refreshing = true
 	}
@@ -243,6 +283,17 @@ func (h *Handler) webcamCams(ctx context.Context, src *webcamSource) ([]webcams.
 func (h *Handler) fetchWebcams(ctx context.Context, src *webcamSource) ([]webcams.Cam, error) {
 	cams, err := src.list(h, ctx)
 	if err != nil {
+		var busy *webcams.BusyError
+		if errors.As(err, &busy) {
+			wait := busy.Wait
+			if wait <= 0 {
+				wait = webcamBusyDefault
+			}
+			s := h.webcamStateFor(src.Key)
+			s.mu.Lock()
+			s.busyUntil, s.busyCause = time.Now().Add(wait), busy.Unwrap()
+			s.mu.Unlock()
+		}
 		return nil, err
 	}
 	if len(cams) == 0 {

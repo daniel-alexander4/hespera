@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -93,6 +94,59 @@ var (
 	ErrBusy     = errors.New("the National Park Service is limiting requests")
 )
 
+// BusyError is a 429: Wait is how long the source said to wait before asking
+// again (its Retry-After), 0 when it didn't say. It matches the client's busy
+// error under errors.Is.
+type BusyError struct {
+	Wait time.Duration
+	err  error
+}
+
+func (e *BusyError) Error() string { return e.err.Error() }
+func (e *BusyError) Unwrap() error { return e.err }
+
+// NewBusyError is a busy error saying to wait that long: what a caller hands
+// on when it is already waiting out an earlier 429.
+func NewBusyError(err error, wait time.Duration) *BusyError {
+	return &BusyError{Wait: wait, err: err}
+}
+
+// RetryAfter is the wait err carries, 0 when it carries none.
+func RetryAfter(err error) time.Duration {
+	var b *BusyError
+	if errors.As(err, &b) {
+		return b.Wait
+	}
+	return 0
+}
+
+// maxRetryAfter bounds a Retry-After: a day and a half covers a daily limit
+// (api.data.gov's DEMO_KEY said 39,159 s on 2026-12-10), and nothing longer
+// is believed.
+const maxRetryAfter = 36 * time.Hour
+
+// retryAfter reads a Retry-After value, seconds or an HTTP date; 0 when it is
+// absent, unreadable, past, or longer than maxRetryAfter.
+func retryAfter(v string, now time.Time) time.Duration {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return 0
+	}
+	var d time.Duration
+	if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+		if n <= 0 || n > int64(maxRetryAfter/time.Second) {
+			return 0
+		}
+		d = time.Duration(n) * time.Second
+	} else if t, err := http.ParseTime(v); err == nil {
+		d = t.Sub(now)
+	}
+	if d <= 0 || d > maxRetryAfter {
+		return 0
+	}
+	return d
+}
+
 // validID is the Park Service's camera id: a GUID-like run of hex and
 // dashes. Only an id from the list reaches a request, and only this shape.
 // Both shapes are in the list: 8-4-4-4-12 and 8-4-4-16.
@@ -151,7 +205,7 @@ func getBody(ctx context.Context, hc *http.Client, ua, rawURL string, max int64,
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusTooManyRequests {
-		return nil, busy
+		return nil, &BusyError{Wait: retryAfter(resp.Header.Get("Retry-After"), time.Now()), err: busy}
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%w (HTTP %d)", noAnswer, resp.StatusCode)

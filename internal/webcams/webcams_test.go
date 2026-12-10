@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseCamsKeepsActiveCamerasAndRepairsPhotos(t *testing.T) {
@@ -148,7 +149,41 @@ func TestATooManyRequestsAnswerIsErrBusy(t *testing.T) {
 	defer srv.Close()
 	c := NewClient("test", "k")
 	c.apiBase = srv.URL
-	if _, err := c.Cams(context.Background()); !errors.Is(err, ErrBusy) {
+	if _, err := c.Cams(context.Background()); !errors.Is(err, ErrBusy) || RetryAfter(err) != 0 {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestATooManyRequestsAnswerCarriesItsWait(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "39159")
+		http.Error(w, "OVER_RATE_LIMIT", http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	c := NewClient("test", "k")
+	c.apiBase = srv.URL
+	if _, err := c.Cams(context.Background()); !errors.Is(err, ErrBusy) || RetryAfter(err) != 39159*time.Second {
+		t.Fatalf("err = %v, wait %v", err, RetryAfter(err))
+	}
+}
+
+func TestRetryAfter(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	for v, want := range map[string]time.Duration{
+		"":                              0,
+		"39159":                         39159 * time.Second,
+		" 60 ":                          time.Minute,
+		"0":                             0,
+		"-5":                            0,
+		"soon":                          0,
+		"999999":                        0, // past maxRetryAfter
+		"36028797018964028":             0, // 2^55+60: × 1e9 wraps to exactly a minute
+		"Thu, 10 Dec 2026 14:00:00 GMT": 2 * time.Hour,
+		"Thu, 10 Dec 2026 11:00:00 GMT": 0, // already past
+		"Sat, 12 Dec 2026 12:00:01 GMT": 0, // past maxRetryAfter
+	} {
+		if got := retryAfter(v, now); got != want {
+			t.Errorf("%q: %v, want %v", v, got, want)
+		}
 	}
 }

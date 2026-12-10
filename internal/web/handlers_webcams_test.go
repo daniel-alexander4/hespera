@@ -24,6 +24,7 @@ type fakeWebcams struct {
 	liveCalls []string
 	fail      bool
 	busy      bool
+	busyWait  time.Duration
 }
 
 func (f *fakeWebcams) Cams(ctx context.Context) ([]webcams.Cam, error) {
@@ -31,7 +32,7 @@ func (f *fakeWebcams) Cams(ctx context.Context) ([]webcams.Cam, error) {
 	defer f.mu.Unlock()
 	f.listCalls++
 	if f.busy {
-		return nil, webcams.ErrBusy
+		return nil, webcams.NewBusyError(webcams.ErrBusy, f.busyWait)
 	}
 	if f.fail {
 		return nil, errors.New("down")
@@ -149,7 +150,7 @@ func TestWebcamsSaysSoWhenTheParkServiceIsDown(t *testing.T) {
 func TestWebcamsPointsAtAKeyWhenTheDemoKeyIsSpent(t *testing.T) {
 	h, f := newWebcamsHandler(t, t.TempDir())
 	f.busy = true
-	if _, body := getPage(t, h, "/webcams"); !strings.Contains(body, "Settings → Integrations") {
+	if _, body := getPage(t, h, "/webcams"); !strings.Contains(body, "Settings → Integrations") || !strings.Contains(body, "Try again later") {
 		t.Fatalf("busy: %s", body)
 	}
 	// And the key the user saves is the one asked with.
@@ -304,5 +305,94 @@ func TestWeatherCamPageShowsTheListedPicture(t *testing.T) {
 		if code, _ := getPage(t, h, u); code != http.StatusNotFound {
 			t.Fatalf("%s answered %d", u, code)
 		}
+	}
+}
+
+// A 429 that says how long to wait: the page says that wait, not a guess, and
+// nothing is asked again until it is over — unless a new key is saved, which
+// has its own limit.
+func TestWebcamsWaitOutTheParkServicesRetryAfter(t *testing.T) {
+	h, f := newWebcamsHandler(t, t.TempDir())
+	f.busy, f.busyWait = true, 39159*time.Second
+	_, body := getPage(t, h, "/webcams")
+	if !strings.Contains(body, "wait about 11 hours before asking again") || strings.Contains(body, "an hour") {
+		t.Fatalf("busy page: %s", body)
+	}
+	_, body = getPage(t, h, "/webcams")
+	rr := httptest.NewRecorder()
+	h.Router().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/webcams/view?id="+camYose, nil))
+	if f.listCalls != 1 || !strings.Contains(body, "about 11 hours") || rr.Code != http.StatusBadGateway {
+		t.Fatalf("asked %d times while waiting (view %d): %s", f.listCalls, rr.Code, body)
+	}
+	if err := h.saveAPIKey(context.Background(), "tmdb_api_key", "x"); err != nil {
+		t.Fatal(err)
+	}
+	getPage(t, h, "/webcams")
+	if f.listCalls != 1 {
+		t.Fatal("another key's save ended the wait")
+	}
+	f.busy = false
+	if err := h.saveAPIKey(context.Background(), "nps_api_key", "mine"); err != nil {
+		t.Fatal(err)
+	}
+	if _, body := getPage(t, h, "/webcams"); f.listCalls != 2 || !strings.Contains(body, "El Capitan View") {
+		t.Fatalf("a new key didn't ask again (%d): %s", f.listCalls, body)
+	}
+}
+
+// A 429 with no wait is left alone for webcamBusyDefault.
+func TestWebcamsWaitAnHourWhenTheParkServiceSaysNothing(t *testing.T) {
+	h, f := newWebcamsHandler(t, t.TempDir())
+	f.busy = true
+	getPage(t, h, "/webcams")
+	s := h.webcamStateFor("nps")
+	s.mu.Lock()
+	left := time.Until(s.busyUntil)
+	s.mu.Unlock()
+	if left < 59*time.Minute || left > webcamBusyDefault {
+		t.Fatalf("waiting %v", left)
+	}
+	if _, body := getPage(t, h, "/webcams"); f.listCalls != 1 || !strings.Contains(body, "wait about an hour") {
+		t.Fatalf("second visit asked (%d): %s", f.listCalls, body)
+	}
+}
+
+func TestAboutWait(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		30 * time.Second:    "about a minute",
+		10 * time.Minute:    "about 10 minutes",
+		50 * time.Minute:    "about 50 minutes",
+		59 * time.Minute:    "about an hour",
+		100 * time.Minute:   "about 2 hours",
+		39159 * time.Second: "about 11 hours",
+	} {
+		if got := aboutWait(d); got != want {
+			t.Errorf("%v: %q, want %q", d, got, want)
+		}
+	}
+}
+
+// An old list isn't refreshed while the source is refusing: the old list is
+// served and nothing is asked until the wait is over.
+func TestWebcamsDontRefreshWhileTheParkServiceSaysWait(t *testing.T) {
+	h, f := newWebcamsHandler(t, t.TempDir())
+	getPage(t, h, "/webcams")
+	st := h.webcamStateFor("nps")
+	st.mu.Lock()
+	st.fetched = time.Now().Add(-webcamSourceFor("nps").maxAge - time.Hour)
+	st.busyUntil, st.busyCause = time.Now().Add(time.Hour), webcams.ErrBusy
+	st.mu.Unlock()
+	if _, body := getPage(t, h, "/webcams"); !strings.Contains(body, "3 cameras") {
+		t.Fatal("the old list wasn't served")
+	}
+	time.Sleep(50 * time.Millisecond)
+	st.mu.Lock()
+	refreshing := st.refreshing
+	st.mu.Unlock()
+	f.mu.Lock()
+	calls := f.listCalls
+	f.mu.Unlock()
+	if calls != 1 || refreshing {
+		t.Fatalf("asked %d times (refreshing %v) while waiting", calls, refreshing)
 	}
 }
