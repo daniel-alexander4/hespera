@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -55,16 +54,7 @@ type AVOClient struct {
 
 // NewAVOClient builds the client; userAgent names the app and its project page.
 func NewAVOClient(userAgent string) *AVOClient {
-	c := &AVOClient{ua: userAgent, base: "https://" + AVOHost}
-	c.hc = &http.Client{Timeout: apiTimeout, CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if req.URL.Scheme != "https" || req.URL.Hostname() != AVOHost {
-			return fmt.Errorf("refusing redirect off %s to %s", via[0].URL.Host, req.URL.Redacted())
-		}
-		if len(via) >= 5 {
-			return errors.New("too many redirects")
-		}
-		return nil
-	}}
+	c := &AVOClient{ua: userAgent, base: "https://" + AVOHost, hc: pinnedHTTP(AVOHost)}
 	return c
 }
 
@@ -134,19 +124,8 @@ func parseWeatherCams(b []byte, now time.Time) ([]Cam, error) {
 }
 
 // avoPicture is raw when it is a picture on AVO's own server over https, ""
-// otherwise: the list is the only source of these addresses, and the
-// household's browsers are pointed at nothing else.
-func avoPicture(raw string) string {
-	u := ImageURL(strings.TrimSpace(raw))
-	if u == "" {
-		return ""
-	}
-	p, err := url.Parse(u)
-	if err != nil || p.Scheme != "https" || p.Hostname() != AVOHost || p.Port() != "" {
-		return ""
-	}
-	return u
-}
+// otherwise.
+func avoPicture(raw string) string { return pinnedPicture(raw, AVOHost) }
 
 // compass is the direction words AVO's names end with ("Homer NorthEast").
 var compass = map[string]bool{

@@ -1,10 +1,12 @@
 // Package webcams is Open Media → Webcams: live cameras the browser shows
-// as they refresh, nothing downloaded and nothing kept. Two sources: the
-// National Park Service (its Data API lists the cameras, and each camera's
-// page on nps.gov names the picture it refreshes), and the FAA's Alaska
-// weather cameras, read from the Alaska Volcano Observatory's list, which
-// also keeps a copy of each picture (avo.go). Rules: CLAUDE.md beside this
-// file.
+// as they refresh, nothing downloaded and nothing kept. The National Park
+// Service (its Data API lists the cameras, and each camera's page on nps.gov
+// names the picture it refreshes); the FAA's Alaska weather cameras, read
+// from the Alaska Volcano Observatory's list, which also keeps a copy of each
+// picture (avo.go); the USGS volcano cameras (volcanoes.go); and three
+// states' traffic cameras (roads.go). Every source after the Park Service
+// lists its pictures and talks to one pinned host (pinned.go). Rules:
+// CLAUDE.md beside this file.
 package webcams
 
 import (
@@ -66,6 +68,12 @@ type Cam struct {
 	// Image is the live picture when the list itself names it (the
 	// weather cameras); "" when a camera page must be read for it (NPS).
 	Image string `json:",omitempty"`
+	// Group is what the source's filter sorts the camera under when it is
+	// neither a state nor a place: the volcano, or the road.
+	Group string `json:",omitempty"`
+	// Agency is who runs the camera, when the source's own credit doesn't
+	// say (a city camera on Oregon's list, a volcano observatory).
+	Agency string `json:",omitempty"`
 }
 
 // StateList is the camera's states, split.

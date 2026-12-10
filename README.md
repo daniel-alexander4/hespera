@@ -736,7 +736,8 @@ lectures as audio, free comics, old-time radio and live concerts from the
 Live Music Archive.
 **Watch** has the Blender Foundation's open movies, classic films from the
 Internet Archive, Soundies, museum art from the Art Institute of Chicago and The Met, and
-webcams from the national parks and Alaska's airports. Each collection has its own page with three tabs: **Recent**
+webcams from the national parks, Alaska's airports, the volcano observatories and the
+roads of California, Oregon and Washington. Each collection has its own page with three tabs: **Recent**
 (what you watched, read or added lately), **Added** (everything you have added
 from it) and **Browse** (the catalog, where you add more). Old-time radio and
 Concerts have **Following** instead of the first two, since they stream and
@@ -984,7 +985,7 @@ page offers Add again. Nothing reaches either museum until you press Set up.
 
 ### Webcams
 
-**Webcams** has two lists. **National parks** is the National Park Service's live cameras, about 240 of them,
+**Webcams** has six lists, one tab each. **National parks** is the National Park Service's live cameras, about 240 of them,
 in a folder for each state and territory (a park that spans two states is in
 both, and cameras the Park Service gives no state are under Other). A search by
 camera, park or what the camera shows looks in every folder. A camera's page shows its picture and fetches a new one every minute
@@ -1002,6 +1003,18 @@ It opens on a folder for each place; a search by place or nearby volcano looks i
 list from the Alaska Volcano Observatory, which keeps a copy of each camera's
 picture, once a day; a camera's picture reloads every two minutes while you watch.
 The pictures are not for flight planning.
+
+**Volcanoes** is the U.S. Geological Survey's volcano cameras, about ninety of them,
+from its observatories in Alaska, the Cascades and Hawaii, in a folder for each
+volcano. The list is read once a day and lists only cameras that sent a picture
+in the last week; a camera's picture reloads every two minutes while you watch.
+
+**California roads**, **Oregon roads** and **Washington roads** are each state's
+traffic cameras: Caltrans's (about 3,400 in service), the ones on Oregon's TripCheck,
+including the cameras cities and counties share there (about 1,200), and WSDOT's
+(about 1,600). Each opens on a folder for each road, interstates first, and a
+search by road or place looks in all of them. A state's list is read once a week and a camera's picture
+reloads every two minutes while you watch. None of them needs a key.
 
 ### Slideshow
 

@@ -1,0 +1,112 @@
+{
+ "data": [
+  {
+   "cctv": {
+    "location": {
+     "district": "4",
+     "locationName": "TV102 -- I-580 : West of SR-24",
+     "nearbyPlace": "Oakland",
+     "longitude": "-122.27291",
+     "latitude": "37.82539",
+     "elevation": "49",
+     "direction": "West",
+     "county": "Alameda",
+     "route": "I-580",
+     "routeSuffix": "",
+     "postmilePrefix": "",
+     "postmile": "45.44",
+     "alignment": "",
+     "milepost": "61.52"
+    },
+    "inService": "true",
+    "imageData": {
+     "static": {
+      "currentImageUpdateFrequency": "5",
+      "currentImageURL": "https://cwwp2.dot.ca.gov/data/d4/cctv/image/tv102i580westofsr24/tv102i580westofsr24.jpg"
+     }
+    }
+   }
+  },
+  {
+   "cctv": {
+    "location": {
+     "district": "4",
+     "locationName": "TV965 -- I-80 : SR-29",
+     "nearbyPlace": "Vallejo",
+     "longitude": "-122.232165",
+     "latitude": "38.076304",
+     "elevation": "91",
+     "direction": "West",
+     "county": "Solano",
+     "route": "I-80",
+     "routeSuffix": "",
+     "postmilePrefix": "",
+     "postmile": "1.14",
+     "alignment": "",
+     "milepost": "28.63"
+    },
+    "inService": "false",
+    "imageData": {
+     "static": {
+      "currentImageUpdateFrequency": "5",
+      "currentImageURL": "https://cwwp2.dot.ca.gov/data/d4/cctv/image/tv965i80sr29/tv965i80sr29.jpg"
+     }
+    }
+   }
+  },
+  {
+   "cctv": {
+    "location": {
+     "district": "4",
+     "locationName": "TVA31-- SR-84 : Vallecitos Road",
+     "nearbyPlace": "Pleasanton",
+     "longitude": "-121.80197",
+     "latitude": "37.632761",
+     "elevation": "567",
+     "direction": "East",
+     "county": "Alameda",
+     "route": "SR-84",
+     "routeSuffix": "",
+     "postmilePrefix": "",
+     "postmile": "23.04",
+     "alignment": "",
+     "milepost": "52.12"
+    },
+    "inService": "true",
+    "imageData": {
+     "static": {
+      "currentImageUpdateFrequency": "5",
+      "currentImageURL": "https://cwwp2.dot.ca.gov/data/d4/cctv/image/tva31sr84vallecitosroad/tva31sr84vallecitosroad.jpg"
+     }
+    }
+   }
+  },
+  {
+   "cctv": {
+    "location": {
+     "district": "4",
+     "locationName": "TV127 -- US-101 : Wilfred Avenue",
+     "nearbyPlace": "Rohnert Park",
+     "longitude": "-122.7129",
+     "latitude": "38.36362",
+     "elevation": "98",
+     "direction": "South",
+     "county": "Sonoma",
+     "route": "US-101",
+     "routeSuffix": "",
+     "postmilePrefix": "",
+     "postmile": "14.94",
+     "alignment": "",
+     "milepost": "483.4"
+    },
+    "inService": "true",
+    "imageData": {
+     "static": {
+      "currentImageUpdateFrequency": "5",
+      "currentImageURL": "https://cwwp2.dot.ca.gov/data/d4/cctv/image/tv127us101wilfredavenue/tv127us101wilfredavenue.jpg"
+     }
+    }
+   }
+  }
+ ]
+}

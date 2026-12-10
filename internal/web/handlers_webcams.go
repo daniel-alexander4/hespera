@@ -1,11 +1,12 @@
 package web
 
-// Open Media → Webcams, two sources picked by ?src=. "nps" (the default): the
+// Open Media → Webcams, six sources picked by ?src=. "nps" (the default): the
 // National Park Service's cameras, listed by its Data API (one request for
 // every camera) and refreshed weekly; a camera's page reads its nps.gov page
 // once for the picture it refreshes. "weather": the FAA's Alaska weather
 // cameras from the Alaska Volcano Observatory's list, refreshed daily, whose
-// pictures the list names. Either way each list is kept in DataDir/cache and
+// pictures the list names. "volcanoes" (USGS, daily) and "ca", "or", "wa"
+// (each state's traffic cameras, weekly) are list-only too. Each list is kept in DataDir/cache and
 // the browser loads the picture straight from its host every Refresh seconds
 // (webcam.js). Nothing is downloaded or kept in a library. Rules:
 // internal/webcams/CLAUDE.md.
@@ -67,6 +68,27 @@ func npsUserAgent(version string) string {
 	return "Hespera/" + version
 }
 
+// camLister is a source whose list names every picture: the volcanoes and
+// the state roads.
+type camLister interface {
+	Cams(ctx context.Context) ([]webcams.Cam, error)
+}
+
+// camList is source key's lister: the test's, else real().
+func (h *Handler) camList(key string, real func(ua string) camLister) camLister {
+	if f, ok := h.camListSrc[key]; ok {
+		return f
+	}
+	return real("Hespera/" + h.version + " (+" + projectURL + ")")
+}
+
+// listFrom is a source's list func for a camLister source.
+func listFrom(key string, real func(ua string) camLister) func(h *Handler, ctx context.Context) ([]webcams.Cam, error) {
+	return func(h *Handler, ctx context.Context) ([]webcams.Cam, error) {
+		return h.camList(key, real).Cams(ctx)
+	}
+}
+
 func (h *Handler) weatherCamClient() weatherCamFetcher {
 	if h.weatherCamSrc != nil {
 		return h.weatherCamSrc
@@ -87,13 +109,15 @@ type webcamSource struct {
 	Refresh int
 	Every   string
 	// The list opens on one folder per group: a state or territory for
-	// the parks, a place for the weather cameras (all in Alaska).
-	// groupParam names the folder in the URL, GroupsWord says the folders
-	// in a heading, groups is a camera's folders (several for a park that
-	// spans states) and groupName a folder's name.
+	// the parks, a place for the weather cameras (all in Alaska), a volcano,
+	// a road for each state's traffic cameras. groupParam names the folder
+	// in the URL, GroupsWord says the folders in a heading, groups is a
+	// camera's folders (several for a park that spans states), groupName a
+	// folder's name, and groupLess the folders' order (nil → by name).
 	groupParam, GroupsWord     string
 	groups                     func(webcams.Cam) []string
 	groupName                  func(string) string
+	groupLess                  func(a, b string) bool
 	Placeholder, Intro, Credit string
 	PageLink, Note             string
 	noAnswer                   string
@@ -139,6 +163,58 @@ var webcamSources = []*webcamSource{
 			return h.weatherCamClient().WeatherCams(ctx)
 		},
 	},
+	{
+		Key: "volcanoes", Name: "Volcanoes", file: "webcams-volcanoes.json",
+		// Like the weather cameras: listed with a picture in the last week,
+		// so re-read daily; most send one every five to ten minutes.
+		maxAge: 24 * time.Hour, Refresh: 120, Every: "two minutes",
+		groupParam: "volcano", GroupsWord: "volcanoes",
+		groups: camGroup, groupName: sameName,
+		Placeholder: "Search by volcano or camera",
+		Intro:       "Cameras watching the volcanoes of Alaska, the Cascades and Hawaii, from the U.S. Geological Survey's volcano observatories. A camera's picture updates every two minutes while you watch it; nothing is downloaded.",
+		Credit:      "Cameras and pictures: the U.S. Geological Survey's Alaska, Cascades and Hawaiian volcano observatories.",
+		PageLink:    "USGS volcano hazards",
+		noAnswer:    "The U.S. Geological Survey, which lists these cameras, didn't answer. Try again in a moment.",
+		list:        listFrom("volcanoes", func(ua string) camLister { return webcams.NewUSGSClient(ua) }),
+	},
+	roadSource("ca", "California roads", "Caltrans's traffic cameras across California", "Caltrans",
+		"Caltrans QuickMap", "Caltrans didn't answer. Try again in a moment.",
+		func(ua string) camLister { return webcams.NewCaltransClient(ua) }),
+	roadSource("or", "Oregon roads", "Oregon's traffic cameras on TripCheck, the state's own and those cities and counties share there", "the Oregon Department of Transportation's TripCheck, with the cities and counties that share cameras there",
+		"TripCheck", "Oregon's TripCheck didn't answer. Try again in a moment.",
+		func(ua string) camLister { return webcams.NewTripCheckClient(ua) }),
+	roadSource("wa", "Washington roads", "The Washington State Department of Transportation's traffic and pass cameras", "the Washington State Department of Transportation",
+		"WSDOT cameras", "WSDOT didn't answer. Try again in a moment.",
+		func(ua string) camLister { return webcams.NewWSDOTClient(ua) }),
+}
+
+// camGroup is a camera's one group: its volcano or road ("" → the other folder).
+func camGroup(c webcams.Cam) []string {
+	if c.Group == "" {
+		return nil
+	}
+	return []string{c.Group}
+}
+
+// sameName is a folder named by its own code (a place, a volcano, a road).
+func sameName(g string) string { return g }
+
+// roadSource is one state's traffic cameras: listed by road, the list kept a
+// week (Caltrans's is twelve requests and 11 MB), each picture reloaded every
+// two minutes (Caltrans's change every five; 2026-12-10).
+func roadSource(key, name, what, credit, pageLink, noAnswer string, real func(ua string) camLister) *webcamSource {
+	return &webcamSource{
+		Key: key, Name: name, file: "webcams-" + key + ".json",
+		maxAge: 7 * 24 * time.Hour, Refresh: 120, Every: "two minutes",
+		groupParam: "road", GroupsWord: "roads",
+		groups: camGroup, groupName: sameName, groupLess: webcams.RoadLess,
+		Placeholder: "Search by road or place",
+		Intro:       what + ", by road. A camera's picture updates every two minutes while you watch it; nothing is downloaded.",
+		Credit:      "Cameras and pictures: " + credit + ".",
+		PageLink:    pageLink,
+		noAnswer:    noAnswer,
+		list:        listFrom(key, real),
+	}
 }
 
 // webcamSourceFor is the source ?src= names: "" is the parks, anything
@@ -427,6 +503,14 @@ func webcamFolders(src *webcamSource, cams []webcams.Cam) []webcamFolder {
 			}
 			return -1
 		}
+		if src.groupLess != nil {
+			switch {
+			case src.groupLess(a.Code, b.Code):
+				return -1
+			case src.groupLess(b.Code, a.Code):
+				return 1
+			}
+		}
 		return strings.Compare(a.Name, b.Name)
 	})
 	return out
@@ -521,7 +605,7 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 		if group != "" && !slices.Contains(src.camGroups(c), group) {
 			continue
 		}
-		hay := strings.ToLower(c.Title + " " + c.Park + " " + c.Description)
+		hay := strings.ToLower(c.Title + " " + c.Park + " " + c.Group + " " + c.Description)
 		match := true
 		for _, wd := range words {
 			if !strings.Contains(hay, wd) {

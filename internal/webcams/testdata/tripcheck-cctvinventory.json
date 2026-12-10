@@ -1,0 +1,139 @@
+{
+ "fields": [
+  {
+   "name": "cameraId",
+   "alias": "Camera ID",
+   "type": "esriFieldTypeInteger"
+  },
+  {
+   "name": "publishedImageId",
+   "alias": "Published Image ID",
+   "type": "esriFieldTypeInteger"
+  },
+  {
+   "name": "filename",
+   "alias": "Filename",
+   "type": "esriFieldTypeString",
+   "length": 255
+  },
+  {
+   "name": "iconType",
+   "alias": "Icon Type",
+   "type": "esriFieldTypeInteger"
+  },
+  {
+   "name": "latitude",
+   "alias": "Latitude",
+   "type": "esriFieldTypeDouble"
+  },
+  {
+   "name": "longitude",
+   "alias": "Longitude",
+   "type": "esriFieldTypeDouble"
+  },
+  {
+   "name": "route",
+   "alias": "Route Name",
+   "type": "esriFieldTypeString",
+   "length": 6
+  },
+  {
+   "name": "title",
+   "alias": "Title",
+   "type": "esriFieldTypeString",
+   "length": 100
+  },
+  {
+   "name": "videoId",
+   "alias": "Video ID",
+   "type": "esriFieldTypeInteger"
+  }
+ ],
+ "features": [
+  {
+   "attributes": {
+    "cameraId": 227,
+    "publishedImageId": 497,
+    "filename": "i205powl_pid497.jpg",
+    "iconType": 1,
+    "latitude": 45.49769,
+    "longitude": -122.56558,
+    "route": "I-205 ",
+    "title": "I-205 at Powell",
+    "videoId": 5925
+   },
+   "geometry": {
+    "x": -13643937.952482983,
+    "y": 5700215.861372177
+   }
+  },
+  {
+   "attributes": {
+    "cameraId": 211,
+    "publishedImageId": 654,
+    "filename": "Snake River_pid654.JPG",
+    "iconType": 1,
+    "latitude": 44.00876,
+    "longitude": -116.94171,
+    "route": "I-84  ",
+    "title": "I-84 at Snake River",
+    "videoId": 0
+   },
+   "geometry": {
+    "x": -13017891.607882563,
+    "y": 5466797.9128277935
+   }
+  },
+  {
+   "attributes": {
+    "cameraId": 529,
+    "publishedImageId": 2554,
+    "filename": "Dead Indian Memorial Rd E_pid2554.JPG",
+    "iconType": 1,
+    "latitude": 42.25023,
+    "longitude": -122.50944,
+    "route": "CNTY  ",
+    "title": "Jackson County - Dead Indian Memorial Rd. Summit",
+    "videoId": 0
+   },
+   "geometry": {
+    "x": -13637688.47627072,
+    "y": 5198536.696251639
+   }
+  },
+  {
+   "attributes": {
+    "cameraId": 913,
+    "publishedImageId": 4129,
+    "filename": "7th at Jefferson_pid4129.jpg",
+    "iconType": 1,
+    "latitude": 44.05213,
+    "longitude": -123.10189,
+    "route": "City  ",
+    "title": "Eugene - 7th at Jefferson",
+    "videoId": 0
+   },
+   "geometry": {
+    "x": -13703639.708582014,
+    "y": 5473512.967339315
+   }
+  },
+  {
+   "attributes": {
+    "cameraId": 277,
+    "publishedImageId": 392,
+    "filename": "AstoriaUS101MeglerBrNB_pid392.jpg",
+    "iconType": 1,
+    "latitude": 46.18785,
+    "longitude": -123.85347,
+    "route": "US101 ",
+    "title": "US101 at Astoria - ODOT District Office",
+    "videoId": 0
+   },
+   "geometry": {
+    "x": -13787305.211460777,
+    "y": 5810503.585109143
+   }
+  }
+ ]
+}

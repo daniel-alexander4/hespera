@@ -22,7 +22,7 @@
   {{end}}
   {{if .LiveError}}
   <p class="form-help">{{.LiveError}}</p>
-  {{else if eq .Source.Key "weather"}}
+  {{else if ne .Source.Key "nps"}}
   <p class="form-help">This camera has no picture right now.</p>
   {{else if or .Live.VideoID .Cam.Streaming}}
   <p class="form-help">This camera is live video, which plays on the Park Service's site.</p>
@@ -33,6 +33,7 @@
   {{if .Cam.Description}}<p>{{.Cam.Description}}</p>{{end}}
   {{if .Source.Note}}<p class="form-help">{{.Source.Note}}</p>{{end}}
   <p class="not-tv"><a class="btn btn-sm" href="{{.Cam.PageURL}}" target="_blank" rel="noopener noreferrer">{{.Source.PageLink}} &#8599;</a></p>
+  {{if .Cam.Agency}}<p class="form-help">Camera: {{.Cam.Agency}}.</p>{{end}}
   <p class="form-help">{{.Source.Credit}}</p>
 </section>
 {{end}}

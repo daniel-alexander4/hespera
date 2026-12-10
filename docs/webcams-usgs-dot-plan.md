@@ -1,7 +1,8 @@
 # Plan: USGS volcano cameras and state DOT traffic cameras
 
 Two more sources for Open Media → Webcams (`internal/webcams`, shipped v0.76.0 with the National
-Park Service). Written 2026-12-09; not built. Facts are dated and marked **(checked)** where this
+Park Service). Written 2026-12-09; the FAA, USGS, Caltrans, WSDOT and Oregon sources are built
+(see Build order); the keyed 511 states are not. Facts are dated and marked **(checked)** where this
 session fetched them itself, **(probed)** where a research pass hit the endpoint and the result was not
 re-checked, **(unverified)** otherwise.
 
@@ -131,9 +132,20 @@ each key stays user-entered unless the agency agrees in writing.
 ## Build order
 
 1. ~~`Cam.Source`, `Image`, `Refresh`; per-source state; the source row.~~ Done in v0.77.0 with the FAA source.
-2. USGS volcano cameras, after the copyright page is read.
-3. Caltrans, after its terms are read.
-4. WSDOT through KML, then the keyed states as keys arrive.
+2. ~~USGS volcano cameras.~~ Done 2026-12-10: the mirror's list only (its `faaInd` marks the FAA's
+   cameras, so AVO's list isn't needed for the credit); USGS's copyrights page read the same day —
+   "USGS-authored or produced data and information are considered to be in the U.S. Public Domain".
+   93 cameras. A camera with no volcano (nine village cameras, owner unnamed) is left out.
+3. ~~Caltrans.~~ Done 2026-12-10, terms not read (Dan: proceed). 3,449 in service.
+4. ~~WSDOT through KML.~~ Done 2026-12-10 (Dan: proceed despite the site policy); only pictures on
+   `images.wsdot.wa.gov` (1,627 of ~1,640). The keyed states still wait for keys.
+6. ~~Oregon.~~ Done 2026-12-10. Dan: "assume Oregon's list is a public service". The list is the
+   one TripCheck's own map loads (`tripcheck.com/Scripts/map/data/cctvinventory.js`, no key, 1,174
+   cameras incl. 410 city/county partner cameras); the documented API on `api.odot.state.or.us`
+   needs a subscription key.
+
+Each state is its own tab (`?src=ca|or|wa`), grouped by road, not one "Traffic" tab: a state's
+list fails or refreshes on its own, and the group picker stays a road list a person can scroll.
 5. ~~Alaska weather cameras (FAA).~~ Done in v0.77.0, treated as public domain (Dan); the FAA was asked.
 
 Each step: fixtures from a dated real response in `internal/webcams/testdata`, a fake fetcher in

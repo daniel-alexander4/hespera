@@ -150,7 +150,10 @@ type Handler struct {
 	// FAA's weather cameras (nil → the real client); webcams holds each
 	// source's kept list and live answers.
 	weatherCamSrc weatherCamFetcher
-	webcams       webcamStates
+	// camListSrc stands in for the list-only sources (volcanoes, the three
+	// states' roads), keyed by source; nil or a missing key → the real client.
+	camListSrc map[string]camLister
+	webcams    webcamStates
 	// yaleSrc and courseFileSrc download the fixed course lists' lectures
 	// (nil → the real clients).
 	yaleSrc       archiveDownloader

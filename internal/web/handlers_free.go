@@ -86,7 +86,7 @@ var freeSections = []freeSection{
 		{Key: "movies", Name: "Open movies", Source: "The Blender Foundation", Href: "/movies/free"},
 		{Key: "classic", Name: "Classic films", Source: "Public-domain features on the Internet Archive", Href: "/movies/free?src=classic"},
 		{Key: "soundies", Name: "Soundies", Source: "1940s jukebox music films and Snader Telescriptions", Href: "/tv/free?src=soundies"},
-		{Key: "webcams", Name: "Webcams", Source: "Live cameras in the national parks and at Alaska's airports", Href: webcamsPath},
+		{Key: "webcams", Name: "Webcams", Source: "Live cameras in national parks, on volcanoes, at Alaska's airports and on West Coast roads", Href: webcamsPath},
 		{Key: "art", Name: "Museum art", Source: "The Art Institute of Chicago and The Met", Href: "/photos/art"},
 	}},
 }

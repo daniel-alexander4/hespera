@@ -1,11 +1,12 @@
 {{define "content"}}
 {{template "free-tabs" "webcams"}}
 {{/* Open Media → Webcams: one source at a time (?src=) — the National Park
-     Service's cameras, or the FAA's Alaska weather cameras. Each list is the
+     Service's cameras, the FAA's Alaska weather cameras, the USGS volcano
+     cameras, or one state's traffic cameras (CA, OR, WA). Each list is the
      source's own, kept a while. It opens on one folder per state or territory
-     (per place for the weather cameras); a search reaches every folder; a card
-     opens the camera's page, where its picture refreshes straight from its
-     host. Rules: internal/webcams/CLAUDE.md. */}}
+     (per place, volcano or road for the others); a search reaches every
+     folder; a card opens the camera's page, where its picture refreshes
+     straight from its host. Rules: internal/webcams/CLAUDE.md. */}}
 <nav class="subtabs" aria-label="Webcam source">
   {{range .Tabs}}<a class="subtab{{if .On}} active{{end}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{.Name}}</a>
   {{end}}
