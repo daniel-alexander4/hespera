@@ -142,6 +142,11 @@ type Handler struct {
 	// course adds running in the background, which Shutdown waits for.
 	ocwSrc       ocwFetcher
 	prelingerSrc prelingerFetcher
+	soundiesSrc  prelingerFetcher
+	// webcamSrc reaches the National Park Service for Open Media → Webcams
+	// (nil → the real client); webcams is its kept list and live answers.
+	webcamSrc webcamFetcher
+	webcams   webcamState
 	// yaleSrc and courseFileSrc download the fixed course lists' lectures
 	// (nil → the real clients).
 	yaleSrc       archiveDownloader
@@ -256,6 +261,8 @@ func New(d Deps) (*Handler, error) {
 		"audiobooks_free.html",
 		"movies_free.html",
 		"tv_free.html",
+		"webcams.html",
+		"webcam.html",
 		"tv_free_course.html",
 		"audiobook_player.html",
 		"free_resources.html",

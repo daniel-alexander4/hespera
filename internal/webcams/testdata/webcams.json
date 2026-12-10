@@ -1,0 +1,132 @@
+{
+ "total": "4",
+ "limit": "1000",
+ "start": "0",
+ "data": [
+  {
+   "id": "81B464EA-1DD8-B71B-0B367470E91A4A7F",
+   "url": "https://www.nps.gov/subjects/air/webcams.htm?site=yose",
+   "title": "Turtleback Dome & Air Quality",
+   "description": "This air quality camera shows the view to the west from near Yosemite Valley and also displays current air quality and weather data.",
+   "images": [],
+   "relatedParks": [
+    {
+     "states": "CA",
+     "parkCode": "yose",
+     "designation": "National Park",
+     "fullName": "Yosemite National Park",
+     "url": "https://www.nps.gov/yose/index.htm",
+     "name": "Yosemite"
+    }
+   ],
+   "status": "Active",
+   "statusMessage": "",
+   "isStreaming": false,
+   "tags": [
+    "Yosemite",
+    "Yosemite National Park",
+    "Merced River Canyon",
+    "foothills"
+   ],
+   "latitude": 37.71335804198748,
+   "longitude": -119.70603346824646,
+   "geometryPoiId": "",
+   "credit": ""
+  },
+  {
+   "id": "9849DE2B-BC23-1110-33CED7C04E8AAF05",
+   "url": "https://www.nps.gov/media/webcam/view.htm?id=9849DE2B-BC23-1110-33CED7C04E8AAF05",
+   "title": "El Capitan View",
+   "description": "View from the Pine Springs area towards the southwest and the profile of El Capitan - \"View Webcam\" link opens a larger picture that updates every 30 seconds.",
+   "images": [
+    {
+     "url": "https://www.nps.govhttps://www.nps.gov/common/uploads/cropped_image/357C0EB9-B5B4-D7E7-9AC756993AC6DD18.jpg",
+     "credit": "",
+     "altText": "El Capitan View View from the Pine Springs area towards the southwest",
+     "title": "",
+     "description": "",
+     "caption": "",
+     "crops": []
+    }
+   ],
+   "relatedParks": [
+    {
+     "states": "TX",
+     "parkCode": "gumo",
+     "designation": "National Park",
+     "fullName": "Guadalupe Mountains National Park",
+     "url": "https://www.nps.gov/gumo/index.htm",
+     "name": "Guadalupe Mountains"
+    }
+   ],
+   "status": "Active",
+   "statusMessage": "",
+   "isStreaming": false,
+   "tags": [
+    "Texas",
+    "Guadalupe Mountains"
+   ],
+   "latitude": 31.923355102539062,
+   "longitude": -104.87138366699219,
+   "geometryPoiId": "",
+   "credit": ""
+  },
+  {
+   "id": "D32F071A-B8F7-08A4-65F765E8BB714DCF",
+   "url": "https://www.nps.gov/media/webcam/view.htm?id=D32F071A-B8F7-08A4-65F765E8BB714DCF",
+   "title": "Brooks Falls Bearcam",
+   "description": "Check out a view of Brooks Falls, an iconic bear-viewing area in Katmai National Park. This camera is available thanks to a partnership with Explore.org.",
+   "images": [
+    {
+     "url": "https://www.nps.govhttps://www.nps.gov/common/uploads/cropped_image/CCBB1534-BD22-5A82-89A3B23B44CF1C3C.jpg",
+     "credit": "",
+     "altText": "A large grizzly bear stands in a rushing river.",
+     "title": "",
+     "description": "",
+     "caption": "",
+     "crops": []
+    }
+   ],
+   "relatedParks": [
+    {
+     "states": "AK",
+     "parkCode": "katm",
+     "designation": "National Park & Preserve",
+     "fullName": "Katmai National Park & Preserve",
+     "url": "https://www.nps.gov/katm/index.htm",
+     "name": "Katmai"
+    }
+   ],
+   "status": "Active",
+   "statusMessage": "",
+   "isStreaming": true,
+   "tags": [
+    "wildlife",
+    "bears",
+    "grizzly",
+    "salmon",
+    "waterfall"
+   ],
+   "latitude": 58.55488360713572,
+   "longitude": -155.79171180725098,
+   "geometryPoiId": "",
+   "credit": ""
+  },
+  {
+   "id": "81B46C60-1DD8-B71B-0B36513678AA682A",
+   "url": "https://www.nps.gov/media/webcam/view.htm?id=81B46C60-1DD8-B71B-0B36513678AA682A",
+   "title": "Alpine Tundra",
+   "description": "Have you ever wanted to check conditions for hiking, skiing, and other outdoor activities along the Denali Park Road corridor west of Park Headquarters? A new Alpine Tundra webcam, perched high atop a shoulder of Mount Healy along the park\u2019s Outer Range, offers a westward perspective for several miles beyond the entrance area. Snow and extreme conditions may obscure the view at times. The image is set to refresh several times each minute.",
+   "images": [],
+   "relatedParks": [],
+   "status": "Inactive",
+   "statusMessage": "",
+   "isStreaming": false,
+   "tags": [],
+   "latitude": null,
+   "longitude": null,
+   "geometryPoiId": "",
+   "credit": ""
+  }
+ ]
+}

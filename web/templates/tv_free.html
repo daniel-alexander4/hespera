@@ -14,7 +14,11 @@
      Media. Nothing reaches archive.org before it. */}}
 <section class="form-card free-setup">
   <h2 class="section-title">Free shows</h2>
+  {{if eq .Src "soundies"}}
+  <p>Soundies were three-minute music films made for jukeboxes in the 1940s, and Snader Telescriptions the ones made for television after them. About forty are on the Internet Archive marked public domain. A film can be added to your library in one press.</p>
+  {{else}}
   <p>MIT, Yale, Harvard's CS50 and Stanford give away the videos of whole courses, and the Prelinger Archives hold nearly two thousand public-domain films: advertising, educational, industrial and home movies. A course or a film can be added to your library in one press.</p>
+  {{end}}
   <form method="post" action="/tv/free/setup">
     <input type="hidden" name="back" value="/tv/free?src={{.Src}}" />
     <input type="hidden" name="src" value="{{.Src}}" />
@@ -139,7 +143,7 @@
 
 {{else}}
 <div class="free-list-bar">
-  <h2 class="section-title">Prelinger Archives {{if .Searching}}<span class="free-count">for &ldquo;{{.Q}}&rdquo;</span>{{else}}<span class="free-count">{{if not .FreeList.Sort}}most watched · {{end}}public domain</span>{{end}}</h2>
+  <h2 class="section-title">{{.FilmHeading}} {{if .Searching}}<span class="free-count">for &ldquo;{{.Q}}&rdquo;</span>{{else}}<span class="free-count">{{if not .FreeList.Sort}}most watched · {{end}}public domain</span>{{end}}</h2>
   {{template "free-view-switch" .FreeList}}
 </div>
 {{if .SearchError}}
@@ -149,8 +153,8 @@
 {{end}}
 {{if .Films}}
 {{/* Each card's Add downloads the film from the Internet Archive, checks it
-     against the archive's checksum, and adds it to the one Prelinger Archives
-     show, where films list by year. */}}
+     against the archive's checksum, and adds it to its set's one show
+     (Prelinger Archives, Soundies), where films list by year. */}}
 {{if .FreeList.List}}
 <div class="free-list-wrap">
 <table class="free-list">
@@ -221,6 +225,7 @@
 {{else}}
 <form method="post" action="/tv/free/film/add" data-free-add data-free-done="Watch">
   <input type="hidden" name="id" value="{{.ID}}" />
+  <input type="hidden" name="src" value="{{.Src}}" />
   <input type="hidden" name="back" value="{{.Back}}" />
   <button type="submit" class="btn btn-primary free-add">{{template "icon-plus"}} Add</button>
 </form>

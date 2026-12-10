@@ -54,6 +54,7 @@ var openLibs = []openLib{
 	{"audiobooks", "audiobooks", "Free Audiobooks", "Free audiobooks"},
 	{"ocw", "tv", "College Courses", "College courses"},
 	{"prelinger", "tv", "Archive Films", "Archive films"},
+	{"soundies", "tv", "Soundies", "Soundies"},
 	{"movies", "movies", "Open Movies", "Open movies"},
 	{"classic", "movies", "Classic Films", "Classic films"},
 	{"classic", "tv", filepath.Join("Classic Films", "Shorts"), "Classic film shorts"},

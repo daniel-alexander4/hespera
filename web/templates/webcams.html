@@ -1,0 +1,52 @@
+{{define "content"}}
+{{template "free-tabs" "webcams"}}
+{{/* Open Media → Webcams: the National Park Service's cameras. The list is
+     the Park Service's own, kept a week; a card opens the camera's page,
+     where its picture refreshes every minute straight from its host. Rules:
+     internal/webcams/CLAUDE.md. */}}
+<form method="get" action="/webcams" class="free-search" role="search">
+  <input type="search" name="q" class="input free-q" value="{{.Q}}"
+         placeholder="Search by camera or park" aria-label="Search webcams" autocomplete="off" />
+  {{if .States}}
+  <select name="state" class="input webcam-state" aria-label="State">
+    <option value="">Every state</option>
+    {{range .States}}<option value="{{.Code}}"{{if .On}} selected{{end}}>{{.Code}}</option>
+    {{end}}
+  </select>
+  {{end}}
+  <button type="submit" class="btn btn-primary">{{template "icon-search"}} Search</button>
+</form>
+
+<p class="form-help">Live cameras in the national parks, from the National Park Service. A camera's picture updates every minute while you watch it; nothing is downloaded.</p>
+
+{{if .ListError}}
+<p class="form-help">{{.ListError}}</p>
+{{else}}
+<div class="free-list-bar">
+  <h2 class="section-title">Webcams <span class="free-count">{{.Total}} camera{{if ne .Total 1}}s{{end}}{{if .State}} in {{.State}}{{end}}{{if .Q}} for &ldquo;{{.Q}}&rdquo;{{end}}</span></h2>
+</div>
+{{if not .Cards}}
+<p class="form-help">No camera matches.</p>
+{{else}}
+<div class="band-albums-grid webcam-grid">
+  {{range .Cards}}
+  <a href="{{.Href}}" class="band-album-card webcam-card">
+    <div class="band-album-art">
+      {{/* The Park Service's chosen still, not a live frame; hotlinked with
+           no referrer. */}}
+      {{if .Photo}}<img src="{{.Photo}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />{{end}}
+      <div class="album-art-ph"{{if .Photo}} hidden{{end}}>{{template "icon-camera"}}</div>
+    </div>
+    <div class="band-album-meta">
+      <div class="artist-card-name" title="{{.Title}}">{{.Title}}</div>
+      <div class="artist-card-stats">{{.Park}}{{if .States}} · {{.States}}{{end}}</div>
+      {{if .Streaming}}<span class="badge badge-queued">Live video</span>{{end}}
+    </div>
+  </a>
+  {{end}}
+</div>
+{{template "pagination" .Pager}}
+{{end}}
+{{end}}
+<p class="form-help">Cameras and pictures: the U.S. National Park Service.</p>
+{{end}}

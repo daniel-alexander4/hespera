@@ -221,6 +221,8 @@ func (h *Handler) Router() http.Handler {
 
 	// Podcasts. No library routes and no scan endpoint — nothing here is a file
 	// on disk, so there is nothing to scan.
+	mux.HandleFunc(webcamsPath, h.webcamsPage)
+	mux.HandleFunc(webcamsPath+"/view", h.webcamView)
 	mux.HandleFunc("/free", h.freeResources)
 	mux.HandleFunc("/free/", h.freeHome)
 	mux.HandleFunc("/podcasts", h.podcastsHome)

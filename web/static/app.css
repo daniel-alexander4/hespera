@@ -3186,3 +3186,14 @@ code {
 .art-more-fields label { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--text-muted); font-size: 0.9rem; }
 .art-year { width: 6.5rem; }
 .art-select { width: auto; }
+
+/* Open Media → Webcams (webcams.html, webcam.html). The cards are the Park
+   Service's landscape stills; the live picture fills the width up to the
+   screen's height so a TV shows it whole. */
+.free-search .webcam-state { width: auto; flex: 0 0 auto; }
+.webcam-card .band-album-art { aspect-ratio: 16 / 10; }
+.webcam-card .band-album-art img { object-fit: cover; }
+.webcam-card .badge { margin-top: 0.35rem; }
+.webcam-view .webcam-park { color: var(--text-muted); margin-top: -0.25rem; }
+.webcam-live-wrap { margin: 1rem 0; }
+.webcam-live { display: block; max-width: 100%; max-height: max(50vh, calc(100vh - 19rem)); width: auto; height: auto; border-radius: 8px; background: var(--bg-deep); }

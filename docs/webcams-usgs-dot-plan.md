@@ -1,0 +1,95 @@
+# Plan: USGS volcano cameras and state DOT traffic cameras
+
+Two more sources for Open Media → Webcams (`internal/webcams`, shipped v0.76.0 with the National
+Park Service). Written 2026-12-09; not built. Facts are dated and marked **(checked)** where this
+session fetched them itself, **(probed)** where a research pass hit the endpoint and the result was not
+re-checked, **(unverified)** otherwise.
+
+## What every source must give
+
+The NPS build fixes the shape, and both new sources fit it without a new mechanism:
+
+- **A list fetched from a fixed host, kept on disk, refreshed weekly** (`webcamFile`), one file per
+  source (`webcams-<source>.json`).
+- **A still the browser loads from the camera's own host**, reloaded on a timer by `webcam.js`,
+  never fetched by the server. Every address goes through `webcams.ImageURL`.
+- **No live video in the app.** A camera that is only a stream is listed with a still and a link
+  off the TV, as NPS's are. (Caltrans also offers HLS for 2,307 cameras; playing it would be the
+  first live stream through `media_player.js` and is out of scope here.)
+
+## The change to the package
+
+`webcams.Cam` gains `Source` (`nps`, `usgs`, `caltrans`, …) and an optional `Image` (a live still
+known from the list itself, which USGS and Caltrans give, so their camera page needs no page read)
+and `Refresh` seconds. The handler keeps one `webcamState` per source; `/webcams` gains a **source
+row** (`?src=nps|volcanoes|traffic`, the Movies/Course source-row pattern), state and word filters
+stay. Ids are namespaced by source in URLs (`usgs:akunIsland-N`) and validated per source.
+
+## USGS volcano cameras
+
+- **List: the USGS mirror of the Ashcam API**, `https://avo-volcview.wr.usgs.gov/ashcam-api/webcamApi/webcams`,
+  no key, JSON. 466 cameras, 270 with images **(checked)**. Fresh ones: Alaska ~167, Hawaii ~29
+  (Kīlauea 15), Cascades ~23 **(probed)**. Yellowstone and California have no fresh cameras on
+  either list **(probed)**.
+- **Fields**: `webcamCode`, `webcamName`, `vName` (the volcano), `latitude`/`longitude`,
+  `hasImages`, `lastImageTimestamp`, `currentImageUrl` **(checked)**. No refresh field, no active
+  flag: Hespera lists a camera only with `hasImages` and a `lastImageTimestamp` inside the last 7
+  days, and refreshes at 60 s.
+- **Picture**: `…/ashcam-api/images/webcams/<code>/current.jpg`, one stable address refreshed in place
+  **(checked for the URL shape; refresh-in-place probed)**.
+- **Credit**: the mirror's `organization` is empty for every camera **(checked)**, while AVO's own
+  list (`avo.alaska.edu/ashcam-api/webcamApi/webcams`, 400 cameras) names FAA for 242, AVO 65, HVO 2,
+  YVO 2 **(checked)**. Many Alaska cameras are FAA weather cameras, not USGS's. So: take the list
+  from the mirror, take `organization` from AVO's list by `webcamCode` (one more request a week),
+  credit "U.S. Geological Survey" only where neither names someone else, and **drop FAA cameras**
+  unless Dan decides otherwise (their terms were not read). Drop `isPublic = N` (5 on AVO's list).
+- **Terms**: the API page says "freely available but designed to support USGS applications. No
+  guarantee of continuing support" **(probed)**. USGS's copyright page timed out twice; the
+  public-domain status of USGS images is **unverified** and has to be read before this ships.
+- **State filter** becomes a **volcano/region** filter for this source (Alaska, Hawaii, Cascades).
+
+## State DOT traffic cameras
+
+There is no national list. Each state is its own client, and the first build takes the states that
+need no key and publish a stable list.
+
+1. **Caltrans (California) first.** `https://cwwp2.dot.ca.gov/data/d<N>/cctv/cctvStatusD<NN>.json`,
+   N = 1–12, no key. District 4 alone: 779 cameras, 776 in service, each with
+   `imageData.static.currentImageURL` (a stable `.jpg`) and `currentImageUpdateFrequency` in minutes
+   **(checked)**. All twelve: 3,624 cameras **(probed)**. Twelve requests a week. The refresh uses
+   the camera's own frequency.
+2. **WSDOT (Washington) second.** The keyless KML/RSS feeds (`…/HighwayCameras/kml.aspx`) list 1,635
+   cameras with image URLs on `images.wsdot.wa.gov` **(probed)**. The REST JSON needs an access code
+   given for an email address — Dan's to request, not the app's.
+3. **AZ511, FL511 and 511GA** share one platform and one list shape. Their documented API needs a
+   per-state developer key from a registered account, throttled to 10 calls a minute **(probed)**.
+   The keyless list endpoints the sites' own maps use are undocumented and are **not** to be used.
+   A free key per state is Dan's to request; until then these three are out.
+4. **Oregon** needs a key from ODOT's portal; its static terms say only "All Rights Reserved"
+   **(probed)**. Out until the terms are read.
+5. **New York, Minnesota, Texas, Virginia**: no documented public list found **(probed)**. Out.
+
+Thousands of cameras change the list page: Traffic lists by **state, then route** (Caltrans gives
+`route`, `county`, `nearbyPlace`), never one flat grid of 3,600.
+
+**Terms**: none of the DOT pages read forbids display in a third-party app, but few were readable
+**(unverified)**. Each state's terms are read before its client ships, and each picture carries
+its agency's credit.
+
+## Decisions that are Dan's
+
+1. Whether FAA's weather cameras on AVO's list are in (default: out).
+2. Whether to request the per-state 511 keys (AZ, FL, GA) and a WSDOT access code — each is a sign-up
+   in his name.
+3. Whether Caltrans's HLS streams should play in the app later (a separate, larger change).
+
+## Build order
+
+1. `Cam.Source`, `Image`, `Refresh`; per-source state; the source row. NPS unchanged in behaviour.
+2. USGS volcano cameras, after the copyright page is read.
+3. Caltrans, after its terms are read.
+4. WSDOT through KML, then the keyed states as keys arrive.
+
+Each step: fixtures from a dated real response in `internal/webcams/testdata`, a fake fetcher in
+the handler tests, a live check on a throwaway instance in Chrome (pictures load and refresh), the
+`ImageURL` guard run over every address in the real list before it ships.

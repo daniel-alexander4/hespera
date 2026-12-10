@@ -1,0 +1,35 @@
+{{define "content"}}
+{{template "free-tabs" "webcams"}}
+{{/* One camera. A still camera's picture is loaded by the browser straight
+     from its host and reloaded every Refresh seconds (webcam.js); a live-video
+     camera plays only on nps.gov, which a TV can't come back from, so there it
+     shows the Park Service's still and says so. */}}
+<section class="webcam-view">
+  <h1 class="page-title">{{.Cam.Title}}</h1>
+  <p class="webcam-park">{{.Cam.Park}}{{if .Cam.States}} · {{.Cam.States}}{{end}}</p>
+  {{if .Live.Image}}
+  <figure class="webcam-live-wrap">
+    <img class="webcam-live" src="{{.Live.Image}}" alt="Live view: {{.Cam.Title}}" referrerpolicy="no-referrer"
+         data-webcam-live="{{.Live.Image}}" data-webcam-refresh="{{.Refresh}}" />
+    <p class="form-help webcam-missing" data-webcam-missing hidden>The camera didn't send a picture. It may be offline; Hespera keeps trying every minute.</p>
+    <figcaption class="form-help">Updates every minute. <span data-webcam-at></span></figcaption>
+  </figure>
+  {{else}}
+  {{if .Cam.Photo}}
+  <figure class="webcam-live-wrap">
+    <img class="webcam-live" src="{{.Cam.Photo}}" alt="" referrerpolicy="no-referrer" />
+  </figure>
+  {{end}}
+  {{if .LiveError}}
+  <p class="form-help">{{.LiveError}}</p>
+  {{else if or .Live.VideoID .Cam.Streaming}}
+  <p class="form-help">This camera is live video, which plays on the Park Service's site.</p>
+  {{else}}
+  <p class="form-help">The Park Service's page for this camera has no picture right now.</p>
+  {{end}}
+  {{end}}
+  {{if .Cam.Description}}<p>{{.Cam.Description}}</p>{{end}}
+  <p class="not-tv"><a class="btn btn-sm" href="{{.Cam.PageURL}}" target="_blank" rel="noopener noreferrer">This camera on nps.gov &#8599;</a></p>
+  <p class="form-help">Camera and picture: the U.S. National Park Service.</p>
+</section>
+{{end}}

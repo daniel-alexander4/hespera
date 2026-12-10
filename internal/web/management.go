@@ -237,6 +237,7 @@ var managedSettings = []settingSpec{
 	{Key: "fanarttv_api_key", Kind: kindSecret, Env: "HESPERA_FANARTTV_API_KEY", Bundled: config.EmbeddedFanartKey},
 	{Key: "audiodb_api_key", Kind: kindSecret, Env: "HESPERA_THEAUDIODB_API_KEY"},
 	{Key: "lastfm_api_key", Kind: kindSecret, Env: "HESPERA_LASTFM_API_KEY"},
+	{Key: "nps_api_key", Kind: kindSecret, Env: "HESPERA_NPS_API_KEY"},
 	{Key: "opensubtitles_api_key", Kind: kindSecret, Env: "HESPERA_OPENSUBTITLES_API_KEY", Bundled: config.EmbeddedOpenSubtitlesKey},
 	{Key: "opensubtitles_user_agent", Kind: kindString, Env: "HESPERA_OPENSUBTITLES_USER_AGENT", Default: "Hespera v1.0"},
 	{Key: "integrity_autorepair", Kind: kindToggle, OnStored: "", OffStored: "0"},

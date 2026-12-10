@@ -55,6 +55,7 @@ func (h *Handler) settings(w http.ResponseWriter, r *http.Request) {
 		fanCfg, fanSrc, fanMask := h.keyStatus(ctx, "fanarttv_api_key", h.cfg.FanartTVAPIKey, h.effectiveFanartKey(ctx))
 		adbCfg, adbSrc, adbMask := h.keyStatus(ctx, "audiodb_api_key", h.cfg.TheAudioDBAPIKey, h.effectiveAudioDBKey(ctx))
 		lfmCfg, lfmSrc, lfmMask := h.keyStatus(ctx, "lastfm_api_key", h.cfg.LastfmAPIKey, h.effectiveLastfmKey(ctx))
+		npsCfg, npsSrc, npsMask := h.keyStatus(ctx, "nps_api_key", h.cfg.NPSAPIKey, h.effectiveNPSKey(ctx))
 		osCfg, osSrc, osMask := h.keyStatus(ctx, "opensubtitles_api_key", h.cfg.OpenSubtitlesAPIKey, h.effectiveOpenSubtitlesKey(ctx))
 		// The mode picker follows the power button's render-gate rule: shown only
 		// on the machine's own screen, so a LAN device is never offered a control
@@ -83,6 +84,9 @@ func (h *Handler) settings(w http.ResponseWriter, r *http.Request) {
 			"LastfmConfigured":        lfmCfg,
 			"LastfmSource":            lfmSrc,
 			"LastfmMasked":            lfmMask,
+			"NPSConfigured":           npsCfg,
+			"NPSSource":               npsSrc,
+			"NPSMasked":               npsMask,
 			"OpenSubtitlesConfigured": osCfg,
 			"OpenSubtitlesSource":     osSrc,
 			"OpenSubtitlesMasked":     osMask,
@@ -144,7 +148,7 @@ func (h *Handler) settings(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/settings?open=integrations&saved=1&valid="+valid, http.StatusSeeOther)
 			return
 		}
-		for _, field := range []string{"fanarttv_api_key", "audiodb_api_key", "lastfm_api_key"} {
+		for _, field := range []string{"fanarttv_api_key", "audiodb_api_key", "lastfm_api_key", "nps_api_key"} {
 			if _, ok := r.Form[field]; ok {
 				if err := h.saveAPIKey(ctx, field, strings.TrimSpace(r.FormValue(field))); err != nil {
 					httpError(w, 500, "internal server error", "save api key failed", "handler", "settings", "err", err)
@@ -282,6 +286,19 @@ func (h *Handler) effectiveFanartKey(ctx context.Context) string {
 		return h.cfg.FanartTVAPIKey
 	}
 	return config.EmbeddedFanartKey
+}
+
+// effectiveNPSKey resolves the optional api.data.gov key Open Media →
+// Webcams asks the National Park Service with: the UI value, else the env
+// default. Empty means webcams.DemoKey, the shared key, which one busy address
+// exhausts (measured 2026-12-09: HTTP 429, a limit of 10).
+func (h *Handler) effectiveNPSKey(ctx context.Context) string {
+	var v string
+	_ = h.db.QueryRowContext(ctx, "SELECT value FROM app_settings WHERE key='nps_api_key'").Scan(&v)
+	if v = strings.TrimSpace(v); v != "" {
+		return v
+	}
+	return h.cfg.NPSAPIKey
 }
 
 func (h *Handler) effectiveAudioDBKey(ctx context.Context) string {

@@ -23,6 +23,7 @@ type Config struct {
 	OpenSubtitlesAPIKey    string
 	OpenSubtitlesUserAgent string
 	LastfmAPIKey           string
+	NPSAPIKey              string
 
 	FFmpegConcurrentLimit int
 	FFmpegAcquireTimeout  time.Duration
@@ -74,6 +75,7 @@ func FromEnv() Config {
 		OpenSubtitlesAPIKey:    getenv("HESPERA_OPENSUBTITLES_API_KEY", ""),
 		OpenSubtitlesUserAgent: getenv("HESPERA_OPENSUBTITLES_USER_AGENT", ""),
 		LastfmAPIKey:           getenv("HESPERA_LASTFM_API_KEY", ""),
+		NPSAPIKey:              getenv("HESPERA_NPS_API_KEY", ""),
 		FFmpegConcurrentLimit: parsePositiveIntDefault(
 			os.Getenv("HESPERA_FFMPEG_CONCURRENCY"), 4,
 		),

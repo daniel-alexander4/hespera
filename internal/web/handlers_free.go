@@ -13,8 +13,19 @@ type freeCollection struct {
 	Href   string
 }
 
-// Home is the collection's own page.
-func (c freeCollection) Home() string { return "/free/" + c.Key }
+// Home is the collection's own page. A live collection (webcams) adds
+// nothing and follows nothing, so it has no page of its own: its home is
+// its catalog.
+func (c freeCollection) Home() string {
+	if c.Live() {
+		return c.Href
+	}
+	return "/free/" + c.Key
+}
+
+// Live is whether the collection is watched where it is, with nothing added
+// or followed: Webcams.
+func (c freeCollection) Live() bool { return c.Key == "webcams" }
 
 // PodcastSource is the podcasts.source a streamed collection's shows carry
 // (old-time radio, concerts): it keeps nothing on disk, so its home is the
@@ -74,6 +85,8 @@ var freeSections = []freeSection{
 	{Title: "Watch", Items: []freeCollection{
 		{Key: "movies", Name: "Open movies", Source: "The Blender Foundation", Href: "/movies/free"},
 		{Key: "classic", Name: "Classic films", Source: "Public-domain features on the Internet Archive", Href: "/movies/free?src=classic"},
+		{Key: "soundies", Name: "Soundies", Source: "1940s jukebox music films and Snader Telescriptions", Href: "/tv/free?src=soundies"},
+		{Key: "webcams", Name: "Webcams", Source: "The National Park Service's live cameras", Href: webcamsPath},
 		{Key: "art", Name: "Museum art", Source: "The Art Institute of Chicago and The Met", Href: "/photos/art"},
 	}},
 }

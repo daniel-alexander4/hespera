@@ -25,6 +25,7 @@
 <nav class="subtabs" aria-label="{{.Col.Name}}">
   {{if .Col.Streamed}}
   <a class="subtab{{if eq $t "following"}} active{{end}}" href="{{.Col.Home}}"{{if eq $t "following"}} aria-current="page"{{end}}>Following</a>
+  {{else if .Col.Live}}
   {{else}}
   <a class="subtab{{if eq $t "recent"}} active{{end}}" href="{{.Col.Home}}"{{if eq $t "recent"}} aria-current="page"{{end}}>Recent</a>
   <a class="subtab{{if eq $t "added"}} active{{end}}" href="{{.Col.Home}}?tab=added"{{if eq $t "added"}} aria-current="page"{{end}}>Added</a>

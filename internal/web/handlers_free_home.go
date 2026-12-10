@@ -20,7 +20,7 @@ func freeKinds(key string) []string {
 		return []string{"books"}
 	case "audiobooks":
 		return []string{"audiobooks"}
-	case "ocw", "prelinger":
+	case "ocw", "prelinger", "soundies":
 		return []string{"tv"}
 	case "movies":
 		return []string{"movies"}
@@ -46,6 +46,10 @@ func (h *Handler) freeHome(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if col.Live() {
+		http.Redirect(w, r, col.Href, http.StatusFound)
 		return
 	}
 	ctx := r.Context()

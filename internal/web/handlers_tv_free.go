@@ -3,12 +3,13 @@ package web
 // TV → Free shows: college courses (MIT OpenCourseWare, found through the
 // Internet Archive's search of MIT's own uploads, and the fixed lists of
 // Open Yale Courses, Harvard CS50 and Stanford Engineering Everywhere) and the
-// Prelinger Archives' public-domain films (searched on the archive). Each
-// lands in the TV library as a local show (tvscan.KeepLocal): a course is a
-// show of its lectures (handlers_tv_courses.go), and every Prelinger film
-// joins one "Prelinger Archives" show ordered by year. Rules:
+// two sets of single films searched on the archive: the Prelinger Archives'
+// public-domain films and the public-domain Soundies. Each lands in the TV
+// library as a local show (tvscan.KeepLocal): a course is a show of its
+// lectures (handlers_tv_courses.go), and every film joins its set's one show
+// ("Prelinger Archives", "Soundies") ordered by year. Rules:
 // internal/ocw/CLAUDE.md, internal/opencourses/CLAUDE.md,
-// internal/prelinger/CLAUDE.md.
+// internal/prelinger/CLAUDE.md, internal/soundies/CLAUDE.md.
 //
 // Nothing here contacts anyone before the user opens the tab, and the fixed
 // lists' pages contact no one at all.
@@ -35,6 +36,7 @@ import (
 	"hespera/internal/opencourses"
 	"hespera/internal/pathguard"
 	"hespera/internal/prelinger"
+	"hespera/internal/soundies"
 	"hespera/internal/tvscan"
 )
 
@@ -51,7 +53,9 @@ const (
 )
 
 // ocwFetcher and prelingerFetcher are the seams between the handlers and
-// archive.org. Handler fields, so no test makes a live request.
+// archive.org. Handler fields, so no test makes a live request. A film set's
+// fetcher is a prelingerFetcher whatever the set: soundies.Film is
+// prelinger.Film.
 type ocwFetcher interface {
 	Search(ctx context.Context, q, sort string, n, page int) ([]ocw.Course, int, error)
 	Lookup(ctx context.Context, id string) (ocw.Course, bool, error)
@@ -78,6 +82,66 @@ func (h *Handler) prelingerClient() prelingerFetcher {
 		return h.prelingerSrc
 	}
 	return prelinger.NewClient("Hespera/" + h.version + " (+" + projectURL + ")")
+}
+
+func (h *Handler) soundiesClient() prelingerFetcher {
+	if h.soundiesSrc != nil {
+		return h.soundiesSrc
+	}
+	return soundies.NewClient("Hespera/" + h.version + " (+" + projectURL + ")")
+}
+
+// filmSet is one source of single films that each join one local show:
+// Prelinger's, and the Soundies. Its key is the ?src= value and the Open
+// Media collection both.
+type filmSet struct {
+	Key string
+	// Heading is the list's title; NotOne the refusal of an item outside the
+	// set's filter.
+	Heading, NotOne string
+	fetch           prelingerFetcher
+	pick            func(id string, files []iarchive.File) (iarchive.File, error)
+	// ShowName is the show every film joins; CoverID the archive item whose
+	// picture is its poster.
+	ShowName, CoverID string
+	MaxBytes          int64
+	// archiveAnd narrows "More on the Internet Archive" to a collection;
+	// without one, the set's whole filter joins the query.
+	archiveAnd, filter string
+}
+
+// ArchiveSearchURL is the archive's own search for q within the set.
+func (s filmSet) ArchiveSearchURL(q string) string {
+	v := url.Values{"query": {q}, "and[]": {s.archiveAnd}}
+	if s.archiveAnd == "" {
+		v = url.Values{"query": {strings.TrimSpace(q + " " + s.filter)}}
+	}
+	return "https://" + iarchive.Host + "/search?" + v.Encode()
+}
+
+// filmSetFor is the film set src names, ok=false for a course source.
+func (h *Handler) filmSetFor(src string) (filmSet, bool) {
+	switch src {
+	case "prelinger":
+		return filmSet{
+			Key: "prelinger", Heading: "Prelinger Archives",
+			NotOne:   "That isn't one of the Prelinger Archives' public-domain films.",
+			fetch:    h.prelingerClient(),
+			pick:     prelinger.PickFile,
+			ShowName: prelinger.ShowName, CoverID: prelinger.CollectionID,
+			MaxBytes: prelinger.MaxFilmBytes, archiveAnd: `collection:"prelinger"`,
+		}, true
+	case "soundies":
+		return filmSet{
+			Key: "soundies", Heading: "Soundies",
+			NotOne:   "That isn't one of the public-domain Soundies.",
+			fetch:    h.soundiesClient(),
+			pick:     func(_ string, files []iarchive.File) (iarchive.File, error) { return soundies.PickFile(files) },
+			ShowName: soundies.ShowName, CoverID: soundies.CoverID,
+			MaxBytes: soundies.MaxFilmBytes, filter: soundies.Filter,
+		}, true
+	}
+	return filmSet{}, false
 }
 
 // courseAdd is one course add's progress.
@@ -137,6 +201,8 @@ func courseSourceTabs() []courseSourceTab {
 
 type filmCard struct {
 	prelinger.Film
+	// Src is the film set, which the Add posts back.
+	Src                    string
 	InLibrary, Downloading bool
 	FileID                 int64
 	// Back is the page an Add returns to without JavaScript.
@@ -206,11 +272,12 @@ func sortCatalogCards(cards []catalogCard, key string, desc bool) {
 	})
 }
 
-// freeShowsSource reads ?src=: Prelinger, or one of the course sources (MIT
-// OpenCourseWare when it names neither).
+// freeShowsSource reads ?src=: a film set (Prelinger, Soundies), or one of
+// the course sources (MIT OpenCourseWare when it names none).
 func freeShowsSource(r *http.Request) string {
-	if r.FormValue("src") == "prelinger" {
-		return "prelinger"
+	switch src := r.FormValue("src"); src {
+	case "prelinger", "soundies":
+		return src
 	}
 	return courseSource(r)
 }
@@ -243,7 +310,8 @@ func (h *Handler) tvFree(w http.ResponseWriter, r *http.Request) {
 		"FreeTab": key,
 		"SaveTo":  openSaveTo(key, "tv"),
 	}
-	if src != "prelinger" {
+	set, isFilm := h.filmSetFor(src)
+	if !isFilm {
 		data["CourseSources"] = courseSourceTabs()
 	}
 	if !hasLib {
@@ -269,7 +337,7 @@ func (h *Handler) tvFree(w http.ResponseWriter, r *http.Request) {
 		q = ""
 	}
 	cols := ocwCols
-	if src == "prelinger" {
+	if isFilm {
 		cols = prelingerCols
 	}
 	fl := newFreeList(w, r, cols, "")
@@ -289,13 +357,14 @@ func (h *Handler) tvFree(w http.ResponseWriter, r *http.Request) {
 		data["ArchiveSearchURL"] = "https://" + iarchive.Host + "/search?" + url.Values{"query": {q}, "and[]": {`uploader:"ocw-prod@mit.edu"`}}.Encode()
 	} else {
 		var films []prelinger.Film
-		films, total, err = h.prelingerClient().Search(sctx, q, order, listPageSize, page)
+		films, total, err = set.fetch.Search(sctx, q, order, listPageSize, page)
 		cards := h.filmCards(ctx, lib, films)
 		for i := range cards {
-			cards[i].Back = back
+			cards[i].Back, cards[i].Src = back, src
 		}
 		data["Films"] = cards
-		data["ArchiveSearchURL"] = "https://" + iarchive.Host + "/search?" + url.Values{"query": {q}, "and[]": {`collection:"prelinger"`}}.Encode()
+		data["FilmHeading"] = set.Heading
+		data["ArchiveSearchURL"] = set.ArchiveSearchURL(q)
 	}
 	if err != nil {
 		slog.Warn("free shows search failed", "src", src, "err", err)
@@ -373,7 +442,7 @@ func courseDir(lib bookLibrary, c ocw.Course) (string, error) {
 	return dir, nil
 }
 
-// filmDestination is <Archive films library>/<Year> - <Title> [<id>].mp4.
+// filmDestination is <film set's library>/<Year> - <Title> [<id>].mp4.
 func filmDestination(lib bookLibrary, f prelinger.Film) (string, error) {
 	if !iarchive.ValidID(f.ID) {
 		return "", errors.New("not an Internet Archive identifier")
@@ -423,10 +492,11 @@ func tvFreeBack(back, msg string) string {
 }
 
 // tvFreeCollection is the Open Media collection a Free shows source adds to:
-// Prelinger's films, or College courses for every course source.
+// a film set's own, or College courses for every course source.
 func tvFreeCollection(src string) string {
-	if src == "prelinger" {
-		return "prelinger"
+	switch src {
+	case "prelinger", "soundies":
+		return src
 	}
 	return "ocw"
 }
@@ -477,7 +547,15 @@ func (h *Handler) tvFreeFilmAdd(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	res, code := h.addFilm(r.Context(), strings.TrimSpace(r.FormValue("id")))
+	// No src is Prelinger's: the form had none before Soundies.
+	src := r.FormValue("src")
+	if src == "" {
+		src = "prelinger"
+	}
+	res, code := addResult{Message: "That isn't one of the film collections."}, http.StatusNotFound
+	if set, ok := h.filmSetFor(src); ok {
+		res, code = h.addFilm(r.Context(), set, strings.TrimSpace(r.FormValue("id")))
+	}
 	if requestWantsJSON(r) {
 		writeJSON(w, code, res)
 		return
@@ -485,24 +563,24 @@ func (h *Handler) tvFreeFilmAdd(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, tvFreeBack(r.FormValue("back"), res.Message), http.StatusSeeOther)
 }
 
-// addFilm downloads one Prelinger film, scans it and keeps it in the
-// Prelinger Archives show. A film is small enough for the request to wait.
-func (h *Handler) addFilm(ctx context.Context, id string) (addResult, int) {
+// addFilm downloads one of a film set's films, scans it and keeps it in the
+// set's show. A film is small enough for the request to wait.
+func (h *Handler) addFilm(ctx context.Context, set filmSet, id string) (addResult, int) {
 	fail := func(code int, msg string) (addResult, int) { return addResult{Message: msg}, code }
 	lctx, cancel := context.WithTimeout(ctx, freeShowsSearchTimeout)
-	f, ok, err := h.prelingerClient().Lookup(lctx, id)
+	f, ok, err := set.fetch.Lookup(lctx, id)
 	cancel()
 	if err != nil {
 		slog.Warn("film add: lookup failed", "id", id, "err", err)
 		return fail(http.StatusBadGateway, "The Internet Archive didn't answer. Try again in a moment.")
 	}
 	if !ok {
-		return fail(http.StatusNotFound, "That isn't one of the Prelinger Archives' public-domain films.")
+		return fail(http.StatusNotFound, set.NotOne)
 	}
-	lib, err := h.ensureOpenLibrary(ctx, "prelinger", "tv")
+	lib, err := h.ensureOpenLibrary(ctx, set.Key, "tv")
 	if err != nil {
-		slog.Error("film add: archive films library", "err", err)
-		return fail(http.StatusInternalServerError, "Couldn't make the Archive films library: "+err.Error())
+		slog.Error("film add: library", "set", set.Key, "err", err)
+		return fail(http.StatusInternalServerError, "Couldn't make the library: "+err.Error())
 	}
 	dst, err := filmDestination(lib, f)
 	if err != nil {
@@ -518,7 +596,7 @@ func (h *Handler) addFilm(ctx context.Context, id string) (addResult, int) {
 		if !h.claimFreeAdd(dst) {
 			return fail(http.StatusConflict, "This film is already being added.")
 		}
-		err := h.downloadFilm(dctx, f, dst)
+		err := h.downloadFilm(dctx, set, f, dst)
 		h.releaseFreeAdd(dst)
 		if err != nil {
 			slog.Warn("film add", "id", f.ID, "outcome", "failed", "err", err)
@@ -533,22 +611,22 @@ func (h *Handler) addFilm(ctx context.Context, id string) (addResult, int) {
 		slog.Warn("film add: scan failed", "id", f.ID, "err", err)
 		return fail(http.StatusInternalServerError, "The film was saved but couldn't be added to the library: "+err.Error())
 	}
-	if _, err := tvscan.KeepLocal(dctx, h.db, prelinger.ShowName, []int64{fileID}); err != nil && !errors.Is(err, tvscan.ErrNothingToKeep) {
+	if _, err := tvscan.KeepLocal(dctx, h.db, set.ShowName, []int64{fileID}); err != nil && !errors.Is(err, tvscan.ErrNothingToKeep) {
 		slog.Warn("film add: keep failed", "id", f.ID, "err", err)
 		return fail(http.StatusInternalServerError, "The film was saved but couldn't be added to the show: "+err.Error())
 	}
-	// Every film joins one show, so its poster is the collection's picture.
-	h.saveLocalPoster(dctx, h.localShowNamed(dctx, prelinger.ShowName), prelinger.CollectionID)
+	// Every film joins one show, so its poster is the set's picture.
+	h.saveLocalPoster(dctx, h.localShowNamed(dctx, set.ShowName), set.CoverID)
 	if _, err := h.EnqueueLibraryScan(dctx, lib.ID, "user"); err != nil {
 		slog.Warn("film add: library scan failed to enqueue", "library_id", lib.ID, "err", err)
 	}
-	slog.Info("film add", "id", f.ID, "outcome", state, "library_id", lib.ID, "tv_file_id", fileID)
+	slog.Info("film add", "set", set.Key, "id", f.ID, "outcome", state, "library_id", lib.ID, "tv_file_id", fileID)
 	return addResult{OK: true, State: state, BookID: fileID, Href: "/tv/player?file=" + strconv.FormatInt(fileID, 10)}, http.StatusOK
 }
 
 // downloadFilm downloads f's playable copy into a hidden folder beside dst,
 // checks it against the archive's checksum, and renames it into place.
-func (h *Handler) downloadFilm(ctx context.Context, f prelinger.Film, dst string) error {
+func (h *Handler) downloadFilm(ctx context.Context, set filmSet, f prelinger.Film, dst string) error {
 	dir := filepath.Dir(dst)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -557,12 +635,12 @@ func (h *Handler) downloadFilm(ctx context.Context, f prelinger.Film, dst string
 		return errors.New("the library folder leads outside your media folder")
 	}
 	sweepStaleDownloads(dir)
-	src := h.prelingerClient()
+	src := set.fetch
 	files, err := src.Files(ctx, f.ID)
 	if err != nil {
 		return err
 	}
-	file, err := prelinger.PickFile(f.ID, files)
+	file, err := set.pick(f.ID, files)
 	if err != nil {
 		return err
 	}
@@ -572,7 +650,7 @@ func (h *Handler) downloadFilm(ctx context.Context, f prelinger.Film, dst string
 	}
 	defer os.RemoveAll(tmp)
 	part := filepath.Join(tmp, "film.mp4")
-	if err := downloadChecked(ctx, src, f.ID, file, part, prelinger.MaxFilmBytes); err != nil {
+	if err := downloadChecked(ctx, src, f.ID, file, part, set.MaxBytes); err != nil {
 		return err
 	}
 	if _, err := os.Stat(dst); err == nil {

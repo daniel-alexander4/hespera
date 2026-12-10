@@ -38,8 +38,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   movies** adds the Blender Foundation's open movies and old feature films
   marked public domain on the Internet Archive in one press each, **Free
   shows** adds whole courses from MIT OpenCourseWare, Open Yale Courses,
-  Harvard's CS50 and Stanford Engineering Everywhere, and Prelinger Archives
-  films, and
+  Harvard's CS50 and Stanford Engineering Everywhere, Prelinger Archives
+  films and the 1940s Soundies music films, and
   video TMDB doesn't know (a lecture series, your own films) can be kept as a
   **local show**.
 - **Photos** — a capture-date timeline built from EXIF (with a folders view
@@ -735,11 +735,12 @@ listen** has Project Gutenberg's books, LibriVox's audiobooks, Open Yale's
 lectures as audio, free comics, old-time radio and live concerts from the
 Live Music Archive.
 **Watch** has the Blender Foundation's open movies, classic films from the
-Internet Archive, and museum art from the Art Institute of Chicago and The Met. Each collection has its own page with three tabs: **Recent**
+Internet Archive, Soundies, museum art from the Art Institute of Chicago and The Met, and
+the National Park Service's webcams. Each collection has its own page with three tabs: **Recent**
 (what you watched, read or added lately), **Added** (everything you have added
 from it) and **Browse** (the catalog, where you add more). Old-time radio and
 Concerts have **Following** instead of the first two, since they stream and
-keep nothing.
+keep nothing. Webcams has only its list.
 
 What you add is saved in a folder named `Open Media` inside your media folder,
 one folder per collection (`Open Media/Free Books`, `Open Media/College
@@ -981,6 +982,19 @@ after another (a page of the Art Institute's 60 took about half a minute).
 **Delete** in the viewer removes a work you added, and its card on the museum's
 page offers Add again. Nothing reaches either museum until you press Set up.
 
+### Webcams from the National Park Service
+
+**Webcams** lists the National Park Service's live cameras, about 240 of them,
+which you can narrow by state or search by camera, park or what the camera
+shows. A camera's page shows its picture and fetches a new one every minute
+while you watch, straight from the camera's own server; nothing is downloaded or
+kept. About thirty-five cameras are live video, which plays only on the Park
+Service's site, so their page shows a still and a link (not on the TV). The list
+is asked for the first time you open the page and refreshed once a week.
+Without a key of your own Hespera uses the Park Service's shared demo key,
+which runs out when many people use it from one address; a free key from
+api.data.gov, entered in Settings → Integrations, avoids that.
+
 ### Slideshow
 
 **Slideshow** on Home Media plays the pictures of the list you're looking at
@@ -1012,10 +1026,10 @@ details, and otherwise works like any other: it resumes, appears in Continue
 Watching, and Up Next plays the next episode. Files added to the folder later
 appear on the review page again; keeping them adds them to the same show.
 
-### Free shows: college courses and the Prelinger Archives
+### Free shows: college courses, the Prelinger Archives and Soundies
 
 TV has two tabs, **My shows** and **Free shows**. Free shows has college
-courses, from four schools, and the Prelinger Archives' films.
+courses, from four schools, the Prelinger Archives' films and Soundies.
 
 **MIT OpenCourseWare** is read from the Internet Archive and searched by title
 page by page. It lists the course videos MIT itself uploaded there (under
@@ -1053,6 +1067,13 @@ collection: advertising, educational, industrial and amateur films. **Add**
 downloads the film's H.264 copy, checks it the same way and saves it as
 `Open Media/Archive Films/<Year> - <Title> [<id>].mp4`. Every film joins one
 show, Prelinger Archives, where they list by year.
+
+**Soundies** were three-minute music films made for jukeboxes in the 1940s,
+and Snader Telescriptions the ones made for television after them. The page
+lists the 41 the Internet Archive holds marked public domain (most of them
+labelled by the Prelinger Archives). **Add** downloads the film's playable copy,
+checks it, and saves it as `Open Media/Soundies/<Year> - <Title> [<id>].mp4`.
+Every film joins one show, Soundies, where they list by year.
 
 **Set up** makes the collection's folder under `Open Media`. An add carries on
 if you leave the page.
@@ -1282,6 +1303,7 @@ the rest — all `HESPERA_`-prefixed:
 | `HESPERA_FANARTTV_API_KEY` | bundled | fanart.tv key — artist image backfill. Releases ship a shared project key; set your own **personal** key for faster new-artwork access |
 | `HESPERA_THEAUDIODB_API_KEY` | | Optional TheAudioDB key — artist bio/image backfill (user-supplied) |
 | `HESPERA_LASTFM_API_KEY` | | Optional Last.fm key — popularity blend for shuffles (user-supplied) |
+| `HESPERA_NPS_API_KEY` | | Optional api.data.gov key for Webcams (user-supplied; without one Hespera uses the shared demo key) |
 | `HESPERA_OPENSUBTITLES_API_KEY` | bundled | OpenSubtitles consumer key — on-demand subtitle search. Releases ship a bundled consumer key (5 downloads/day per IP) |
 | `HESPERA_OPENSUBTITLES_USER_AGENT` | `Hespera v1.0` | OpenSubtitles consumer UA, formatted `AppName vX.Y` |
 | `HESPERA_LOG_LEVEL` | `info` | Log level (`debug`/`info`/`warn`/`error`). Per-request access logs are emitted at `debug`; the default `info` keeps request serving off the log path. Set `debug` to see per-request logs |
