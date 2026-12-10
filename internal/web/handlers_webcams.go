@@ -55,7 +55,16 @@ func (h *Handler) webcamClient(ctx context.Context) webcamFetcher {
 	if h.webcamSrc != nil {
 		return h.webcamSrc
 	}
-	return webcams.NewClient("Hespera/"+h.version+" (+"+projectURL+")", h.effectiveNPSKey(ctx))
+	return webcams.NewClient(npsUserAgent(h.version), h.effectiveNPSKey(ctx))
+}
+
+// npsUserAgent is the User-Agent the Park Service is sent: the name and
+// version only. Its servers answer 403 to any User-Agent holding
+// "daniel-alexander4", the project URL's owner (measured 2026-12-10, a good
+// key: "Hespera (hespera)" 200, "Hespera (daniel-alexander4)" 403), so the
+// project URL the other clients carry would refuse every list request.
+func npsUserAgent(version string) string {
+	return "Hespera/" + version
 }
 
 func (h *Handler) weatherCamClient() weatherCamFetcher {

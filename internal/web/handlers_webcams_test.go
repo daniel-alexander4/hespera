@@ -396,3 +396,9 @@ func TestWebcamsDontRefreshWhileTheParkServiceSaysWait(t *testing.T) {
 		t.Fatalf("asked %d times (refreshing %v) while waiting", calls, refreshing)
 	}
 }
+
+func TestNPSUserAgentLeavesOutTheProjectURL(t *testing.T) {
+	if got := npsUserAgent("0.77.2"); got != "Hespera/0.77.2" || strings.Contains(got, "daniel-alexander4") {
+		t.Fatalf("User-Agent %q", got)
+	}
+}
