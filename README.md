@@ -985,7 +985,7 @@ page offers Add again. Nothing reaches either museum until you press Set up.
 
 ### Webcams
 
-**Webcams** has six lists, one tab each. **National parks** is the National Park Service's live cameras, about 240 of them,
+**Webcams** has six lists: five tabs, and the FAA's weather cameras as a folder inside the parks' Alaska folder. **National parks** is the National Park Service's live cameras, about 240 of them,
 in a folder for each state and territory (a park that spans two states is in
 both, and cameras the Park Service gives no state are under Other). A search by
 camera, park or what the camera shows looks in every folder. A camera's page shows its picture and fetches a new one every minute
@@ -997,7 +997,7 @@ Without a key of your own Hespera uses the Park Service's shared demo key,
 which runs out when many people use it from one address; a free key from
 api.data.gov, entered in Settings → Integrations, avoids that.
 
-**Alaska weather** is the FAA's weather cameras at Alaska's airports and mountain
+**FAA weather**, a folder inside National parks → Alaska, is the FAA's weather cameras at Alaska's airports and mountain
 passes, about 120 of them, most places with four cameras looking different ways.
 It opens on a folder for each place; a search by place or nearby volcano looks in all of them. Hespera reads the
 list from the Alaska Volcano Observatory, which keeps a copy of each camera's

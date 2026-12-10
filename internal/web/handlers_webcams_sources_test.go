@@ -63,8 +63,9 @@ func withCamLists(h *Handler) map[string]*fakeCamList {
 	return fakes
 }
 
-// Every source has a tab on every source's page, and each page asks only
-// its own source.
+// Every source with a tab has it on every source's page, and each page asks
+// only its own source. A source kept in another's folder has no tab, and its
+// pages mark its parent's tab.
 func TestWebcamSourceTabs(t *testing.T) {
 	h, nps := newWebcamsHandler(t, t.TempDir())
 	withWeatherCams(h)
@@ -75,12 +76,21 @@ func TestWebcamSourceTabs(t *testing.T) {
 			t.Fatalf("%s answered %d", src.Key, code)
 		}
 		for _, other := range webcamSources {
-			if !strings.Contains(body, `href="`+strings.ReplaceAll(other.href(), "&", "&amp;")+`"`) {
-				t.Fatalf("%s's page has no tab for %s", src.Key, other.Key)
+			tab := `class="subtab"`
+			if other == src || other == src.parent() {
+				tab = `class="subtab active"`
+			}
+			tab += ` href="` + strings.ReplaceAll(other.href(), "&", "&amp;") + `"`
+			if got := strings.Contains(body, tab); got != (other.underKey == "") {
+				t.Fatalf("%s's page: tab for %s shown %v", src.Key, other.Key, got)
 			}
 		}
-		if !strings.Contains(body, `aria-current="page">`+src.Name) {
-			t.Fatalf("%s's tab isn't marked current", src.Key)
+		cur := src
+		if p := src.parent(); p != nil {
+			cur = p
+		}
+		if !strings.Contains(body, `aria-current="page">`+cur.Name) {
+			t.Fatalf("%s's page doesn't mark %s's tab", src.Key, cur.Key)
 		}
 	}
 	if nps.listCalls != 1 {
@@ -155,5 +165,15 @@ func TestRoadCams(t *testing.T) {
 	// An id from another state is not this state's.
 	if code, _ := getPage(t, h, "/webcams/view?src=wa&id=497"); code != http.StatusNotFound {
 		t.Fatalf("a foreign id answered %d", code)
+	}
+}
+
+// WSDOT grants display on condition of its own attribution wording
+// ("Use of travel information", read 2026-12-10), so the page says exactly that.
+func TestWSDOTAttribution(t *testing.T) {
+	h, _ := newWebcamsHandler(t, t.TempDir())
+	withCamLists(h)
+	if _, body := getPage(t, h, "/webcams?src=wa"); !strings.Contains(body, "Camera image provided by WSDOT.") {
+		t.Fatal("the Washington page doesn't carry WSDOT's attribution")
 	}
 }

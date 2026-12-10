@@ -267,7 +267,8 @@ func TestWeatherCamsListByPlace(t *testing.T) {
 	wf := withWeatherCams(h)
 	_, body := getPage(t, h, "/webcams?src=weather")
 	for _, want := range []string{"3 cameras in 2 places", `href="/webcams?place=Homer&amp;src=weather"`, ">Anchor Point<",
-		"FAA WeatherCams", `aria-current="page">Alaska weather`} {
+		"FAA WeatherCams", `aria-current="page">National parks`, `>FAA weather <`,
+		`<a href="/webcams?state=AK">Alaska</a>`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %q", want)
 		}
@@ -289,10 +290,22 @@ func TestWeatherCamsListByPlace(t *testing.T) {
 	if wf.calls != 1 {
 		t.Fatalf("the list was asked %d times", wf.calls)
 	}
-	// The parks' page still shows only the parks, with both tabs.
+	// The weather cameras have no tab: the parks' page shows only the parks,
+	// and their folder is in the parks' Alaska folder, with its count.
 	if _, body = getPage(t, h, "/webcams"); !strings.Contains(body, ">Texas<") || strings.Contains(body, "Anchor Point") ||
-		!strings.Contains(body, `href="/webcams?src=weather"`) {
+		strings.Contains(body, `href="/webcams?src=weather"`) || strings.Contains(body, ">FAA weather<") {
 		t.Fatal("the parks' page changed")
+	}
+	_, body = getPage(t, h, "/webcams?state=AK")
+	if !strings.Contains(body, `href="/webcams?src=weather"`) || !strings.Contains(body, ">FAA weather<") || !strings.Contains(body, "3 cameras") ||
+		!strings.Contains(body, "Brooks Falls Bearcam") {
+		t.Fatal("the Alaska folder doesn't hold the FAA weather folder beside its parks")
+	}
+	if _, body = getPage(t, h, "/webcams?state=TX"); strings.Contains(body, `href="/webcams?src=weather"`) {
+		t.Fatal("the FAA weather folder is in Texas")
+	}
+	if wf.calls != 1 {
+		t.Fatalf("the list was asked %d times", wf.calls)
 	}
 	if code, _ := getPage(t, h, "/webcams?src=nope"); code != http.StatusNotFound {
 		t.Fatalf("an unknown source answered %d", code)
@@ -310,7 +323,8 @@ func TestWeatherCamPageShowsTheListedPicture(t *testing.T) {
 	}
 	for _, want := range []string{`data-webcam-live="https://avo.alaska.edu/ashcam-api/images/anchorPoint-W/current.jpg"`,
 		`data-webcam-refresh="120"`, "Updates every two minutes.", "Near Iliamna volcano.", "Not for flight planning", `href="/webcams?src=weather"`,
-		`<a href="/webcams?place=Anchor&#43;Point&amp;src=weather">Anchor Point</a>`, "FAA WeatherCams"} {
+		`<a href="/webcams?place=Anchor&#43;Point&amp;src=weather">Anchor Point</a>`, "FAA WeatherCams",
+		`<a href="/webcams?state=AK">Alaska</a>`, `<a href="/webcams?src=weather">FAA weather</a>`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %q", want)
 		}
@@ -451,5 +465,20 @@ func TestWebcamFoldersForTwoStatesAndNone(t *testing.T) {
 	_, body = getPage(t, h, "/webcams/view?id="+camNone)
 	if !strings.Contains(body, `<a href="/webcams?state=other">Other</a>`) {
 		t.Fatal("a camera with no state doesn't climb to Other")
+	}
+}
+
+// While the Park Service refuses its list, the parks' page still opens the FAA
+// weather folder it holds, so those cameras never wait on the parks.
+func TestWeatherFolderReachableWhileParksAreBusy(t *testing.T) {
+	h, f := newWebcamsHandler(t, t.TempDir())
+	f.busy, f.busyWait = true, time.Hour
+	withWeatherCams(h)
+	_, body := getPage(t, h, "/webcams")
+	if !strings.Contains(body, "an hour") || !strings.Contains(body, `href="/webcams?src=weather"`) || !strings.Contains(body, "3 cameras") {
+		t.Fatal("the FAA weather folder isn't offered while the parks are busy")
+	}
+	if code, body := getPage(t, h, "/webcams?src=weather"); code != http.StatusOK || !strings.Contains(body, "3 cameras in 2 places") {
+		t.Fatalf("the weather cameras waited on the parks (%d)", code)
 	}
 }

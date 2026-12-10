@@ -124,6 +124,69 @@ type webcamSource struct {
 	list                       func(h *Handler, ctx context.Context) ([]webcams.Cam, error)
 	// live reads a camera's page for its picture; nil when the list names it.
 	live func(h *Handler, ctx context.Context, id string) (webcams.Live, error)
+	// underKey and underGroup put a source inside another source's folder
+	// instead of on a tab of its own: the FAA's weather cameras are a folder
+	// in the parks' Alaska folder (Dan, 2026-12-10).
+	underKey, underGroup string
+}
+
+// parent is the source whose folder holds s, nil for a source with its own tab.
+func (s *webcamSource) parent() *webcamSource {
+	if s.underKey == "" {
+		return nil
+	}
+	return webcamSourceFor(s.underKey)
+}
+
+// rootCrumbs are the crumbs above s's own list: Open Media for a tab, and
+// for a source in another's folder, that tab and that folder too.
+func (s *webcamSource) rootCrumbs() []crumb {
+	if p := s.parent(); p != nil {
+		return []crumb{bcHome, bcFree, {"Webcams", p.href()}, {p.folderName(s.underGroup), p.folderHref(s.underGroup)}}
+	}
+	return []crumb{bcHome, bcFree}
+}
+
+// homeCrumb is s's own list.
+func (s *webcamSource) homeCrumb() crumb {
+	if s.parent() != nil {
+		return crumb{s.Name, s.href()}
+	}
+	return crumb{"Webcams", s.href()}
+}
+
+// heading is the title over s's folders.
+func (s *webcamSource) heading() string {
+	if s.parent() != nil {
+		return s.Name
+	}
+	return "Webcams"
+}
+
+// subFolders are the sources kept in src's folder group ("" → every folder),
+// each a folder card: its count and first still from its own list, or a bare
+// card when that list can't be had.
+func (h *Handler) subFolders(ctx context.Context, src *webcamSource, group string) []webcamFolder {
+	var out []webcamFolder
+	for _, s := range webcamSources {
+		if s.underKey != src.Key || (group != "" && !strings.EqualFold(s.underGroup, group)) {
+			continue
+		}
+		f := webcamFolder{Code: s.Key, Name: s.Name, Href: s.href()}
+		if cams, err := h.webcamCams(ctx, s); err == nil {
+			f.Count = len(cams)
+			for _, c := range cams {
+				if c.Photo != "" {
+					f.Photo = c.Photo
+					break
+				}
+			}
+		} else {
+			slog.Warn("webcams: list failed", "src", s.Key, "err", err)
+		}
+		out = append(out, f)
+	}
+	return out
 }
 
 var webcamSources = []*webcamSource{
@@ -145,7 +208,8 @@ var webcamSources = []*webcamSource{
 		},
 	},
 	{
-		Key: "weather", Name: "Alaska weather", file: "webcams-weather.json",
+		Key: "weather", Name: "FAA weather", file: "webcams-weather.json",
+		underKey: "nps", underGroup: "AK",
 		// A camera listed is one with a picture in the last week, so the
 		// list is re-read daily; the cameras send a picture about every ten
 		// minutes (measured 2026-12-10), so a two-minute reload misses little.
@@ -177,13 +241,13 @@ var webcamSources = []*webcamSource{
 		noAnswer:    "The U.S. Geological Survey, which lists these cameras, didn't answer. Try again in a moment.",
 		list:        listFrom("volcanoes", func(ua string) camLister { return webcams.NewUSGSClient(ua) }),
 	},
-	roadSource("ca", "California roads", "Caltrans's traffic cameras across California", "Caltrans",
+	roadSource("ca", "California roads", "Caltrans's traffic cameras across California", "Cameras and pictures: Caltrans.",
 		"Caltrans QuickMap", "Caltrans didn't answer. Try again in a moment.",
 		func(ua string) camLister { return webcams.NewCaltransClient(ua) }),
-	roadSource("or", "Oregon roads", "Oregon's traffic cameras on TripCheck, the state's own and those cities and counties share there", "the Oregon Department of Transportation's TripCheck, with the cities and counties that share cameras there",
+	roadSource("or", "Oregon roads", "Oregon's traffic cameras on TripCheck, the state's own and those cities and counties share there", "Cameras and pictures: the Oregon Department of Transportation's TripCheck, with the cities and counties that share cameras there.",
 		"TripCheck", "Oregon's TripCheck didn't answer. Try again in a moment.",
 		func(ua string) camLister { return webcams.NewTripCheckClient(ua) }),
-	roadSource("wa", "Washington roads", "The Washington State Department of Transportation's traffic and pass cameras", "the Washington State Department of Transportation",
+	roadSource("wa", "Washington roads", "The Washington State Department of Transportation's traffic and pass cameras", "Camera image provided by WSDOT.",
 		"WSDOT cameras", "WSDOT didn't answer. Try again in a moment.",
 		func(ua string) camLister { return webcams.NewWSDOTClient(ua) }),
 }
@@ -210,7 +274,7 @@ func roadSource(key, name, what, credit, pageLink, noAnswer string, real func(ua
 		groups: camGroup, groupName: sameName, groupLess: webcams.RoadLess,
 		Placeholder: "Search by road or place",
 		Intro:       what + ", by road. A camera's picture updates every two minutes while you watch it; nothing is downloaded.",
-		Credit:      "Cameras and pictures: " + credit + ".",
+		Credit:      credit,
 		PageLink:    pageLink,
 		noAnswer:    noAnswer,
 		list:        listFrom(key, real),
@@ -541,7 +605,10 @@ type webcamTab struct {
 func webcamTabs(cur *webcamSource) []webcamTab {
 	out := make([]webcamTab, 0, len(webcamSources))
 	for _, s := range webcamSources {
-		out = append(out, webcamTab{Key: s.Key, Name: s.Name, Href: s.href(), On: s == cur})
+		if s.underKey != "" {
+			continue // its folder is in another tab's list
+		}
+		out = append(out, webcamTab{Key: s.Key, Name: s.Name, Href: s.href(), On: s == cur || cur.parent() == s})
 	}
 	return out
 }
@@ -566,8 +633,9 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	asked := strings.TrimSpace(r.URL.Query().Get(src.groupParam))
 	data := map[string]any{
-		"Breadcrumb": []crumb{bcHome, bcFree},
+		"Breadcrumb": src.rootCrumbs(),
 		"Title":      "Webcams",
+		"Heading":    src.heading(),
 		"Q":          q,
 		"Source":     src,
 		"Tabs":       webcamTabs(src),
@@ -579,6 +647,8 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		slog.Warn("webcams: list failed", "src", src.Key, "err", err)
 		data["ListError"] = webcamListError(src, err)
+		// A folder kept inside this list stays reachable when the list isn't.
+		data["SubFolders"] = h.subFolders(ctx, src, "")
 		h.render(w, "webcams.html", data)
 		return
 	}
@@ -589,7 +659,10 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if group != "" || q != "" {
 		// Inside a folder, or a search across them: Back climbs to the folders.
-		data["Breadcrumb"] = []crumb{bcHome, bcFree, {"Webcams", src.href()}}
+		data["Breadcrumb"] = append(src.rootCrumbs(), src.homeCrumb())
+	}
+	if group != "" && q == "" {
+		data["SubFolders"] = h.subFolders(ctx, src, group)
 	}
 	if group == "" && q == "" {
 		data["Folders"] = webcamFolders(src, cams)
@@ -687,7 +760,7 @@ func (h *Handler) webcamView(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data := map[string]any{
-		"Breadcrumb": []crumb{bcHome, bcFree, {"Webcams", src.href()}, {src.folderName(folder), src.folderHref(folder)}},
+		"Breadcrumb": append(src.rootCrumbs(), src.homeCrumb(), crumb{src.folderName(folder), src.folderHref(folder)}),
 		"Title":      cam.Title,
 		"Cam":        cam,
 		"Source":     src,
