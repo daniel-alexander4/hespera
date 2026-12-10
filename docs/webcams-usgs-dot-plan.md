@@ -41,12 +41,32 @@ stay. Ids are namespaced by source in URLs (`usgs:akunIsland-N`) and validated p
   list (`avo.alaska.edu/ashcam-api/webcamApi/webcams`, 400 cameras) names FAA for 242, AVO 65, HVO 2,
   YVO 2 **(checked)**. Many Alaska cameras are FAA weather cameras, not USGS's. So: take the list
   from the mirror, take `organization` from AVO's list by `webcamCode` (one more request a week),
-  credit "U.S. Geological Survey" only where neither names someone else, and **drop FAA cameras**
-  unless Dan decides otherwise (their terms were not read). Drop `isPublic = N` (5 on AVO's list).
+  credit "U.S. Geological Survey" only where neither names someone else, and **keep FAA cameras out
+  of the volcano source**: they become their own source, below. Drop `isPublic = N` (5 on AVO's list).
 - **Terms**: the API page says "freely available but designed to support USGS applications. No
   guarantee of continuing support" **(probed)**. USGS's copyright page timed out twice; the
   public-domain status of USGS images is **unverified** and has to be read before this ships.
 - **State filter** becomes a **volcano/region** filter for this source (Alaska, Hawaii, Cascades).
+
+## Alaska weather cameras (the FAA's)
+
+Dan, 2026-12-10: a separate source, not mixed into the volcanoes.
+
+- **What they are**: the FAA's WeatherCams at Alaska airports and passes, for pilots. AVO's list names
+  FAA for 242 cameras; 123 had a picture in the last 7 days and 119 in the last day, and 35 are tied
+  to a volcano **(measured 2026-12-10)**. Names are places and directions ("Anchor Point - N").
+- **List and picture**: AVO's list (`avo.alaska.edu/ashcam-api/webcamApi/webcams`, already fetched
+  for the volcano credit) filtered to `organization = FAA`; the picture is AVO's copy at
+  `avo.alaska.edu/ashcam-api/images/<code>/current.jpg` **(checked: `anchorPoint-N` answered 200,
+  `image/jpeg`)**. Same freshness rule and `isPublic = N` drop as the volcanoes; one host, pinned.
+- **Filter**: by place (the name before " - "), so a site's four directions sit together.
+- **Credit**: "FAA WeatherCams", with a link to `weathercams.faa.gov`.
+- **Terms — the blocker**: none found. `weathercams.faa.gov` is a script-only page with no text;
+  faa.gov's Web Policies, Disclaimer and Linking pages say nothing about reusing images (read
+  2026-12-10; the Linking page says only that the FAA "cannot authorize the use of copyrighted
+  materials contained in linked websites"). Work by FAA staff would be public domain under 17 U.S.C.
+  § 105, but whether these cameras are FAA-run or contractor-run is **unverified**. Before this
+  ships: a written answer from the FAA WeatherCams office, or the program's own statement found.
 
 ## State DOT traffic cameras
 
@@ -80,8 +100,9 @@ its agency's credit.
 
 Dan, 2026-12-10:
 
-1. **FAA's weather cameras are out.** Only cameras AVO's list credits to USGS observatories (or that
-   neither list credits to anyone else) are shown.
+1. **FAA's weather cameras are not volcano cameras.** The volcano source shows only cameras AVO's
+   list credits to USGS observatories (or that neither list credits to anyone else); the FAA's
+   become their own "Alaska weather cameras" source, once their terms are settled.
 2. **Dan requests the per-state 511 keys (AZ, FL, GA) and a WSDOT access code.** Each key is entered
    by the user, like the Park Service key; whether one key may ship inside releases is read from
    each state's terms before its client is built, never assumed (api.data.gov's manual forbids it
@@ -111,6 +132,7 @@ each key stays user-entered unless the agency agrees in writing.
 2. USGS volcano cameras, after the copyright page is read.
 3. Caltrans, after its terms are read.
 4. WSDOT through KML, then the keyed states as keys arrive.
+5. Alaska weather cameras (FAA), once the FAA answers on reuse.
 
 Each step: fixtures from a dated real response in `internal/webcams/testdata`, a fake fetcher in
 the handler tests, a live check on a throwaway instance in Chrome (pictures load and refresh), the
