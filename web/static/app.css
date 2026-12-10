@@ -3017,6 +3017,12 @@ code {
    tiles are wide strips) is shown whole on the dark box, never cropped. */
 .audiobook-card .band-album-art img,
 .audiobook-free-card .band-album-art img { object-fit: contain; background: var(--media-bg); }
+/* Classic films, Archive films and Soundies show the archive's picture of
+   the film: a 180x124 frame. Their box takes that shape, so the frame is
+   neither blown up nor cut down to fit a square; one of another shape is
+   shown whole on the dark box. */
+.film-card .band-album-art { aspect-ratio: 180 / 124; }
+.film-card .band-album-art img { object-fit: contain; background: var(--media-bg); }
 .free-card form { margin: 0; }
 .free-add { width: 100%; margin-top: 0.4rem; justify-content: center; }
 .free-add .icon { width: 1em; height: 1em; }

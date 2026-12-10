@@ -86,6 +86,8 @@ func TestClassicFilmsPageSearchesAndOffersAdd(t *testing.T) {
 		`aria-label="Movie source"`,
 		`class="subtab active" href="/movies/free?src=classic"`,
 		"marked public domain by the people who uploaded them",
+		// The archive's 180x124 frame gets a box of its own shape.
+		`class="band-album-card free-card film-card" data-free-card="his_girl_friday"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %s", want)

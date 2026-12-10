@@ -67,6 +67,11 @@ func TestSoundiesSearchesOnlyItsOwnSource(t *testing.T) {
 	if !strings.Contains(body, `<h2 class="section-title">Soundies `) || strings.Contains(body, "Prelinger Archives <") {
 		t.Fatal("the list isn't headed Soundies")
 	}
+	// Soundies and Archive films share the card: the archive's frame in a box
+	// of its own shape.
+	if !strings.Contains(body, `class="band-album-card free-card film-card" data-free-card=`) {
+		t.Fatal("a Soundies card isn't a film card")
+	}
 	if strings.Contains(body, `aria-label="Course source"`) {
 		t.Fatal("Soundies shows the course source row")
 	}
