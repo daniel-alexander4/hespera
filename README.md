@@ -985,8 +985,9 @@ page offers Add again. Nothing reaches either museum until you press Set up.
 ### Webcams
 
 **Webcams** has two lists. **National parks** is the National Park Service's live cameras, about 240 of them,
-which you can narrow by state or search by camera, park or what the camera
-shows. A camera's page shows its picture and fetches a new one every minute
+in a folder for each state and territory (a park that spans two states is in
+both, and cameras the Park Service gives no state are under Other). A search by
+camera, park or what the camera shows looks in every folder. A camera's page shows its picture and fetches a new one every minute
 while you watch, straight from the camera's own server; nothing is downloaded or
 kept. About thirty-five cameras are live video, which plays only on the Park
 Service's site, so their page shows a still and a link (not on the TV). The list
@@ -997,7 +998,7 @@ api.data.gov, entered in Settings → Integrations, avoids that.
 
 **Alaska weather** is the FAA's weather cameras at Alaska's airports and mountain
 passes, about 120 of them, most places with four cameras looking different ways.
-You can narrow it by place or search by place or nearby volcano. Hespera reads the
+It opens on a folder for each place; a search by place or nearby volcano looks in all of them. Hespera reads the
 list from the Alaska Volcano Observatory, which keeps a copy of each camera's
 picture, once a day; a camera's picture reloads every two minutes while you watch.
 The pictures are not for flight planning.

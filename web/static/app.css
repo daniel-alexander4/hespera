@@ -3190,7 +3190,6 @@ code {
 /* Open Media → Webcams (webcams.html, webcam.html). The cards are the Park
    Service's landscape stills; the live picture fills the width up to the
    screen's height so a TV shows it whole. */
-.free-search .webcam-state { width: auto; flex: 0 0 auto; }
 .webcam-card .band-album-art { aspect-ratio: 16 / 10; }
 .webcam-card .band-album-art img { object-fit: cover; }
 .webcam-card .badge { margin-top: 0.35rem; }

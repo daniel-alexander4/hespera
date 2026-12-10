@@ -2,23 +2,19 @@
 {{template "free-tabs" "webcams"}}
 {{/* Open Media → Webcams: one source at a time (?src=) — the National Park
      Service's cameras, or the FAA's Alaska weather cameras. Each list is the
-     source's own, kept a while; a card opens the camera's page, where its
-     picture refreshes straight from its host. Rules: internal/webcams/CLAUDE.md. */}}
+     source's own, kept a while. It opens on one folder per state or territory
+     (per place for the weather cameras); a search reaches every folder; a card
+     opens the camera's page, where its picture refreshes straight from its
+     host. Rules: internal/webcams/CLAUDE.md. */}}
 <nav class="subtabs" aria-label="Webcam source">
   {{range .Tabs}}<a class="subtab{{if .On}} active{{end}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{.Name}}</a>
   {{end}}
 </nav>
 <form method="get" action="/webcams" class="free-search" role="search">
   {{if ne .Source.Key "nps"}}<input type="hidden" name="src" value="{{.Source.Key}}" />{{end}}
+  {{if .Group}}<input type="hidden" name="{{.GroupParam}}" value="{{.Group}}" />{{end}}
   <input type="search" name="q" class="input free-q" value="{{.Q}}"
-         placeholder="{{.Source.Placeholder}}" aria-label="Search webcams" autocomplete="off" />
-  {{if .Groups}}
-  <select name="{{.GroupParam}}" class="input webcam-state" aria-label="{{.Source.GroupLabel}}">
-    <option value="">{{.Source.AllGroups}}</option>
-    {{range .Groups}}<option value="{{.Code}}"{{if .On}} selected{{end}}>{{.Code}}</option>
-    {{end}}
-  </select>
-  {{end}}
+         placeholder="{{if .Group}}Search in {{.GroupName}}{{else}}{{.Source.Placeholder}}{{end}}" aria-label="Search webcams" autocomplete="off" />
   <button type="submit" class="btn btn-primary">{{template "icon-search"}} Search</button>
 </form>
 
@@ -26,9 +22,27 @@
 
 {{if .ListError}}
 <p class="form-help">{{.ListError}}</p>
+{{else if .Folders}}
+<div class="free-list-bar">
+  <h2 class="section-title">Webcams <span class="free-count">{{.Total}} camera{{if ne .Total 1}}s{{end}} in {{len .Folders}} {{.Source.GroupsWord}}</span></h2>
+</div>
+<div class="band-albums-grid webcam-grid">
+  {{range .Folders}}
+  <a href="{{.Href}}" class="band-album-card webcam-card webcam-folder">
+    <div class="band-album-art">
+      {{if .Photo}}<img src="{{.Photo}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-free-cover />{{end}}
+      <div class="album-art-ph"{{if .Photo}} hidden{{end}}>{{template "icon-camera"}}</div>
+    </div>
+    <div class="band-album-meta">
+      <div class="artist-card-name" title="{{.Name}}">{{.Name}}</div>
+      <div class="artist-card-stats">{{.Count}} camera{{if ne .Count 1}}s{{end}}</div>
+    </div>
+  </a>
+  {{end}}
+</div>
 {{else}}
 <div class="free-list-bar">
-  <h2 class="section-title">Webcams <span class="free-count">{{.Total}} camera{{if ne .Total 1}}s{{end}}{{if .Group}} in {{.Group}}{{end}}{{if .Q}} for &ldquo;{{.Q}}&rdquo;{{end}}</span></h2>
+  <h2 class="section-title">{{if .Group}}{{.GroupName}}{{else}}Webcams{{end}} <span class="free-count">{{.Total}} camera{{if ne .Total 1}}s{{end}}{{if .Q}} for &ldquo;{{.Q}}&rdquo;{{end}}</span></h2>
 </div>
 {{if not .Cards}}
 <p class="form-help">No camera matches.</p>

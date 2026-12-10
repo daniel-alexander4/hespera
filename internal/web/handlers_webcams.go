@@ -86,14 +86,18 @@ type webcamSource struct {
 	// Every says it in words.
 	Refresh int
 	Every   string
-	// groupParam/AllGroups/GroupLabel are the filter: by state for the
-	// parks, by place for the weather cameras (all in Alaska).
-	groupParam, AllGroups, GroupLabel string
-	groups                            func(webcams.Cam) []string
-	Placeholder, Intro, Credit        string
-	PageLink, Note                    string
-	noAnswer                          string
-	list                              func(h *Handler, ctx context.Context) ([]webcams.Cam, error)
+	// The list opens on one folder per group: a state or territory for
+	// the parks, a place for the weather cameras (all in Alaska).
+	// groupParam names the folder in the URL, GroupsWord says the folders
+	// in a heading, groups is a camera's folders (several for a park that
+	// spans states) and groupName a folder's name.
+	groupParam, GroupsWord     string
+	groups                     func(webcams.Cam) []string
+	groupName                  func(string) string
+	Placeholder, Intro, Credit string
+	PageLink, Note             string
+	noAnswer                   string
+	list                       func(h *Handler, ctx context.Context) ([]webcams.Cam, error)
 	// live reads a camera's page for its picture; nil when the list names it.
 	live func(h *Handler, ctx context.Context, id string) (webcams.Live, error)
 }
@@ -104,8 +108,8 @@ var webcamSources = []*webcamSource{
 		// The Park Service changes its list rarely; its own page reloads a
 		// picture every minute.
 		maxAge: 7 * 24 * time.Hour, Refresh: 60, Every: "minute",
-		groupParam: "state", AllGroups: "Every state", GroupLabel: "State",
-		groups:      webcams.Cam.StateList,
+		groupParam: "state", GroupsWord: "states and territories",
+		groups: webcams.Cam.StateList, groupName: webcams.StateName,
 		Placeholder: "Search by camera or park",
 		Intro:       "Live cameras in the national parks, from the National Park Service. A camera's picture updates every minute while you watch it; nothing is downloaded.",
 		Credit:      "Cameras and pictures: the U.S. National Park Service.",
@@ -122,8 +126,9 @@ var webcamSources = []*webcamSource{
 		// list is re-read daily; the cameras send a picture about every ten
 		// minutes (measured 2026-12-10), so a two-minute reload misses little.
 		maxAge: 24 * time.Hour, Refresh: 120, Every: "two minutes",
-		groupParam: "place", AllGroups: "Every place", GroupLabel: "Place",
+		groupParam: "place", GroupsWord: "places",
 		groups:      func(c webcams.Cam) []string { return []string{c.Park} },
+		groupName:   func(g string) string { return g },
 		Placeholder: "Search by place or volcano",
 		Intro:       "The FAA's weather cameras at Alaska's airports and mountain passes, several looking different ways from each place. A camera's picture updates every two minutes while you watch it; nothing is downloaded.",
 		Credit:      "Cameras: FAA WeatherCams. Pictures by way of the Alaska Volcano Observatory.",
@@ -359,10 +364,88 @@ type webcamCard struct {
 	Href string
 }
 
-// webcamGroupOpt is one entry of the state (or place) picker.
-type webcamGroupOpt struct {
-	Code string
-	On   bool
+// webcamOther is the folder of cameras the source gives no group (the Park
+// Service lists 13 of 241 with no park or state, 2026-12-10).
+const webcamOther = "other"
+
+// camGroups is cam's folders: its groups, else the other folder.
+func (s *webcamSource) camGroups(c webcams.Cam) []string {
+	if gs := s.groups(c); len(gs) > 0 {
+		return gs
+	}
+	return []string{webcamOther}
+}
+
+// folderName is a folder's name on the page.
+func (s *webcamSource) folderName(g string) string {
+	if g == webcamOther {
+		return "Other"
+	}
+	return s.groupName(g)
+}
+
+// folderHref is a folder's page.
+func (s *webcamSource) folderHref(g string) string {
+	q := url.Values{s.groupParam: {g}}
+	if s.Key != "nps" {
+		q.Set("src", s.Key)
+	}
+	return webcamsPath + "?" + q.Encode()
+}
+
+// webcamFolder is one folder on the list's first page.
+type webcamFolder struct {
+	Code, Name, Href, Photo string
+	Count                   int
+}
+
+// webcamFolders is every folder cams fill, by name, Other last; each
+// shows the first of its cameras that has a still.
+func webcamFolders(src *webcamSource, cams []webcams.Cam) []webcamFolder {
+	byCode := map[string]*webcamFolder{}
+	for _, c := range cams {
+		for _, g := range src.camGroups(c) {
+			f := byCode[g]
+			if f == nil {
+				f = &webcamFolder{Code: g, Name: src.folderName(g), Href: src.folderHref(g)}
+				byCode[g] = f
+			}
+			f.Count++
+			if f.Photo == "" {
+				f.Photo = c.Photo
+			}
+		}
+	}
+	out := make([]webcamFolder, 0, len(byCode))
+	for _, f := range byCode {
+		out = append(out, *f)
+	}
+	slices.SortFunc(out, func(a, b webcamFolder) int {
+		if (a.Code == webcamOther) != (b.Code == webcamOther) {
+			if a.Code == webcamOther {
+				return 1
+			}
+			return -1
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	return out
+}
+
+// folderOf is the folder among cams' groups that the URL's value names
+// (any case), "" when none does.
+func folderOf(src *webcamSource, cams []webcams.Cam, v string) string {
+	if v == "" {
+		return ""
+	}
+	for _, c := range cams {
+		for _, g := range src.camGroups(c) {
+			if strings.EqualFold(g, v) {
+				return g
+			}
+		}
+	}
+	return ""
 }
 
 // webcamTab is one entry of the source row.
@@ -397,15 +480,11 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 	if len([]rune(q)) < freeMinQuery {
 		q = ""
 	}
-	group := strings.TrimSpace(r.URL.Query().Get(src.groupParam))
-	if src.groupParam == "state" {
-		group = strings.ToUpper(group)
-	}
+	asked := strings.TrimSpace(r.URL.Query().Get(src.groupParam))
 	data := map[string]any{
 		"Breadcrumb": []crumb{bcHome, bcFree},
 		"Title":      "Webcams",
 		"Q":          q,
-		"Group":      group,
 		"Source":     src,
 		"Tabs":       webcamTabs(src),
 		"GroupParam": src.groupParam,
@@ -419,15 +498,27 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 		h.render(w, "webcams.html", data)
 		return
 	}
-	groups := map[string]bool{}
+	group := folderOf(src, cams, asked)
+	if asked != "" && group == "" {
+		http.NotFound(w, r)
+		return
+	}
+	if group != "" || q != "" {
+		// Inside a folder, or a search across them: Back climbs to the folders.
+		data["Breadcrumb"] = []crumb{bcHome, bcFree, {"Webcams", src.href()}}
+	}
+	if group == "" && q == "" {
+		data["Folders"] = webcamFolders(src, cams)
+		data["Total"] = len(cams)
+		h.render(w, "webcams.html", data)
+		return
+	}
+	data["Group"] = group
+	data["GroupName"] = src.folderName(group)
 	var picked []webcams.Cam
 	words := strings.Fields(strings.ToLower(q))
 	for _, c := range cams {
-		gs := src.groups(c)
-		for _, g := range gs {
-			groups[g] = true
-		}
-		if group != "" && !slices.Contains(gs, group) {
+		if group != "" && !slices.Contains(src.camGroups(c), group) {
 			continue
 		}
 		hay := strings.ToLower(c.Title + " " + c.Park + " " + c.Description)
@@ -442,11 +533,6 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 			picked = append(picked, c)
 		}
 	}
-	var opts []webcamGroupOpt
-	for g := range groups {
-		opts = append(opts, webcamGroupOpt{Code: g, On: g == group})
-	}
-	slices.SortFunc(opts, func(a, b webcamGroupOpt) int { return strings.Compare(a.Code, b.Code) })
 	nav, offset := paginate(pageParam(r), len(picked), webcamsPath)
 	query := url.Values{"q": {q}, src.groupParam: {group}}
 	if src.Key != "nps" {
@@ -461,20 +547,23 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 	end := min(offset+listPageSize, len(picked))
 	cards := make([]webcamCard, 0, end-offset)
 	for _, c := range picked[offset:end] {
-		cards = append(cards, webcamCard{Cam: c, Href: webcamViewHref(src, c.ID)})
+		cards = append(cards, webcamCard{Cam: c, Href: webcamViewHref(src, c.ID, group)})
 	}
-	data["Groups"] = opts
 	data["Cards"] = cards
 	data["Total"] = len(picked)
 	data["Pager"] = nav
 	h.render(w, "webcams.html", data)
 }
 
-// webcamViewHref is a camera's page.
-func webcamViewHref(src *webcamSource, id string) string {
+// webcamViewHref is a camera's page, opened from folder group ("" from a
+// search), which its Back returns to.
+func webcamViewHref(src *webcamSource, id, group string) string {
 	q := url.Values{"id": {id}}
 	if src.Key != "nps" {
 		q.Set("src", src.Key)
+	}
+	if group != "" {
+		q.Set(src.groupParam, group)
 	}
 	return webcamsPath + "/view?" + q.Encode()
 }
@@ -505,8 +594,16 @@ func (h *Handler) webcamView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cam := cams[i]
+	// Back climbs to the folder it was opened from, else its first one.
+	gs := src.camGroups(cam)
+	folder := gs[0]
+	if v := r.URL.Query().Get(src.groupParam); v != "" {
+		if j := slices.IndexFunc(gs, func(g string) bool { return strings.EqualFold(g, v) }); j >= 0 {
+			folder = gs[j]
+		}
+	}
 	data := map[string]any{
-		"Breadcrumb": []crumb{bcHome, bcFree, {"Webcams", src.href()}},
+		"Breadcrumb": []crumb{bcHome, bcFree, {"Webcams", src.href()}, {src.folderName(folder), src.folderHref(folder)}},
 		"Title":      cam.Title,
 		"Cam":        cam,
 		"Source":     src,
