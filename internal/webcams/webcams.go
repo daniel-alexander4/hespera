@@ -120,12 +120,18 @@ func NewClient(userAgent, key string) *Client {
 	return c
 }
 
-func (c *Client) get(ctx context.Context, rawURL string, max int64) ([]byte, error) {
+// get asks for rawURL. A non-empty key goes in the X-Api-Key header, never the
+// URL: the Park Service's FAQ says the key "must be sent as a request header
+// (Authorization) and not as a query string parameter", and a URL lands in logs.
+func (c *Client) get(ctx context.Context, rawURL string, max int64, key string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", c.ua)
+	if key != "" {
+		req.Header.Set("X-Api-Key", key)
+	}
 	resp, err := c.hc.Do(req)
 	if err != nil {
 		return nil, err
@@ -167,8 +173,8 @@ type apiCam struct {
 
 // Cams is every active camera, ordered by park then title.
 func (c *Client) Cams(ctx context.Context) ([]Cam, error) {
-	q := url.Values{"limit": {fmt.Sprint(listLimit)}, "api_key": {c.key}}
-	b, err := c.get(ctx, c.apiBase+"/api/v1/webcams?"+q.Encode(), maxListBytes)
+	q := url.Values{"limit": {fmt.Sprint(listLimit)}}
+	b, err := c.get(ctx, c.apiBase+"/api/v1/webcams?"+q.Encode(), maxListBytes, c.key)
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +278,7 @@ func (c *Client) Live(ctx context.Context, id string) (Live, error) {
 	if !ValidID(id) {
 		return Live{}, errors.New("not a Park Service camera id")
 	}
-	b, err := c.get(ctx, c.siteBase+"/media/webcam/view.htm?id="+url.QueryEscape(id), maxPageBytes)
+	b, err := c.get(ctx, c.siteBase+"/media/webcam/view.htm?id="+url.QueryEscape(id), maxPageBytes, "")
 	if err != nil {
 		return Live{}, err
 	}

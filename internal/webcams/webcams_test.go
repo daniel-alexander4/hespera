@@ -103,17 +103,21 @@ func TestValidIDTakesBothShapesAndNothingElse(t *testing.T) {
 	}
 }
 
-// The client asks only its two hosts, sends the key, and refuses to follow a
-// redirect anywhere else.
+// The client asks only its two hosts, sends the key in the header and never in
+// the URL (nor to the camera pages), and refuses to follow a redirect anywhere
+// else.
 func TestClientAsksOnlyThePinnedHosts(t *testing.T) {
 	list, _ := os.ReadFile("testdata/webcams.json")
-	var gotKey string
+	var gotKey, pageKey string
+	var keyInURL bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/v1/webcams":
-			gotKey = r.URL.Query().Get("api_key")
+			gotKey = r.Header.Get("X-Api-Key")
+			keyInURL = r.URL.Query().Has("api_key")
 			w.Write(list)
 		case "/media/webcam/view.htm":
+			pageKey = r.Header.Get("X-Api-Key")
 			http.Redirect(w, r, "https://elsewhere.example/x", http.StatusFound)
 		}
 	}))
@@ -123,8 +127,14 @@ func TestClientAsksOnlyThePinnedHosts(t *testing.T) {
 	if cams, err := c.Cams(context.Background()); err != nil || len(cams) != 3 || gotKey != DemoKey {
 		t.Fatalf("cams %d, %v, key %q", len(cams), err, gotKey)
 	}
+	if keyInURL {
+		t.Fatal("the key went in the URL")
+	}
 	if _, err := c.Live(context.Background(), "81B464EA-1DD8-B71B-0B367470E91A4A7F"); err == nil || !strings.Contains(err.Error(), "refusing redirect") {
 		t.Fatalf("a redirect off the site was followed: %v", err)
+	}
+	if pageKey != "" {
+		t.Fatal("the key was sent to a camera page")
 	}
 	if _, err := c.Live(context.Background(), "../x"); err == nil {
 		t.Fatal("a bad id reached a request")

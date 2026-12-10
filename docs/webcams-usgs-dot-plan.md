@@ -76,12 +76,34 @@ Thousands of cameras change the list page: Traffic lists by **state, then route*
 **(unverified)**. Each state's terms are read before its client ships, and each picture carries
 its agency's credit.
 
-## Decisions that are Dan's
+## Decisions
 
-1. Whether FAA's weather cameras on AVO's list are in (default: out).
-2. Whether to request the per-state 511 keys (AZ, FL, GA) and a WSDOT access code — each is a sign-up
-   in his name.
-3. Whether Caltrans's HLS streams should play in the app later (a separate, larger change).
+Dan, 2026-12-10:
+
+1. **FAA's weather cameras are out.** Only cameras AVO's list credits to USGS observatories (or that
+   neither list credits to anyone else) are shown.
+2. **Dan requests the per-state 511 keys (AZ, FL, GA) and a WSDOT access code.** Each key is entered
+   by the user, like the Park Service key; whether one key may ship inside releases is read from
+   each state's terms before its client is built, never assumed (api.data.gov's manual forbids it
+   for the Park Service key).
+3. Open: whether Caltrans's HLS streams should play in the app later (a separate, larger change).
+
+### The sign-ups (checked 2026-12-10)
+
+AZ511, FL511 and 511GA run the same 511 platform (identical `/my511/register` forms and
+`/api/v2/get/cameras`), so one client covers all three once keys exist.
+
+| Source | How the key is had | Limit |
+|---|---|---|
+| Arizona | Account at `az511.com/my511/register` (name, email, password, a required Terms box), then request the key at `az511.com/developers/doc` once logged in | "Ten calls every 60 seconds" |
+| Georgia | Same, at `511ga.org/my511/register` then `511ga.org/developers/doc` | Same |
+| Florida | **No self-serve key**: `fl511.com/developers/doc` is 404, though the API answers "Invalid Key". A key would have to be asked of FDOT directly | Not published |
+| Washington | Email only at `wsdot.wa.gov/traffic/api/`; the Access Code is mailed | None stated; the camera feed is labelled "low volume", revocable |
+
+**Terms:** the Terms box on the three 511 sites points at a `/terms` page whose content is empty
+(checked: `<div id="Home_Terms">` with nothing in it). WSDOT's site policy asks for permission
+before reusing its content. So none of the four says whether a key may ship inside a release:
+each key stays user-entered unless the agency agrees in writing.
 
 ## Build order
 
