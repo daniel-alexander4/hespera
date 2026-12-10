@@ -313,7 +313,7 @@ func TestWeatherCamsListByPlace(t *testing.T) {
 	if _, err := os.Stat(h.webcamListPath(webcamSourceFor("weather"))); err != nil {
 		t.Fatalf("the weather list wasn't kept: %v", err)
 	}
-	if wf.calls != 1 || nps.listCalls != 0 {
+	if wf.calls != 1 || nps.listCalls != 1 {
 		t.Fatalf("the list was asked %d times, the parks %d", wf.calls, nps.listCalls)
 	}
 	for from, to := range map[string]string{"/webcams?src=weather": "/webcams?src=weather&state=AK", "/webcams?src=ca&road=I-5": "/webcams?src=ca&state=CA",

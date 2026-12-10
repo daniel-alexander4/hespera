@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"hespera/internal/webcams"
 )
@@ -170,5 +171,47 @@ func TestWSDOTAttribution(t *testing.T) {
 		if _, body := getPage(t, h, u); !strings.Contains(body, "Camera image provided by WSDOT.") || !strings.Contains(body, "Ritzville") {
 			t.Fatalf("%s doesn't carry WSDOT's attribution", u)
 		}
+	}
+}
+
+// Inside a source, its state's row of sources stays above it, where the
+// state's page has it: the page's own pill marked and leading back to the
+// state, the others one click away (Dan, 2026-12-10).
+func TestStateSourceRowInsideASource(t *testing.T) {
+	h, _ := newWebcamsHandler(t, t.TempDir())
+	for _, u := range []string{"/webcams?state=CA&src=ca", "/webcams?state=CA&src=ca&road=I-80", "/webcams?state=CA&src=ca&q=pleasanton", "/webcams?state=CA&src=nps"} {
+		_, body := getPage(t, h, u)
+		parks := strings.Index(body, `class="webcam-pill" href="/webcams?src=nps&amp;state=CA"`)
+		roads := strings.Index(body, `class="webcam-pill" href="/webcams?src=ca&amp;state=CA"`)
+		back := strings.Index(body, `class="webcam-pill active" href="/webcams?state=CA" aria-current="page"`)
+		heading := strings.Index(body, `<h2 class="section-title">California <span class="free-count">4 cameras</span>`)
+		if heading < 0 || back < heading {
+			t.Fatalf("%s: no California row above the page (%d, %d)", u, heading, back)
+		}
+		inRoads := strings.Contains(u, "src=ca")
+		if inRoads && (parks < heading || roads >= 0 || !strings.Contains(body[back:], ">Roads <")) {
+			t.Fatalf("%s: the row should offer the parks and mark Roads", u)
+		}
+		if !inRoads && (roads < heading || parks >= 0 || !strings.Contains(body[back:], ">National parks <")) {
+			t.Fatalf("%s: the row should offer the roads and mark the parks", u)
+		}
+	}
+	// The state's own page has the row once, nothing marked.
+	if _, body := getPage(t, h, "/webcams?state=CA"); strings.Contains(body, "webcam-pill active") || strings.Count(body, `class="webcam-pills"`) != 1 {
+		t.Fatal("the state's page")
+	}
+}
+
+// A source that can't be read leaves the row of a page inside another
+// source without a note: only the page's own source speaks.
+func TestStateSourceRowWhileParksAreBusy(t *testing.T) {
+	h, f := newWebcamsHandler(t, t.TempDir())
+	f.busy, f.busyWait = true, time.Hour
+	_, body := getPage(t, h, "/webcams?state=AK&src=weather")
+	if strings.Contains(body, "an hour") || strings.Contains(body, `src=nps`) || !strings.Contains(body, `href="/webcams?src=volcanoes&amp;state=AK"`) {
+		t.Fatal("the weather page inside Alaska while the parks are busy")
+	}
+	if _, body := getPage(t, h, "/webcams?state=AK&src=nps"); !strings.Contains(body, "an hour") {
+		t.Fatal("the parks' own page doesn't say they're busy")
 	}
 }

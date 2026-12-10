@@ -3204,6 +3204,8 @@ code {
   transition: background 0.15s, border-color 0.15s;
 }
 .webcam-pill:hover, .webcam-pill:focus-visible { background: var(--accent-bg); border-color: var(--accent); }
+/* The source a page is inside, in its state's row (its pill climbs back). */
+.webcam-pill.active { background: var(--accent-bg); border-color: var(--accent); font-weight: 600; }
 .webcam-pill-count { color: var(--text-muted); font-size: 0.8rem; }
 .webcam-view .webcam-park { color: var(--text-muted); margin-top: -0.25rem; }
 .webcam-live-wrap { margin: 1rem 0; }

@@ -14,9 +14,22 @@
   <button type="submit" class="btn btn-primary">{{template "icon-search"}} Search</button>
 </form>
 
-<p class="form-help">{{.Intro}}</p>
-{{range .Notes}}<p class="form-help">{{.}}</p>{{end}}
-
+{{/* The intro sits below the first row of pills, so a state's row of
+     sources is in the same place on the state's page and on every page
+     inside it, whatever the intro's length. */}}
+{{if and (not .SourceRow) (not .Pills)}}{{template "webcam-intro" .}}{{end}}
+{{if .SourceRow}}
+{{/* Inside a source: the state's row of sources stays where the state's
+     page had it, this one marked and leading back up to the state. */}}
+<div class="free-list-bar">
+  <h2 class="section-title">{{.StateName}} <span class="free-count">{{.StateCount}}</span></h2>
+</div>
+<nav class="webcam-pills" aria-label="{{.StateName}}">
+  {{range .SourceRow}}<a class="webcam-pill{{if .On}} active{{end}}" href="{{.Href}}"{{if .On}} aria-current="page" title="Back to {{$.StateName}}"{{end}}>{{.Name}} <span class="webcam-pill-count">{{.Count}}</span></a>
+  {{end}}
+</nav>
+{{template "webcam-intro" .}}
+{{end}}
 <div class="free-list-bar">
   <h2 class="section-title">{{.Heading}} <span class="free-count">{{.Count}}</span></h2>
 </div>
@@ -25,6 +38,7 @@
   {{range .Pills}}<a class="webcam-pill" href="{{.Href}}">{{.Name}} <span class="webcam-pill-count">{{.Count}}</span></a>
   {{end}}
 </nav>
+{{if not .SourceRow}}{{template "webcam-intro" .}}{{end}}
 {{else if .Cards}}
 <div class="band-albums-grid webcam-grid">
   {{range .Cards}}
@@ -50,4 +64,9 @@
 {{if .Note}}<p class="form-help">{{.Note}}</p>{{end}}
 {{if .Credit}}<p class="form-help">{{.Credit}}</p>{{end}}
 {{range .Credits}}<p class="form-help">{{.}}</p>{{end}}
+{{end}}
+
+{{define "webcam-intro"}}
+<p class="form-help">{{.Intro}}</p>
+{{range .Notes}}<p class="form-help">{{.}}</p>{{end}}
 {{end}}

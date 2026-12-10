@@ -595,6 +595,9 @@ func (h *Handler) webcamLists(ctx context.Context, srcs []*webcamSource) []webca
 // folder. Folders are pills; only a camera shows a picture.
 type webcamPill struct {
 	Name, Href, Count string
+	// On marks the source a page is inside, in its state's row of sources;
+	// its pill leads back up to the state.
+	On bool
 }
 
 // pillsBy is one pill per key cams fall under, Other last, the rest by less
@@ -706,21 +709,26 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	srcs := webcamSources
-	if sc.Src != nil {
-		srcs = []*webcamSource{sc.Src}
-	}
+	// Every list, even inside one source: its state's row of sources stays
+	// at the top of the page (Dan, 2026-12-10). Only the page's own source's
+	// failure is a note there; another's just leaves the row.
 	var notes []string
-	var inScope []srcCam
-	for _, l := range h.webcamLists(ctx, srcs) {
+	var inScope, inState []srcCam
+	for _, l := range h.webcamLists(ctx, webcamSources) {
 		if l.err != nil {
 			slog.Warn("webcams: list failed", "src", l.src.Key, "err", l.err)
-			notes = append(notes, webcamListError(l.src, l.err))
+			if sc.Src == nil || sc.Src == l.src {
+				notes = append(notes, webcamListError(l.src, l.err))
+			}
 			continue
 		}
+		state := webcamScope{State: sc.State}
 		for _, c := range l.cams {
 			if sc.holds(l.src, c) {
 				inScope = append(inScope, srcCam{l.src, c})
+			}
+			if sc.Src != nil && state.holds(l.src, c) {
+				inState = append(inState, srcCam{l.src, c})
 			}
 		}
 	}
@@ -759,6 +767,17 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if sc.Src != nil {
 		data["Intro"], data["Credit"], data["Note"] = sc.Src.Intro, sc.Src.Credit, sc.Src.Note
+		// The state's row of sources, where the state's page has it: the
+		// page's own marked, leading back up to the state; the others a
+		// click away.
+		row := sourcePills(inState, sc.State)
+		own := webcamScope{State: sc.State, Src: sc.Src}.href()
+		for i := range row {
+			if row[i].Href == own {
+				row[i].On, row[i].Href = true, webcamScope{State: sc.State}.href()
+			}
+		}
+		data["SourceRow"], data["StateName"], data["StateCount"] = row, stateName(sc.State), countCams(len(inState))
 	}
 	if sc.State == "" {
 		data["Placeholder"] = "Search every camera"
@@ -774,10 +793,7 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 				func(k string) string { return webcamScope{State: k}.href() }, nil)
 			word, words = "state or territory", "states and territories"
 		case sc.Src == nil:
-			pills = pillsBy(inScope, func(c srcCam) []string { return []string{c.src.Key} },
-				func(k string) string { return webcamSourceFor(k).Name },
-				func(k string) string { return webcamScope{State: sc.State, Src: webcamSourceFor(k)}.href() },
-				func(a, b string) bool { return sourceIndex(a) < sourceIndex(b) })
+			pills = sourcePills(inScope, sc.State)
 		case sc.Src.groups != nil && sc.Group == "":
 			pills = pillsBy(inScope, func(c srcCam) []string { return c.src.camGroups(c.cam) }, sc.Src.folderName,
 				func(k string) string { return webcamScope{State: sc.State, Src: sc.Src, Group: k}.href() }, sc.Src.groupLess)
@@ -831,6 +847,14 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 		data["Credits"] = credits
 	}
 	h.render(w, "webcams.html", data)
+}
+
+// sourcePills is a state's row of sources, in webcamSources order.
+func sourcePills(cams []srcCam, state string) []webcamPill {
+	return pillsBy(cams, func(c srcCam) []string { return []string{c.src.Key} },
+		func(k string) string { return webcamSourceFor(k).Name },
+		func(k string) string { return webcamScope{State: state, Src: webcamSourceFor(k)}.href() },
+		func(a, b string) bool { return sourceIndex(a) < sourceIndex(b) })
 }
 
 // sourceIndex is a source's place in webcamSources: a state's folders keep

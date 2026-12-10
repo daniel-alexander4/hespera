@@ -988,7 +988,7 @@ page offers Add again. Nothing reaches either museum until you press Set up.
 **Webcams** opens on a button for each state and territory that has a camera.
 A state opens on a button for each kind of camera it has: **National parks**,
 **FAA weather**, **Volcanoes** and **Roads**. Parks go straight to their cameras;
-the others open on a button for each place, volcano or road first. Only a camera
+the others open on a button for each place, volcano or road first. Inside one, the state's buttons stay at the top, the one you're in lit: press it to go back to the state, or another to switch. Only a camera
 shows a picture. A search looks in whatever you're inside: every camera, one
 state, or one kind in one state. A camera's page shows its picture and fetches a
 new one while you watch, straight from the camera's own server; nothing is
