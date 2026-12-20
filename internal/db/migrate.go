@@ -250,6 +250,27 @@ CREATE TABLE IF NOT EXISTS movie_metadata_cache (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Dated releases of what the user owns, for home's Recently released row:
+-- every dated episode of an owned TMDB show (kind 'episode', owner_id = the
+-- series id) and every dated film in an owned film's collection (kind 'movie',
+-- owner_id = the owned film's TMDB id, item_id = the other film's). Derived from
+-- the TMDB caches and rebuilt per owner by the release sweep, so it can be
+-- dropped and refilled at any time; whether the user has an item is checked
+-- when the row is read, never stored here.
+CREATE TABLE IF NOT EXISTS releases (
+  kind TEXT NOT NULL CHECK(kind IN ('episode','movie')),
+  owner_id TEXT NOT NULL,
+  item_id INTEGER NOT NULL DEFAULT 0,
+  season_number INTEGER NOT NULL DEFAULT 0,
+  episode_number INTEGER NOT NULL DEFAULT 0,
+  title TEXT NOT NULL DEFAULT '',
+  release_date TEXT NOT NULL,
+  poster_path TEXT NOT NULL DEFAULT '',
+  group_name TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY(kind, owner_id, item_id, season_number, episode_number)
+);
+CREATE INDEX IF NOT EXISTS idx_releases_date ON releases(kind, release_date);
+
 CREATE TABLE IF NOT EXISTS movie_art (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   tmdb_movie_id INTEGER NOT NULL DEFAULT 0,

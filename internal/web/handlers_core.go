@@ -36,6 +36,8 @@ func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
 	// Every dashboard section is best-effort: a failed query warns and renders an
 	// empty row rather than failing the whole landing page.
 	continueWatching := h.loadContinueWatching(ctx, 12)
+	h.maybeSweepReleases(ctx)
+	recentlyReleased := h.loadRecentlyReleased(ctx, 12)
 	recentlyPlayed, err := h.loadRecentlyPlayedArtists(ctx, musicLib, 12)
 	if err != nil {
 		slog.Warn("home: load recently-played failed", "err", err)
@@ -63,7 +65,7 @@ func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
 
 	stats := h.loadHomeStats(ctx, musicLib)
 
-	hasActivity := len(continueWatching) > 0 || len(recentlyPlayed) > 0 ||
+	hasActivity := len(continueWatching) > 0 || len(recentlyReleased) > 0 || len(recentlyPlayed) > 0 ||
 		len(recentlyAddedAlbums) > 0 || len(recentlyAddedTV) > 0 || len(recentlyAddedMovies) > 0 ||
 		len(recentlyAddedBooks) > 0 || len(recentlyAddedAudiobooks) > 0
 
@@ -78,6 +80,7 @@ func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
 		"HasMusic":                musicLib > 0,
 		"EraPicker":               h.eraPicker(ctx, musicLib),
 		"ContinueWatching":        continueWatching,
+		"RecentlyReleased":        recentlyReleased,
 		"RecentlyPlayed":          recentlyPlayed,
 		"RecentlyAddedAlbums":     recentlyAddedAlbums,
 		"RecentlyAddedTV":         recentlyAddedTV,

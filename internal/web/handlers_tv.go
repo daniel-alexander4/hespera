@@ -56,15 +56,19 @@ type tvSeasonRow struct {
 	Missing      bool // in TMDB metadata but no files present locally
 	FlaggedCount int  // files with unrepairable corruption (integrity_status='flagged')
 	// Air state (tv_schedule.go). Upcoming: a season with no files that hasn't
-	// started — its card reads AirLabel ("Coming Friday", "Date not announced";
-	// Unscheduled for the latter) instead of Missing. AiredOf: a started season
-	// with no files, "8 of 10 aired". NextLabel: an owned season's next unaired
-	// episode, "Next: Ep 9 · Friday".
+	// started — its card reads AirLabel ("Premieres Friday", "Date not
+	// announced"; Unscheduled for the latter) instead of Missing. Airing: a
+	// started, unfinished season with no files — AirLabel "Airing now", AiredOf
+	// "4 of 10 out · next Friday". NextLabel: an owned season's next unaired
+	// episode, "Next: Ep 9 · Friday". PartialOf: an owned season with aired
+	// episodes no file covers, "7 of 10 episodes".
 	Upcoming    bool
 	Unscheduled bool
+	Airing      bool
 	AirLabel    string
 	AiredOf     string
 	NextLabel   string
+	PartialOf   string
 }
 
 // Completed reports whether every local episode in the season is watched.
@@ -555,15 +559,27 @@ ORDER BY i.season_number
 	sort.Slice(seasons, func(i, j int) bool { return seasons[i].SeasonNumber < seasons[j].SeasonNumber })
 	today := h.today()
 	caches := h.loadSeasonCaches(r.Context(), seriesID)
-	decorateSeasonRows(seasons, show, caches, today)
-	missingCount, comingCount := 0, 0
+	owned := h.ownedEpisodeSets(r.Context(), []string{seriesID})[seriesID]
+	decorateSeasonRows(seasons, show, caches, owned, today)
+	missingCount, airingCount, comingCount := 0, 0, 0
+	unaired := false
 	for _, s := range seasons {
 		switch {
 		case s.Upcoming:
 			comingCount++
+		case s.Airing:
+			airingCount++
 		case s.Missing:
 			missingCount++
 		}
+		if s.Upcoming || s.Airing || s.NextLabel != "" {
+			unaired = true
+		}
+	}
+	nextLine := seriesNextLine(show, caches, today)
+	checked := ""
+	if metaErr == nil && (unaired || nextLine != "") {
+		checked = h.checkedLine(r.Context(), seriesID, today)
 	}
 	if metaErr == nil {
 		h.maybeRefreshSchedule(r.Context(), seriesID, show.Status)
@@ -644,8 +660,10 @@ WHERE i.series_id = ? AND i.status = 'matched'`, seriesID); exErr == nil {
 		"Genres":       show.Genres,
 		"BackdropPath": show.BackdropPath,
 		"Seasons":      seasons,
-		"SeasonsNote":  airNote(missingCount, comingCount, "season"),
-		"NextLine":     seriesNextLine(show, caches, today),
+		"SeasonsNote":  airNote(missingCount, airingCount, comingCount, "season"),
+		"NextLine":     nextLine,
+		"CheckedLine":  checked,
+		"WholeSeries":  wholeSeries(show, caches, owned, today),
 		"Cast":         cast,
 		"Similar":      similar,
 		"BackdropVer":  backdropVer,
@@ -822,6 +840,22 @@ ORDER BY i.episode_numbers_csv
 			airedMissing++
 		}
 	}
+	// A season TMDB lists but whose episode list isn't saved: the show's own
+	// season list may still date it (or say it has no date yet).
+	if len(episodeSeen) == 0 && seasonPayload == "" {
+		if show, ok := h.loadShowBlob(r.Context(), seriesID); ok {
+			for _, s := range show.Seasons {
+				if s.SeasonNumber != seasonNum || seasonNum <= 0 {
+					continue
+				}
+				if d, ok := parseAirDate(s.AirDate, today); ok && !d.Before(today) {
+					premiere = "This season premieres " + airsWhen(d, today) + "."
+				} else if !ok {
+					premiere = "This season's premiere date hasn't been announced."
+				}
+			}
+		}
+	}
 	// A season with no files and nothing aired says when it starts.
 	if len(episodeSeen) == 0 && airedMissing == 0 && seasonPayload != "" {
 		var first tmdb.TVEpisode
@@ -870,7 +904,7 @@ ORDER BY i.episode_numbers_csv
 		"SeasonName":      seasonName,
 		"SeasonOverview":  seasonOverview,
 		"Episodes":        episodes,
-		"EpisodesNote":    airNote(airedMissing, notAired, "episode"),
+		"EpisodesNote":    airNote(airedMissing, 0, notAired, "episode"),
 		"Premiere":        premiere,
 		"SeasonWatched":   seasonWatched,
 		"SeasonTotal":     seasonTotal,

@@ -212,6 +212,31 @@
 </div>
 {{end}}
 
+{{if .RecentlyReleased}}
+<h3 class="section-title">Recently Released</h3>
+<div class="home-carousel-row">
+  {{/* New episodes of shows you own and new films in the series of films you
+       own, that aren't in the library yet (releases.go). */}}
+  {{range .RecentlyReleased}}
+  <a href="{{.Href}}" class="band-album-card band-album-card--poster release-card">
+    <div class="band-album-art">
+      {{if .PosterURL}}
+      <img src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy"{{if .Hotlink}} referrerpolicy="no-referrer"{{end}} />
+      {{else}}
+      <div class="album-art-ph">{{if eq .Kind "movie"}}Film{{else}}TV{{end}}</div>
+      {{end}}
+      <span class="tv-airs-ribbon release-ribbon">New</span>
+    </div>
+    <div class="band-album-meta">
+      <div class="artist-card-name">{{.Title}}</div>
+      <div class="artist-card-stats">{{.Label}}</div>
+      {{if .Sub}}<div class="artist-card-stats">{{.Sub}}</div>{{end}}
+    </div>
+  </a>
+  {{end}}
+</div>
+{{end}}
+
 {{if .RecentlyPlayed}}
 <h3 class="section-title">Recently Played</h3>
 <div class="home-carousel-row">

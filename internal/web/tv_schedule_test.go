@@ -71,19 +71,21 @@ func TestEpisodeAirStates(t *testing.T) {
 
 func TestAirNote(t *testing.T) {
 	cases := []struct {
-		m, n int
-		unit string
-		want string
+		m, a, n int
+		unit    string
+		want    string
 	}{
-		{2, 3, "episode", "2 episodes missing from your library · 3 not aired yet"},
-		{1, 0, "season", "1 season missing from your library"},
-		{0, 1, "episode", "1 episode not aired yet"},
-		{0, 2, "season", "2 seasons not aired yet"},
-		{0, 0, "episode", ""},
+		{2, 0, 3, "episode", "2 episodes missing from your library · 3 not aired yet"},
+		{1, 0, 0, "season", "1 season missing from your library"},
+		{0, 0, 1, "episode", "1 episode not aired yet"},
+		{0, 0, 2, "season", "2 seasons not aired yet"},
+		{2, 1, 1, "season", "2 seasons missing from your library · 1 airing now · 1 not aired yet"},
+		{0, 1, 2, "season", "1 season airing now · 2 not aired yet"},
+		{0, 0, 0, "episode", ""},
 	}
 	for _, c := range cases {
-		if got := airNote(c.m, c.n, c.unit); got != c.want {
-			t.Errorf("airNote(%d,%d) = %q, want %q", c.m, c.n, got, c.want)
+		if got := airNote(c.m, c.a, c.n, c.unit); got != c.want {
+			t.Errorf("airNote(%d,%d,%d) = %q, want %q", c.m, c.a, c.n, got, c.want)
 		}
 	}
 }
@@ -96,12 +98,16 @@ func TestSeasonCardAirStates(t *testing.T) {
 		{SeasonNumber: 4},
 		{SeasonNumber: 5, AirDate: "2025-01-01"},
 		{SeasonNumber: 6, AirDate: "2026-12-16"},
+		{SeasonNumber: 7, AirDate: "2024-01-01"},
+		{SeasonNumber: 8, AirDate: "2026-11-01"},
 	}}
 	ep := func(n int, d string) tmdb.TVEpisode { return tmdb.TVEpisode{EpisodeNumber: n, AirDate: d} }
 	caches := map[int]tmdb.TVSeason{
 		1: {Episodes: []tmdb.TVEpisode{ep(1, "2024-01-01"), ep(2, "2024-01-08"), ep(9, "2026-12-18")}},
 		2: {Episodes: []tmdb.TVEpisode{ep(1, "2026-10-01"), ep(2, "2026-12-01"), ep(3, "2026-12-23")}},
 		6: {Episodes: []tmdb.TVEpisode{ep(1, ""), ep(2, "")}},
+		7: {Episodes: []tmdb.TVEpisode{ep(1, "2024-01-01"), ep(2, "2024-01-08"), ep(3, "2024-01-15")}},
+		8: {Episodes: []tmdb.TVEpisode{ep(1, "2026-11-01"), ep(2, "2026-12-16")}},
 	}
 	rows := []tvSeasonRow{
 		{SeasonNumber: 1, EpisodeCount: 2},
@@ -110,25 +116,34 @@ func TestSeasonCardAirStates(t *testing.T) {
 		{SeasonNumber: 4, Missing: true},
 		{SeasonNumber: 5, Missing: true},
 		{SeasonNumber: 6, Missing: true},
+		{SeasonNumber: 7, EpisodeCount: 2},
+		{SeasonNumber: 8, Missing: true},
 	}
-	decorateSeasonRows(rows, show, caches, testToday)
-	if r := rows[0]; r.NextLabel != "Next: Ep 9 · Friday" || r.Upcoming {
+	owned := map[int]map[int]bool{1: {1: true, 2: true}, 7: {1: true, 3: true}}
+	decorateSeasonRows(rows, show, caches, owned, testToday)
+	if r := rows[0]; r.NextLabel != "Next: Ep 9 · Friday" || r.Upcoming || r.PartialOf != "" {
 		t.Fatalf("owned season with an unaired episode: %+v", r)
 	}
-	if r := rows[1]; r.Upcoming || r.AiredOf != "2 of 3 aired" {
+	if r := rows[1]; r.Upcoming || !r.Airing || r.AirLabel != "Airing now" || r.AiredOf != "2 of 3 out · next Wed, Dec 23" {
 		t.Fatalf("started season with no files: %+v", r)
 	}
-	if r := rows[2]; !r.Upcoming || r.AirLabel != "Coming Mar 6, 2027" {
+	if r := rows[2]; !r.Upcoming || r.AirLabel != "Premieres Mar 6, 2027" {
 		t.Fatalf("season dated later, no list: %+v", r)
 	}
 	if r := rows[3]; !r.Upcoming || !r.Unscheduled || r.AirLabel != "Date not announced" {
 		t.Fatalf("undated season: %+v", r)
 	}
-	if r := rows[4]; r.Upcoming || r.AiredOf != "" {
+	if r := rows[4]; r.Upcoming || r.Airing || r.AiredOf != "" {
 		t.Fatalf("aired season with no list stays plain Missing: %+v", r)
 	}
 	if r := rows[5]; !r.Upcoming || r.AirLabel != "Premieres today" {
 		t.Fatalf("season whose episodes are undated but whose own date is today: %+v", r)
+	}
+	if r := rows[6]; r.PartialOf != "2 of 3 episodes" {
+		t.Fatalf("owned season missing an aired episode: %+v", r)
+	}
+	if r := rows[7]; !r.Airing || r.AiredOf != "1 of 2 out · next one today" {
+		t.Fatalf("season whose next episode airs today: %+v", r)
 	}
 }
 
@@ -217,7 +232,7 @@ VALUES (?, 'tmdb', ?, 'matched', 'Show', ?, ?)`, id, seriesID, o[0], fmt.Sprint(
 		}
 		ids = append(ids, id)
 	}
-	seedCache(t, db, "show:"+seriesID, blob, "2026-12-15 00:00:00")
+	seedCache(t, db, "show:"+seriesID, blob, daysAgo(1))
 	return ids
 }
 
@@ -246,9 +261,11 @@ func TestSeriesAndSeasonPagesShowAirStates(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Next episode: S02E03 “Three”, Friday",
-		"1 season missing from your library · 1 not aired yet",
-		"2 of 4 aired",
-		"Coming Mar 6, 2027",
+		"1 season airing now · 1 not aired yet",
+		"2 of 4 out · next Friday",
+		"Airing now",
+		"Premieres Mar 6, 2027",
+		"Air dates from TMDB, checked ",
 		"band-album-card-upcoming",
 	} {
 		if !strings.Contains(body, want) {
@@ -312,14 +329,27 @@ func TestScheduleRefreshGate(t *testing.T) {
 	}
 
 	seedShow(t, h.db, "911", `{"name":"Done","status":"Ended"}`)
-	seedCache(t, h.db, "show:911", `{"name":"Done","status":"Ended"}`, "2026-01-01")
+	seedCache(t, h.db, "show:911", `{"name":"Done","status":"Ended"}`, daysAgo(10))
 	h.maybeRefreshSchedule(ctx, "911", "Ended")
 	seedShow(t, h.db, "912", `{"name":"Fresh","status":"Returning Series"}`) // fetched yesterday-ish
 	h.maybeRefreshSchedule(ctx, "912", "Returning Series")
 	h.maybeRefreshSchedule(ctx, "local-3", "")
 	if n := scheduleJobs(t, h.db); n != 1 {
-		t.Fatalf("ended, fresh and local shows never refresh, got %d jobs", n)
+		t.Fatalf("a 10-day-old ended show, a fresh one and a local one never refresh, got %d jobs", n)
 	}
+	// An ended show is still read again once a month: a revival is a new season.
+	seedShow(t, h.db, "913", `{"name":"Revived","status":"Ended"}`)
+	seedCache(t, h.db, "show:913", `{"name":"Revived","status":"Ended"}`, daysAgo(40))
+	h.maybeRefreshSchedule(ctx, "913", "Ended")
+	if n := scheduleJobs(t, h.db); n != 2 {
+		t.Fatalf("a 40-day-old ended show refreshes, got %d jobs", n)
+	}
+}
+
+// daysAgo is a fetched_at n days before the real now (cache ages are measured
+// by SQLite's clock, not the handler's pinned one).
+func daysAgo(n int) string {
+	return time.Now().UTC().AddDate(0, 0, -n).Format("2006-01-02 15:04:05")
 }
 
 // blockJobs occupies the single job worker until release is called, so jobs
@@ -386,8 +416,8 @@ func TestContinueWatchingAndPlayerSayWhenNextAirs(t *testing.T) {
 	if _, ok := got["921"]; ok {
 		t.Errorf("next episode months away → no card, got %q", got["921"])
 	}
-	if got["922"] != "New episode out" {
-		t.Errorf("aired 4 days ago and not owned: %q", got["922"])
+	if _, ok := got["922"]; ok {
+		t.Errorf("aired 4 days ago: it is Recently released's now, not a Continue Watching card: %q", got["922"])
 	}
 
 	_, body := getBody(t, h, "/")

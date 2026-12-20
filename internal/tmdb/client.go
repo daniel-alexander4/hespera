@@ -451,3 +451,11 @@ func parseSeasonResponse(data []byte) (*TVSeason, error) {
 	}
 	return &season, nil
 }
+
+// WithAPIBase points a Matcher's client at another API root (a test server in
+// another package — the release sweep's tests). The key still goes with every
+// request, so nothing else may be named here.
+func (m *Matcher) WithAPIBase(base string) *Matcher {
+	m.client.apiBase = base
+	return m
+}

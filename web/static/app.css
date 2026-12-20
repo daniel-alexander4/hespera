@@ -2156,6 +2156,39 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   font-size: 0.85rem;
   margin-top: 0.2rem;
 }
+/* Status lines beside the schedule: "You have the whole series" (an ended
+   show, every aired episode here), when TMDB's dates were read, and an owned
+   season with aired episodes missing ("7 of 10 episodes"). */
+.tv-whole-line {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  color: var(--badge-success-fg);
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0 0 0.75rem;
+}
+.tv-whole-line .icon {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+}
+.tv-checked-line {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  margin: -0.5rem 0 0.75rem;
+}
+.tv-season-partial {
+  font-size: 0.85rem;
+  margin-top: 0.2rem;
+  color: var(--badge-warn-fg);
+}
+/* Recently released (home): a small "New" tag on the card's corner. */
+.tv-airs-ribbon.release-ribbon {
+  right: auto;
+  bottom: auto;
+  top: 0.4rem;
+}
 /* Episode screen-capture thumbnail — a fixed 16:9 box so rows stay aligned
    whether the frame grab exists yet (pending/unavailable rows and missing
    episodes show the shared photo placeholder glyph instead). */

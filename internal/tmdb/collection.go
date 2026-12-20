@@ -77,23 +77,7 @@ ON CONFLICT(entity_key) DO UPDATE SET
 	}
 
 	if movie.BelongsToCollection != nil {
-		col, err := m.client.FetchCollection(ctx, movie.BelongsToCollection.ID)
-		if err != nil {
-			return fmt.Errorf("fetch collection %d: %w", movie.BelongsToCollection.ID, err)
-		}
-		parts := col.Parts
-		if parts == nil {
-			parts = []RelatedTitle{}
-		}
-		b, _ := json.Marshal(parts)
-		if _, err := m.db.ExecContext(ctx, `
-INSERT INTO movie_metadata_cache (entity_key, lang, payload_json, fetched_at)
-VALUES (?, 'en', ?, datetime('now'))
-ON CONFLICT(entity_key) DO UPDATE SET
-  payload_json=excluded.payload_json,
-  fetched_at=excluded.fetched_at,
-  updated_at=datetime('now')
-`, fmt.Sprintf("collection:%d", col.ID), string(b)); err != nil {
+		if err := m.RefreshCollection(ctx, movie.BelongsToCollection.ID); err != nil {
 			return err
 		}
 	}
@@ -103,5 +87,30 @@ INSERT INTO movie_metadata_cache (entity_key, lang, payload_json, fetched_at)
 VALUES (?, 'en', '{}', datetime('now'))
 ON CONFLICT(entity_key) DO UPDATE SET fetched_at=excluded.fetched_at, updated_at=datetime('now')
 `, fmt.Sprintf("movie:%d:collection", movieID))
+	return err
+}
+
+// RefreshCollection re-reads a franchise's member films and replaces its
+// collection:%d copy. The release sweep calls it on its own when the copy is
+// old, since a sequel joins its collection on TMDB long after the film it
+// follows was matched; the film's details are not fetched again.
+func (m *Matcher) RefreshCollection(ctx context.Context, collectionID int) error {
+	col, err := m.client.FetchCollection(ctx, collectionID)
+	if err != nil {
+		return fmt.Errorf("fetch collection %d: %w", collectionID, err)
+	}
+	parts := col.Parts
+	if parts == nil {
+		parts = []RelatedTitle{}
+	}
+	b, _ := json.Marshal(parts)
+	_, err = m.db.ExecContext(ctx, `
+INSERT INTO movie_metadata_cache (entity_key, lang, payload_json, fetched_at)
+VALUES (?, 'en', ?, datetime('now'))
+ON CONFLICT(entity_key) DO UPDATE SET
+  payload_json=excluded.payload_json,
+  fetched_at=excluded.fetched_at,
+  updated_at=datetime('now')
+`, fmt.Sprintf("collection:%d", collectionID), string(b))
 	return err
 }

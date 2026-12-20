@@ -214,6 +214,12 @@ them.
 - **No relational series/season/episode model** — show/season/episode metadata
   is JSON blobs in `tv_series_metadata_cache`, keyed by `entity_key` strings
   (e.g. `show:123:season:1:episode:4`), survives file churn.
+- **`releases`** (home's Recently released row) is **derived and disposable**:
+  every dated episode of an owned TMDB show and every dated film of an owned
+  film's collection, copied from the two metadata caches and rebuilt per owner
+  by the daily `release_sweep` (and by a show's schedule refresh). It holds no
+  ownership — that is checked against the files when the row is read — so
+  dropping the table loses nothing; the next sweep refills it.
 
 ### Scan logic (`internal/tvscan/scanner.go`)
 - `ScanTV` → walk → `upsertTVFile` (+ `upsertIdentity`) per file →

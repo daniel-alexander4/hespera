@@ -94,24 +94,29 @@ func episodeAirLabel(date string, today time.Time) string {
 	return ""
 }
 
-// airNote is a page's count line: "2 episodes missing from your library · 3
-// not aired yet". Empty when both are zero.
-func airNote(missing, notAired int, unit string) string {
-	plural := func(n int) string {
-		if n == 1 {
-			return fmt.Sprintf("1 %s", unit)
+// airNote is a page's count line: "2 seasons missing from your library · 1
+// airing now · 3 not aired yet". Missing counts only what has finished airing;
+// the unit goes on the first part shown. Empty when all are zero.
+func airNote(missing, airing, notAired int, unit string) string {
+	var parts []string
+	add := func(n int, what string) {
+		if n <= 0 {
+			return
 		}
-		return fmt.Sprintf("%d %ss", n, unit)
+		if len(parts) > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, what))
+			return
+		}
+		u := unit
+		if n != 1 {
+			u += "s"
+		}
+		parts = append(parts, fmt.Sprintf("%d %s %s", n, u, what))
 	}
-	switch {
-	case missing > 0 && notAired > 0:
-		return fmt.Sprintf("%s missing from your library · %d not aired yet", plural(missing), notAired)
-	case missing > 0:
-		return plural(missing) + " missing from your library"
-	case notAired > 0:
-		return plural(notAired) + " not aired yet"
-	}
-	return ""
+	add(missing, "missing from your library")
+	add(airing, "airing now")
+	add(notAired, "not aired yet")
+	return strings.Join(parts, " · ")
 }
 
 // loadShowBlob reads a show's cached TMDB details.
@@ -194,7 +199,7 @@ func earliestUpcoming(s tmdb.TVSeason, today time.Time) (tmdb.TVEpisode, bool) {
 // season's own date decides.
 //
 // A season with files: its next unaired episode, if any, as "Next: Ep 9 · Friday".
-func decorateSeasonRows(rows []tvSeasonRow, show tmdb.TVShow, caches map[int]tmdb.TVSeason, today time.Time) {
+func decorateSeasonRows(rows []tvSeasonRow, show tmdb.TVShow, caches map[int]tmdb.TVSeason, owned map[int]map[int]bool, today time.Time) {
 	seasonDate := map[int]string{}
 	for _, s := range show.Seasons {
 		seasonDate[s.SeasonNumber] = s.AirDate
@@ -207,6 +212,19 @@ func decorateSeasonRows(rows []tvSeasonRow, show tmdb.TVShow, caches map[int]tmd
 			if e, ok := earliestUpcoming(c, today); ok {
 				d, _ := parseAirDate(e.AirDate, today)
 				r.NextLabel = fmt.Sprintf("Next: Ep %d · %s", e.EpisodeNumber, capitalize(airsWhen(d, today)))
+			}
+			// Partial: aired episodes TMDB lists that no file covers.
+			aired, have := 0, 0
+			for _, e := range eps {
+				if airStateOf(e.AirDate, today) == airAired {
+					aired++
+					if owned[r.SeasonNumber][e.EpisodeNumber] {
+						have++
+					}
+				}
+			}
+			if aired > 0 && have < aired {
+				r.PartialOf = fmt.Sprintf("%d of %d episodes", have, aired)
 			}
 			continue
 		}
@@ -225,7 +243,17 @@ func decorateSeasonRows(rows []tvSeasonRow, show tmdb.TVShow, caches map[int]tmd
 				}
 				r.setComing(date, today)
 			case aired < len(eps):
-				r.AiredOf = fmt.Sprintf("%d of %d aired", aired, len(eps))
+				r.Airing = true
+				r.AirLabel = "Airing now"
+				r.AiredOf = fmt.Sprintf("%d of %d out", aired, len(eps))
+				if e, ok := earliestUpcoming(c, today); ok {
+					d, _ := parseAirDate(e.AirDate, today)
+					if when := airsWhen(d, today); when == "today" {
+						r.AiredOf += " · next one today"
+					} else {
+						r.AiredOf += " · next " + when
+					}
+				}
 			}
 			continue
 		}
@@ -235,8 +263,8 @@ func decorateSeasonRows(rows []tvSeasonRow, show tmdb.TVShow, caches map[int]tmd
 	}
 }
 
-// setComing marks a season not started: "Coming Friday", "Premieres today", or
-// "Date not announced".
+// setComing marks a season not started: "Premieres Friday", "Premieres today",
+// or "Date not announced".
 func (r *tvSeasonRow) setComing(date string, today time.Time) {
 	r.Upcoming = true
 	d, ok := parseAirDate(date, today)
@@ -247,7 +275,7 @@ func (r *tvSeasonRow) setComing(date string, today time.Time) {
 	case daysUntil(d, today) <= 0:
 		r.AirLabel = "Premieres today"
 	default:
-		r.AirLabel = "Coming " + airsWhen(d, today)
+		r.AirLabel = "Premieres " + airsWhen(d, today)
 	}
 }
 
@@ -336,20 +364,30 @@ func nextEpisodeAfter(show tmdb.TVShow, caches map[int]tmdb.TVSeason, season, ep
 	return next, tmdb.TVEpisode{EpisodeNumber: 1, AirDate: nextDate}, true
 }
 
-// lastOwnedEpisode is the highest (season, episode) among a series' matched
-// files, specials excluded.
-func (h *Handler) lastOwnedEpisode(ctx context.Context, seriesID string) (season, ep int, ok bool) {
+// ownedEpisodeSets is, per series, which (season, episode) pairs a matched file
+// covers in any library (a multi-episode file covers each of its numbers).
+func (h *Handler) ownedEpisodeSets(ctx context.Context, seriesIDs []string) map[string]map[int]map[int]bool {
+	out := make(map[string]map[int]map[int]bool, len(seriesIDs))
+	if len(seriesIDs) == 0 {
+		return out
+	}
+	args := make([]any, len(seriesIDs))
+	for i, id := range seriesIDs {
+		args[i] = id
+	}
 	rows, err := h.db.QueryContext(ctx, `
-SELECT season_number, episode_numbers_csv FROM tv_series_identities
-WHERE series_id = ? AND status = 'matched' AND season_number > 0`, seriesID)
+SELECT series_id, season_number, episode_numbers_csv FROM tv_series_identities
+WHERE status = 'matched' AND season_number >= 0
+  AND series_id IN (?`+strings.Repeat(",?", len(seriesIDs)-1)+`)`, args...)
 	if err != nil {
-		return 0, 0, false
+		return out
 	}
 	defer rows.Close()
 	for rows.Next() {
+		var id string
 		var sn int
 		var csv sql.NullString
-		if rows.Scan(&sn, &csv) != nil {
+		if rows.Scan(&id, &sn, &csv) != nil {
 			continue
 		}
 		for _, p := range strings.Split(csv.String, ",") {
@@ -357,6 +395,26 @@ WHERE series_id = ? AND status = 'matched' AND season_number > 0`, seriesID)
 			if err != nil || n <= 0 {
 				continue
 			}
+			if out[id] == nil {
+				out[id] = map[int]map[int]bool{}
+			}
+			if out[id][sn] == nil {
+				out[id][sn] = map[int]bool{}
+			}
+			out[id][sn][n] = true
+		}
+	}
+	return out
+}
+
+// lastOwnedEpisode is the highest (season, episode) among a series' matched
+// files, specials excluded.
+func (h *Handler) lastOwnedEpisode(ctx context.Context, seriesID string) (season, ep int, ok bool) {
+	for sn, eps := range h.ownedEpisodeSets(ctx, []string{seriesID})[seriesID] {
+		if sn <= 0 {
+			continue
+		}
+		for n := range eps {
 			if sn > season || (sn == season && n > ep) {
 				season, ep, ok = sn, n, true
 			}
@@ -366,13 +424,9 @@ WHERE series_id = ? AND status = 'matched' AND season_number > 0`, seriesID)
 }
 
 // Continue Watching for a caught-up show: the episode right after the last one
-// owned is shown from caughtUpBefore days before it airs until caughtUpAfter
-// days after (then the card goes until the file arrives, when the show is
-// continuable again).
-const (
-	caughtUpBefore = 14
-	caughtUpAfter  = 7
-)
+// owned is shown from caughtUpBefore days before it airs. Once it has aired it
+// moves to the Recently released row.
+const caughtUpBefore = 14
 
 // caughtUpLabel is a caught-up show's Continue Watching line — "New episode
 // Friday", "New episode today", or "New episode out" — or "" outside the window.
@@ -389,11 +443,9 @@ func (h *Handler) caughtUpLabel(ctx context.Context, seriesID string, show tmdb.
 	if !ok {
 		return ""
 	}
-	switch n := daysUntil(d, today); {
-	case n >= 0 && n <= caughtUpBefore:
+	// Once it has aired it is the Recently released row's (releases.go).
+	if n := daysUntil(d, today); n >= 0 && n <= caughtUpBefore {
 		return "New episode " + airsWhen(d, today)
-	case n < 0 && n >= -caughtUpAfter:
-		return "New episode out"
 	}
 	return ""
 }
@@ -423,14 +475,24 @@ func (h *Handler) playerNextAirs(ctx context.Context, seriesID string, season in
 	return airsWhen(d, today)
 }
 
-// Schedule refresh: a still-airing show's cached details are re-read in the
-// background when they are older than scheduleMaxAge, at most once per
-// scheduleRetry (an attempt marker), so a failing TMDB never starts a job per
+// Schedule refresh: a show's cached details are re-read in the background when
+// they are older than scheduleMaxAge (a week while it airs, a month once Ended or
+// Canceled, since a revival is a new season), at most once per scheduleRetry
+// from page views (an attempt marker), so a failing TMDB never starts a job per
 // page view.
 const (
-	scheduleMaxAge = 7 * 24 * time.Hour
-	scheduleRetry  = 24 * time.Hour
+	scheduleMaxAgeAiring = 7 * 24 * time.Hour
+	scheduleMaxAgeEnded  = 30 * 24 * time.Hour
+	scheduleRetry        = 24 * time.Hour
 )
+
+// scheduleMaxAge is how old a show's cached details may get for its status.
+func scheduleMaxAge(status string) time.Duration {
+	if stillAiring(status) {
+		return scheduleMaxAgeAiring
+	}
+	return scheduleMaxAgeEnded
+}
 
 func scheduleMarker(sid int) string { return fmt.Sprintf("show:%d:schedule_checked", sid) }
 
@@ -439,11 +501,12 @@ func stillAiring(status string) bool {
 	return status != "Ended" && status != "Canceled"
 }
 
-// maybeRefreshSchedule enqueues a tv_schedule_refresh for a stale, still-airing
-// TMDB show. Best-effort: no key, a local show, or a fresh copy → nothing.
+// maybeRefreshSchedule enqueues a tv_schedule_refresh for a stale TMDB show and
+// rebuilds its rows in the releases table after it. Best-effort: no key, a local
+// show, or a fresh copy → nothing.
 func (h *Handler) maybeRefreshSchedule(ctx context.Context, seriesID, status string) {
 	sid, err := strconv.Atoi(seriesID)
-	if err != nil || sid <= 0 || !stillAiring(status) || h.effectiveTMDBKey(ctx) == "" {
+	if err != nil || sid <= 0 || h.effectiveTMDBKey(ctx) == "" {
 		return
 	}
 	var stale int
@@ -452,7 +515,7 @@ SELECT (julianday('now') - julianday(s.fetched_at)) * 86400 > ?
    AND COALESCE((SELECT (julianday('now') - julianday(m.fetched_at)) * 86400 > ?
                  FROM tv_series_metadata_cache m WHERE m.entity_key = ? AND m.lang = 'en'), 1)
 FROM tv_series_metadata_cache s WHERE s.entity_key = ? AND s.lang = 'en'`,
-		scheduleMaxAge.Seconds(), scheduleRetry.Seconds(), scheduleMarker(sid), "show:"+seriesID,
+		scheduleMaxAge(status).Seconds(), scheduleRetry.Seconds(), scheduleMarker(sid), "show:"+seriesID,
 	).Scan(&stale) != nil || stale != 1 {
 		return
 	}
@@ -464,5 +527,63 @@ ON CONFLICT(entity_key, lang) DO UPDATE SET fetched_at=excluded.fetched_at, upda
 		return
 	}
 	h.enqueueMetaFetch(ctx, fmt.Sprintf("schedule:%d", sid), "tv_schedule_refresh",
-		func(ctx context.Context, m *tmdb.Matcher) error { return m.RefreshSchedule(ctx, sid) })
+		func(ctx context.Context, m *tmdb.Matcher) error { return h.refreshShowSchedule(ctx, m, sid) })
+}
+
+// wholeSeries reports whether a show that has finished (Ended or Canceled) is
+// all in the library: TMDB's episode list is saved for every numbered season and
+// every episode that has aired is covered by a file. A season with no saved list
+// means it can't be told, so it never says so.
+func wholeSeries(show tmdb.TVShow, caches map[int]tmdb.TVSeason, owned map[int]map[int]bool, today time.Time) bool {
+	if stillAiring(show.Status) {
+		return false
+	}
+	seasons := 0
+	for _, s := range show.Seasons {
+		if s.SeasonNumber <= 0 {
+			continue
+		}
+		eps := numbered(caches[s.SeasonNumber])
+		if len(eps) == 0 {
+			return false
+		}
+		seasons++
+		for _, e := range eps {
+			if airStateOf(e.AirDate, today) == airAired && !owned[s.SeasonNumber][e.EpisodeNumber] {
+				return false
+			}
+		}
+	}
+	return seasons > 0
+}
+
+// checkedLine says when the air dates on a page were read from TMDB: "Air dates
+// from TMDB, checked Dec 14." "" when the show's copy has no time.
+func (h *Handler) checkedLine(ctx context.Context, seriesID string, today time.Time) string {
+	var at string
+	if h.db.QueryRowContext(ctx,
+		"SELECT fetched_at FROM tv_series_metadata_cache WHERE entity_key=? AND lang='en'",
+		"show:"+seriesID).Scan(&at) != nil {
+		return ""
+	}
+	t, err := time.ParseInLocation("2006-01-02 15:04:05", at, time.UTC)
+	if err != nil {
+		return ""
+	}
+	t = t.In(today.Location())
+	day := t.Format("Jan 2")
+	if t.Year() != today.Year() {
+		day = t.Format("Jan 2, 2006")
+	}
+	return "Air dates from TMDB, checked " + day + "."
+}
+
+// refreshShowSchedule re-reads a show from TMDB and rebuilds its rows in the
+// releases table from whatever was saved, even when a season failed.
+func (h *Handler) refreshShowSchedule(ctx context.Context, m *tmdb.Matcher, sid int) error {
+	err := m.RefreshSchedule(ctx, sid)
+	if rerr := h.rebuildShowReleases(ctx, strconv.Itoa(sid)); err == nil {
+		err = rerr
+	}
+	return err
 }
