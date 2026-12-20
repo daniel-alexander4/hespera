@@ -44,6 +44,16 @@ WHERE i.status = 'matched' AND i.provider = 'tmdb' AND i.series_id != ''/*libsco
 	ownedFilmsQuery = `
 SELECT DISTINCT CAST(f.tmdb_id AS TEXT) FROM movie_files f
 WHERE f.match_status = 'matched' AND f.tmdb_id > 0/*libscope*/`
+
+	// The same two tests for one releases row r, as correlated EXISTS: home
+	// checks only the rows in its date window (a handful) through the series_id
+	// index, where IN (ownedShowsQuery) read every file row on each view —
+	// 12 ms of a 22 ms row on a household's 3,946 episodes.
+	ownsShowOfRow = `EXISTS (SELECT 1 FROM tv_series_identities i
+JOIN tv_series_files f ON f.id = i.file_id
+WHERE i.series_id = r.owner_id AND i.status = 'matched' AND i.provider = 'tmdb'/*libscope*/)`
+	ownsFilmOfRow = `EXISTS (SELECT 1 FROM movie_files f
+WHERE f.tmdb_id = CAST(r.owner_id AS INTEGER) AND f.match_status = 'matched'/*libscope*/)`
 )
 
 type releaseRow struct {
@@ -76,8 +86,10 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 }
 
 // rebuildShowReleases copies every dated, numbered episode of a show's saved
-// seasons into the releases table.
+// seasons into the releases table, with the show's name (group_name) and
+// poster path, so home reads no show blob.
 func (h *Handler) rebuildShowReleases(ctx context.Context, seriesID string) error {
+	show, _ := h.loadShowBlob(ctx, seriesID)
 	var rows []releaseRow
 	for sn, season := range h.loadSeasonCaches(ctx, seriesID) {
 		if sn <= 0 {
@@ -87,7 +99,8 @@ func (h *Handler) rebuildShowReleases(ctx context.Context, seriesID string) erro
 			if e.AirDate == "" {
 				continue
 			}
-			rows = append(rows, releaseRow{season: sn, episode: e.EpisodeNumber, title: e.Name, date: e.AirDate})
+			rows = append(rows, releaseRow{season: sn, episode: e.EpisodeNumber, title: e.Name, date: e.AirDate,
+				group: show.Name, poster: show.PosterPath})
 		}
 	}
 	return h.replaceReleases(ctx, "episode", seriesID, rows)
@@ -299,9 +312,9 @@ func (h *Handler) loadRecentlyReleased(ctx context.Context, limit int) []release
 
 func (h *Handler) recentEpisodes(ctx context.Context, from, to string, today time.Time) []releaseItem {
 	q, args := ownLibraries.scoped(`
-SELECT r.owner_id, r.season_number, r.episode_number, r.release_date FROM releases r
+SELECT r.owner_id, r.season_number, r.episode_number, r.release_date, r.group_name, r.poster_path FROM releases r
 WHERE r.kind = 'episode' AND r.release_date BETWEEN ? AND ?
-  AND r.owner_id IN (` + ownedShowsQuery + `)
+  AND ` + ownsShowOfRow + `
 ORDER BY r.release_date DESC, r.season_number DESC, r.episode_number DESC
 LIMIT 500`)
 	rows, err := h.db.QueryContext(ctx, q, append([]any{from, to}, args...)...)
@@ -315,20 +328,21 @@ LIMIT 500`)
 	}
 	var order []string
 	byShow := map[string][]ep{}
+	names, posters := map[string]string{}, map[string]string{}
 	for rows.Next() {
-		var id string
+		var id, name, poster string
 		var e ep
-		if rows.Scan(&id, &e.season, &e.episode, &e.date) != nil {
+		if rows.Scan(&id, &e.season, &e.episode, &e.date, &name, &poster) != nil {
 			continue
 		}
 		if _, seen := byShow[id]; !seen {
 			order = append(order, id)
+			names[id], posters[id] = name, poster
 		}
 		byShow[id] = append(byShow[id], e)
 	}
 	rows.Close()
 	owned := h.ownedEpisodeSets(ctx, order)
-	metas := h.loadShowMetaSummaries(ctx, order)
 	var out []releaseItem
 	for _, id := range order {
 		var eps []ep // newest first
@@ -355,14 +369,13 @@ LIMIT 500`)
 		default:
 			label = fmt.Sprintf("%d new episodes, latest %s", len(eps), when)
 		}
-		meta := metas[id]
-		name := meta.name
+		name := names[id]
 		if name == "" {
 			name = "TMDB " + id
 		}
 		it := releaseItem{Kind: "tv", Title: name, Label: label, date: latest.date,
 			Href: fmt.Sprintf("/tv/season/?series=%s&season=%d", id, latest.season)}
-		if meta.posterPath != "" {
+		if posters[id] != "" {
 			it.PosterURL = "/art/tv/poster/" + id
 		}
 		out = append(out, it)
@@ -374,7 +387,7 @@ func (h *Handler) recentFilms(ctx context.Context, from, to string, today time.T
 	q, args := ownLibraries.scoped(`
 SELECT r.owner_id, r.item_id, r.title, r.release_date, r.poster_path, r.group_name FROM releases r
 WHERE r.kind = 'movie' AND r.release_date BETWEEN ? AND ?
-  AND r.owner_id IN (` + ownedFilmsQuery + `)
+  AND ` + ownsFilmOfRow + `
   AND NOT EXISTS (SELECT 1 FROM movie_files m WHERE m.match_status = 'matched' AND m.tmdb_id = r.item_id)
 ORDER BY r.release_date DESC, r.item_id
 LIMIT 100`)
