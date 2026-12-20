@@ -53,11 +53,11 @@
     <div class="band-album-art">
       <img src="/art/tv/season/{{$.ShowID}}/{{.SeasonNumber}}" alt="Season {{.SeasonNumber}}" loading="lazy" />
       {{if not .Missing}}<span class="card-count-badge" title="{{.EpisodeCount}} episodes">{{.EpisodeCount}}</span>{{end}}
-      {{if or .Upcoming .Airing}}<span class="tv-airs-ribbon{{if .Unscheduled}} tv-airs-tbd{{end}}">{{template "icon-calendar-clock"}}{{.AirLabel}}</span>{{end}}
+      {{if or .Upcoming .Airing}}<span class="tv-airs-ribbon{{if .Unscheduled}} tv-airs-tbd{{end}}">{{template "icon-calendar-clock"}}{{.AirLabel}}</span>{{else if .Recent}}<span class="tv-airs-ribbon release-ribbon">New</span>{{end}}
     </div>
     <div class="band-album-meta">
       <div class="artist-card-name">{{.Name}}</div>
-      <div class="artist-card-stats">{{if .Upcoming}}Not aired yet{{else if .Airing}}{{.AiredOf}}{{else if .Missing}}<span class="tv-missing-badge">Missing</span>{{else}}{{if .Completed}}<span class="season-watched" title="All {{.EpisodeCount}} episodes watched">{{template "icon-check"}}Watched</span>{{else if .WatchedCount}}{{.WatchedCount}}/{{.EpisodeCount}} watched{{else if .PartialOf}}{{.PartialOf}}{{else}}{{.EpisodeCount}} episodes{{end}}{{if .FlaggedCount}} <span class="badge badge-warn" title="Episodes with unrepairable (bitstream) corruption">{{.FlaggedCount}} corrupt</span>{{end}}{{end}}</div>
+      <div class="artist-card-stats">{{if .Upcoming}}Not aired yet{{else if .Airing}}{{.AiredOf}}{{else if .Missing}}<span class="tv-missing-badge">Missing</span>{{if .AiredOf}} {{.AiredOf}}{{end}}{{else}}{{if .Completed}}<span class="season-watched" title="All {{.EpisodeCount}} episodes watched">{{template "icon-check"}}Watched</span>{{else if .WatchedCount}}{{.WatchedCount}}/{{.EpisodeCount}} watched{{else if .PartialOf}}{{.PartialOf}}{{else}}{{.EpisodeCount}} episodes{{end}}{{if .FlaggedCount}} <span class="badge badge-warn" title="Episodes with unrepairable (bitstream) corruption">{{.FlaggedCount}} corrupt</span>{{end}}{{end}}</div>
       {{if and .PartialOf (or .Completed .WatchedCount)}}<div class="tv-season-partial">{{.PartialOf}}</div>{{end}}
       {{if .NextLabel}}<div class="tv-season-next">{{template "icon-calendar-clock"}}{{.NextLabel}}</div>{{end}}
     </div>

@@ -65,6 +65,7 @@ type tvSeasonRow struct {
 	Upcoming    bool
 	Unscheduled bool
 	Airing      bool
+	Recent      bool // a Missing season whose latest episode aired within releaseWindowTV
 	AirLabel    string
 	AiredOf     string
 	NextLabel   string

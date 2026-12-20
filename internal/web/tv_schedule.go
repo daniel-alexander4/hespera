@@ -242,6 +242,27 @@ func decorateSeasonRows(rows []tvSeasonRow, show tmdb.TVShow, caches map[int]tmd
 					date = e.AirDate
 				}
 				r.setComing(date, today)
+			case aired == len(eps):
+				// Every listed episode aired: Missing, with how many and when
+				// the latest one aired — "New" while that is within the
+				// Recently released window, so a season that just ended reads
+				// as new and not as an old gap.
+				latest := ""
+				for _, e := range eps {
+					if e.AirDate > latest {
+						latest = e.AirDate
+					}
+				}
+				r.AiredOf = fmt.Sprintf("%d episodes", len(eps))
+				if len(eps) == 1 {
+					r.AiredOf = "1 episode"
+				}
+				if d, ok := parseAirDate(latest, today); ok {
+					if n := -daysUntil(d, today); n >= 1 && n <= releaseWindowTV {
+						r.Recent = true
+						r.AiredOf += ", latest " + releasedWhen(d, today)
+					}
+				}
 			case aired < len(eps):
 				r.Airing = true
 				r.AirLabel = "Airing now"

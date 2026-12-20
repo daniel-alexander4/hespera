@@ -100,14 +100,18 @@ func TestSeasonCardAirStates(t *testing.T) {
 		{SeasonNumber: 6, AirDate: "2026-12-16"},
 		{SeasonNumber: 7, AirDate: "2024-01-01"},
 		{SeasonNumber: 8, AirDate: "2026-11-01"},
+		{SeasonNumber: 9, AirDate: "2026-09-30"},
+		{SeasonNumber: 10, AirDate: "2025-01-01"},
 	}}
 	ep := func(n int, d string) tmdb.TVEpisode { return tmdb.TVEpisode{EpisodeNumber: n, AirDate: d} }
 	caches := map[int]tmdb.TVSeason{
-		1: {Episodes: []tmdb.TVEpisode{ep(1, "2024-01-01"), ep(2, "2024-01-08"), ep(9, "2026-12-18")}},
-		2: {Episodes: []tmdb.TVEpisode{ep(1, "2026-10-01"), ep(2, "2026-12-01"), ep(3, "2026-12-23")}},
-		6: {Episodes: []tmdb.TVEpisode{ep(1, ""), ep(2, "")}},
-		7: {Episodes: []tmdb.TVEpisode{ep(1, "2024-01-01"), ep(2, "2024-01-08"), ep(3, "2024-01-15")}},
-		8: {Episodes: []tmdb.TVEpisode{ep(1, "2026-11-01"), ep(2, "2026-12-16")}},
+		1:  {Episodes: []tmdb.TVEpisode{ep(1, "2024-01-01"), ep(2, "2024-01-08"), ep(9, "2026-12-18")}},
+		2:  {Episodes: []tmdb.TVEpisode{ep(1, "2026-10-01"), ep(2, "2026-12-01"), ep(3, "2026-12-23")}},
+		6:  {Episodes: []tmdb.TVEpisode{ep(1, ""), ep(2, "")}},
+		7:  {Episodes: []tmdb.TVEpisode{ep(1, "2024-01-01"), ep(2, "2024-01-08"), ep(3, "2024-01-15")}},
+		8:  {Episodes: []tmdb.TVEpisode{ep(1, "2026-11-01"), ep(2, "2026-12-16")}},
+		9:  {Episodes: []tmdb.TVEpisode{ep(1, "2026-09-30"), ep(2, "2026-12-09")}},
+		10: {Episodes: []tmdb.TVEpisode{ep(1, "2025-01-01")}},
 	}
 	rows := []tvSeasonRow{
 		{SeasonNumber: 1, EpisodeCount: 2},
@@ -118,6 +122,8 @@ func TestSeasonCardAirStates(t *testing.T) {
 		{SeasonNumber: 6, Missing: true},
 		{SeasonNumber: 7, EpisodeCount: 2},
 		{SeasonNumber: 8, Missing: true},
+		{SeasonNumber: 9, Missing: true},
+		{SeasonNumber: 10, Missing: true},
 	}
 	owned := map[int]map[int]bool{1: {1: true, 2: true}, 7: {1: true, 3: true}}
 	decorateSeasonRows(rows, show, caches, owned, testToday)
@@ -144,6 +150,12 @@ func TestSeasonCardAirStates(t *testing.T) {
 	}
 	if r := rows[7]; !r.Airing || r.AiredOf != "1 of 2 out · next one today" {
 		t.Fatalf("season whose next episode airs today: %+v", r)
+	}
+	if r := rows[8]; !r.Missing || r.Airing || r.Upcoming || !r.Recent || r.AiredOf != "2 episodes, latest Dec 9" {
+		t.Fatalf("a season that finished a week ago is Missing and New: %+v", r)
+	}
+	if r := rows[9]; !r.Missing || r.Recent || r.AiredOf != "1 episode" {
+		t.Fatalf("an old missing season: count only, not New: %+v", r)
 	}
 }
 
