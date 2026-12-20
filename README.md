@@ -200,7 +200,10 @@ one of these must be installed; Hespera deliberately won't hand the app
 window to a non-Chromium default browser). On first run, the
 window walks you through pointing it at your media folder and adding a library;
 you can also set the media folder under **Libraries** or with
-`HESPERA_MEDIA_ROOT`. It stores its database, caches, and downloaded artwork in
+`HESPERA_MEDIA_ROOT`. You can add several libraries of one kind, each with its
+own name and folder inside the media folder; with two or more, the media page
+shows one tab per library (Music, TV, Movies, Books, Audiobooks and Home Media,
+the last five with an **All** tab first). It stores its database, caches, and downloaded artwork in
 a per-user data directory (`~/.config/hespera` on Linux, the equivalent on
 macOS/Windows).
 

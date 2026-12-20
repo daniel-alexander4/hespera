@@ -2,6 +2,7 @@
 <div class="page-header">
   <h1>Music</h1>
 </div>
+{{template "library-tabs" .LibraryTabs}}
 
 {{if not .LibraryID}}
 <div class="empty-state">
@@ -51,7 +52,7 @@
     </a>
     {{end}}
   </div>
-  {{if .MoreCompilations}}<p><a href="/music/compilations" class="btn btn-sm">See all compilations →</a></p>{{end}}
+  {{if .MoreCompilations}}<p><a href="/music/compilations{{with .LibraryID}}?library={{.}}{{end}}" class="btn btn-sm">See all compilations →</a></p>{{end}}
   {{else}}
   <div class="empty-state"><p>No compilations found.</p></div>
   {{end}}

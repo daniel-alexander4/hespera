@@ -51,11 +51,13 @@ func (h *Handler) booksHome(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	cards, nav, total, err := h.bookCardsPage(ctx, ownLibraries, pageParam(r), "/books")
+	libTabs, scope, lib := h.mediaHomeLibraries(r, "books", "/books")
+	cards, nav, total, err := h.bookCardsPage(ctx, scope, pageParam(r), "/books")
 	if err != nil {
 		httpError(w, 500, "internal server error", "load books failed", "handler", "booksHome", "err", err)
 		return
 	}
+	nav.Query = libraryQuery(lib)
 
 	if r.URL.Query().Get("grid") == "1" {
 		h.renderFragment(w, "books_home.html", "book-cards", map[string]any{"Cards": cards})
@@ -73,6 +75,7 @@ func (h *Handler) booksHome(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{
 		"Breadcrumb":   []crumb{bcHome},
 		"Title":        "Books",
+		"LibraryTabs":  libTabs,
 		"Cards":        cards,
 		"Page":         nav,
 		"LibraryEmpty": len(libs) == 0 || total == 0,

@@ -141,10 +141,19 @@ func (h *Handler) ensureOpenLibrary(ctx context.Context, key, libType string) (b
 
 // libScope chooses which libraries a list reads: the user's own (the zero
 // value), one Open Media collection, or every library (search, and home's
-// Continue watching).
+// Continue watching) — and, through inLibrary, one library inside the first
+// two (a media home's library tab).
 type libScope struct {
 	key string
 	all bool
+	lib int64
+}
+
+// inLibrary narrows s to the one library id (0 leaves s as it is). The
+// collection condition still applies, so an id outside s reads nothing.
+func (s libScope) inLibrary(id int64) libScope {
+	s.lib = id
+	return s
 }
 
 var (
@@ -165,12 +174,18 @@ func (s libScope) scoped(q string) (string, []any) {
 	if s.all {
 		return strings.ReplaceAll(q, scopeMark, ""), nil
 	}
-	args := make([]any, n)
-	for i := range args {
-		args[i] = s.key
+	cond := " AND f.library_id IN (SELECT id FROM libraries WHERE collection = ?)"
+	args := make([]any, 0, 2*n)
+	for range n {
+		args = append(args, s.key)
+		if s.lib != 0 {
+			args = append(args, s.lib)
+		}
 	}
-	return strings.ReplaceAll(q, scopeMark,
-		" AND f.library_id IN (SELECT id FROM libraries WHERE collection = ?)"), args
+	if s.lib != 0 {
+		cond += " AND f.library_id = ?"
+	}
+	return strings.ReplaceAll(q, scopeMark, cond), args
 }
 
 // --- the move out of the user's own libraries ---------------------------------

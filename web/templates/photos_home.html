@@ -2,6 +2,7 @@
 <div class="page-header">
   <h1>Home Media</h1>
 </div>
+{{template "library-tabs" .LibraryTabs}}
 {{if .Deleted}}<p class="form-help book-deleted" role="status">Deleted “{{.Deleted}}”.</p>{{end}}
 
 {{if .LibraryEmpty}}
@@ -25,6 +26,7 @@
 <form method="get" action="/photos" class="photo-toolbar">
   {{if ne .Filters.Tab "all"}}<input type="hidden" name="tab" value="{{.Filters.Tab}}" />{{end}}
   {{if .Filters.Dir}}<input type="hidden" name="dir" value="{{.Filters.Dir}}" />{{end}}
+  {{if .Filters.Lib}}<input type="hidden" name="library" value="{{.Filters.Lib}}" />{{end}}
   <label>Year
     <select name="year">
       <option value="">All</option>

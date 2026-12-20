@@ -51,11 +51,13 @@ func (h *Handler) moviesHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	movies, nav, unmatched, err := h.loadMovieList(r.Context(), ownLibraries, pageParam(r), "/movies")
+	libTabs, scope, lib := h.mediaHomeLibraries(r, "movies", "/movies")
+	movies, nav, unmatched, err := h.loadMovieList(r.Context(), scope, pageParam(r), "/movies")
 	if err != nil {
 		httpError(w, 500, "internal server error", "load movie list failed", "handler", "moviesHome", "err", err)
 		return
 	}
+	nav.Query = libraryQuery(lib)
 	// In-place paging (grid_pager.js) fetches just the movie card grid —
 	// short-circuit before the "Recent" sub-tab queries it doesn't use.
 	if r.URL.Query().Get("grid") == "1" {
@@ -64,11 +66,11 @@ func (h *Handler) moviesHome(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// "Recent" sub-tab content — non-fatal so the page still renders if these fail.
-	continueWatching, err := h.loadMovieContinueWatching(r.Context(), ownLibraries, 18)
+	continueWatching, err := h.loadMovieContinueWatching(r.Context(), scope, 18)
 	if err != nil {
 		slog.Warn("load movie continue-watching failed", "handler", "moviesHome", "err", err)
 	}
-	recentlyAdded, err := h.loadMovieRecentlyAdded(r.Context(), ownLibraries, 18)
+	recentlyAdded, err := h.loadMovieRecentlyAdded(r.Context(), scope, 18)
 	if err != nil {
 		slog.Warn("load recently-added movies failed", "handler", "moviesHome", "err", err)
 	}
@@ -77,6 +79,7 @@ func (h *Handler) moviesHome(w http.ResponseWriter, r *http.Request) {
 		"Deleted":          r.URL.Query().Get("deleted"),
 		"Breadcrumb":       []crumb{bcHome},
 		"Title":            "Movies",
+		"LibraryTabs":      libTabs,
 		"Movies":           movies,
 		"MoviesPage":       nav,
 		"UnmatchedCount":   unmatched,

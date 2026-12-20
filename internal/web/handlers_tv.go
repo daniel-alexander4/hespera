@@ -90,11 +90,13 @@ func (h *Handler) tvSeriesList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	series, nav, unmatched, err := h.loadTVSeriesList(r.Context(), ownLibraries, pageParam(r), "/tv")
+	libTabs, scope, lib := h.mediaHomeLibraries(r, "tv", "/tv")
+	series, nav, unmatched, err := h.loadTVSeriesList(r.Context(), scope, pageParam(r), "/tv")
 	if err != nil {
 		httpError(w, 500, "internal server error", "load tv series list failed", "handler", "tvSeriesList", "err", err)
 		return
 	}
+	nav.Query = libraryQuery(lib)
 
 	// In-place paging (grid_pager.js) fetches just the series card grid —
 	// short-circuit before the "Recent" sub-tab queries it doesn't use.
@@ -104,11 +106,11 @@ func (h *Handler) tvSeriesList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// "Recent" sub-tab content — non-fatal so the page still renders if these fail.
-	recentlyWatched, err := h.recentTVSeries(r.Context(), ownLibraries, tvRecentlyWatchedQuery, 18)
+	recentlyWatched, err := h.recentTVSeries(r.Context(), scope, tvRecentlyWatchedQuery, 18)
 	if err != nil {
 		slog.Warn("load recently-watched tv failed", "handler", "tvSeriesList", "err", err)
 	}
-	recentlyAdded, err := h.recentTVSeries(r.Context(), ownLibraries, tvRecentlyAddedQuery, 18)
+	recentlyAdded, err := h.recentTVSeries(r.Context(), scope, tvRecentlyAddedQuery, 18)
 	if err != nil {
 		slog.Warn("load recently-added tv failed", "handler", "tvSeriesList", "err", err)
 	}
@@ -117,6 +119,7 @@ func (h *Handler) tvSeriesList(w http.ResponseWriter, r *http.Request) {
 		"Deleted":         r.URL.Query().Get("deleted"),
 		"Breadcrumb":      []crumb{bcHome},
 		"Title":           "TV Shows",
+		"LibraryTabs":     libTabs,
 		"Series":          series,
 		"SeriesPage":      nav,
 		"UnmatchedCount":  unmatched,

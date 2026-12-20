@@ -1,5 +1,6 @@
 {{define "content"}}
 {{template "books-tabs" ""}}
+{{template "library-tabs" .LibraryTabs}}
 {{if .Deleted}}<p class="form-help book-deleted" role="status">Deleted “{{.Deleted}}”.</p>{{end}}
 {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
 {{template "upload-added" .}}

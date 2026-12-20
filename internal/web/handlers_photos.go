@@ -51,6 +51,10 @@ type photoFilters struct {
 	// from the query string: the viewer takes it from the photo's own
 	// library, so prev/next never cross from one into the other.
 	Coll string
+	// Lib is one library inside Coll (a Home Media library tab), 0 = all of
+	// them. Read from ?library=; where keeps the collection condition, so an
+	// id outside Coll lists nothing.
+	Lib int64
 }
 
 func parsePhotoFilters(r *http.Request) photoFilters {
@@ -60,6 +64,9 @@ func parsePhotoFilters(r *http.Request) photoFilters {
 		Year:  strings.TrimSpace(q.Get("year")),
 		Dir:   strings.TrimSpace(q.Get("dir")),
 		Order: q.Get("order"),
+	}
+	if n, err := strconv.ParseInt(q.Get("library"), 10, 64); err == nil && n > 0 {
+		f.Lib = n
 	}
 	switch f.Tab {
 	case "date", "folders", "videos":
@@ -82,6 +89,10 @@ func (f photoFilters) where(kindOnly string) (string, []any) {
 	// only, and the user's own never on it (internal/web/CLAUDE.md).
 	conds := []string{"library_id IN (SELECT id FROM libraries WHERE collection = ?)"}
 	args := []any{f.Coll}
+	if f.Lib != 0 {
+		conds = append(conds, "library_id=?")
+		args = append(args, f.Lib)
+	}
 	if kindOnly != "" {
 		conds = append(conds, "kind=?")
 		args = append(args, kindOnly)
@@ -123,6 +134,9 @@ func (f photoFilters) query(tab string) string {
 	if f.Order != "desc" {
 		v.Set("order", f.Order)
 	}
+	if f.Lib != 0 {
+		v.Set("library", strconv.FormatInt(f.Lib, 10))
+	}
 	return v.Encode()
 }
 
@@ -144,11 +158,23 @@ func (h *Handler) photosHome(w http.ResponseWriter, r *http.Request) {
 	}
 	f := parsePhotoFilters(r)
 	ctx := r.Context()
+	// A library tab keeps the page's tab and order; its year and folder
+	// belong to the library being left.
+	libs := h.ownLibrariesOf(ctx, "home_media")
+	f.Lib = chosenLibrary(r, libs)
+	libTabs := libraryTabs(libs, f.Lib, true, func(id int64) string {
+		t := photoFilters{Tab: f.Tab, Order: f.Order, Lib: id}
+		if q := t.query(""); q != "" {
+			return "/photos?" + q
+		}
+		return "/photos"
+	})
 
 	data := map[string]any{
-		"Breadcrumb": []crumb{bcHome},
-		"Title":      "Home Media",
-		"Filters":    f,
+		"Breadcrumb":  []crumb{bcHome},
+		"Title":       "Home Media",
+		"LibraryTabs": libTabs,
+		"Filters":     f,
 		// template.URL for the same reason as CtxQuery — see there.
 		"TabQ": map[string]template.URL{
 			"all": template.URL(f.query("all")), "date": template.URL(f.query("date")),
@@ -187,7 +213,7 @@ func (h *Handler) photosHome(w http.ResponseWriter, r *http.Request) {
 	_ = h.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM photos WHERE library_id IN (SELECT id FROM libraries WHERE collection = '')").Scan(&total)
 	data["LibraryEmpty"] = total == 0
 
-	years, err := h.loadPhotoYears(ctx)
+	years, err := h.loadPhotoYears(ctx, f.Lib)
 	if err == nil {
 		data["Years"] = years
 	}
@@ -279,9 +305,10 @@ GROUP BY dir_rel ORDER BY dir_rel LIMIT ? OFFSET ?`, append(args, listPageSize, 
 	return out, nav, rows.Err()
 }
 
-func (h *Handler) loadPhotoYears(ctx context.Context) ([]string, error) {
+func (h *Handler) loadPhotoYears(ctx context.Context, lib int64) ([]string, error) {
+	cond, args := photoFilters{Lib: lib}.where("")
 	rows, err := h.db.QueryContext(ctx,
-		"SELECT DISTINCT substr(taken_at,1,4) FROM photos WHERE taken_at<>'' AND library_id IN (SELECT id FROM libraries WHERE collection = '') ORDER BY 1 DESC")
+		"SELECT DISTINCT substr(taken_at,1,4) FROM photos WHERE taken_at<>'' AND "+cond+" ORDER BY 1 DESC", args...)
 	if err != nil {
 		return nil, err
 	}

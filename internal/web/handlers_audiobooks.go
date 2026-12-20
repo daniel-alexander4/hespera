@@ -308,11 +308,13 @@ func (h *Handler) audiobooksHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	cards, nav, total, err := h.audiobookCardsPage(ctx, ownLibraries, pageParam(r), "/audiobooks")
+	libTabs, scope, lib := h.mediaHomeLibraries(r, "audiobooks", "/audiobooks")
+	cards, nav, total, err := h.audiobookCardsPage(ctx, scope, pageParam(r), "/audiobooks")
 	if err != nil {
 		httpError(w, 500, "internal server error", "load audiobooks failed", "handler", "audiobooksHome", "err", err)
 		return
 	}
+	nav.Query = libraryQuery(lib)
 
 	if r.URL.Query().Get("grid") == "1" {
 		h.renderFragment(w, "audiobooks_home.html", "audiobook-cards", map[string]any{"Cards": cards})
@@ -325,6 +327,7 @@ func (h *Handler) audiobooksHome(w http.ResponseWriter, r *http.Request) {
 		"Deleted":      r.URL.Query().Get("deleted"),
 		"Breadcrumb":   []crumb{bcHome},
 		"Title":        "Audiobooks",
+		"LibraryTabs":  libTabs,
 		"Cards":        cards,
 		"Page":         nav,
 		"LibraryEmpty": libs == 0,

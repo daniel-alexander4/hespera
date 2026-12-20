@@ -123,17 +123,35 @@ func scanNullString(ns sql.NullString) string {
 	return ""
 }
 
+// resolveMusicLibraryID is the music library a page reads: the ?library= it
+// names when that is one of the user's music libraries, else the first in tab
+// order (library_tabs.go), 0 when there is none. Music has no All tab.
 func (h *Handler) resolveMusicLibraryID(r *http.Request) int64 {
-	if v := strings.TrimSpace(r.URL.Query().Get("library")); v != "" {
-		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
-			return n
-		}
-	}
-	var id int64
-	_ = h.db.QueryRowContext(r.Context(),
-		"SELECT id FROM libraries WHERE type='music' ORDER BY id DESC LIMIT 1",
-	).Scan(&id)
+	id, _ := h.musicLibraryTabs(r)
 	return id
+}
+
+// musicLibraryTabs is resolveMusicLibraryID plus /music's library row.
+func (h *Handler) musicLibraryTabs(r *http.Request) (int64, []libraryTab) {
+	libs := h.ownLibrariesOf(r.Context(), "music")
+	if len(libs) == 0 {
+		return 0, nil
+	}
+	id := chosenLibrary(r, libs)
+	if id == 0 {
+		id = libs[0].ID
+	}
+	return id, libraryTabs(libs, id, false, libraryHref("/music"))
+}
+
+// musicCrumb is the Music crumb for a page of one library: Back lands on that
+// library's tab.
+func musicCrumb(libraryID int64) crumb {
+	c := bcMusic
+	if q := libraryQuery(libraryID); q != "" {
+		c.Href += "?" + string(q)
+	}
+	return c
 }
 
 func formatPlayTimestamp(raw string) string {
@@ -154,7 +172,7 @@ func (h *Handler) musicHome(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	libraryID := h.resolveMusicLibraryID(r)
+	libraryID, libTabs := h.musicLibraryTabs(r)
 	if libraryID == 0 {
 		h.render(w, "music_home.html", map[string]any{
 			"Breadcrumb":     []crumb{bcHome},
@@ -179,6 +197,7 @@ WHERE a.library_id=?
 		return
 	}
 	artistNav, artistOffset := paginate(pageParam(r), artistTotal, "/music")
+	artistNav.Query = libraryQuery(libraryID)
 
 	artistRows, err := h.db.QueryContext(r.Context(),
 		`SELECT a.id, a.name, a.art_path,
@@ -281,12 +300,13 @@ LIMIT ?
 	// Same predicate the review page lists. Best-effort.
 	var unmatchedCount int
 	_ = h.db.QueryRowContext(r.Context(),
-		"SELECT COUNT(*) FROM music_albums WHERE match_status = 'unmatched'").Scan(&unmatchedCount)
+		"SELECT COUNT(*) FROM music_albums WHERE match_status = 'unmatched' AND library_id=?", libraryID).Scan(&unmatchedCount)
 
 	h.render(w, "music_home.html", map[string]any{
 		"Breadcrumb":          []crumb{bcHome},
 		"Title":               "Music",
 		"LibraryID":           libraryID,
+		"LibraryTabs":         libTabs,
 		"UnmatchedCount":      unmatchedCount,
 		"ActiveMusicTab":      activeMusicTab,
 		"RecentlyPlayed":      recentlyPlayed,
@@ -530,7 +550,7 @@ ORDER BY al.year, lower(al.title), t.disc_no, t.track_no, lower(t.title)
 	}
 
 	h.render(w, "music_artist.html", map[string]any{
-		"Breadcrumb":   []crumb{bcHome, bcMusic},
+		"Breadcrumb":   []crumb{bcHome, musicCrumb(libraryID)},
 		"Title":        artistName,
 		"ArtistID":     artistID,
 		"ArtistName":   artistName,
@@ -1457,6 +1477,7 @@ WHERE al.library_id=?`
 		return
 	}
 	nav, offset := paginate(pageParam(r), total, "/music/albums")
+	nav.Query = libraryQuery(libraryID)
 
 	rows, err := h.db.QueryContext(r.Context(),
 		"SELECT al.id, al.title, al.year, al.art_path, ar.name, ar.id, COALESCE(al.is_compilation,0) "+
@@ -1523,6 +1544,7 @@ func (h *Handler) musicCompilations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nav, offset := paginate(pageParam(r), total, "/music/compilations")
+	nav.Query = libraryQuery(libraryID)
 
 	rows, err := h.db.QueryContext(r.Context(),
 		"SELECT id, title, year, art_path FROM music_albums WHERE library_id=? AND COALESCE(is_compilation,0)=1"+

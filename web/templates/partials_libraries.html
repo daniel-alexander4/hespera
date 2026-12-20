@@ -1,0 +1,10 @@
+{{/* A media home's library row (library_tabs.go): one link per library of
+     the type, All first except on Music. Rendered only with two or more
+     libraries — `.` is nil otherwise. Links, so the remote moves through them
+     like the media type's own tab row above. */}}
+{{define "library-tabs"}}{{if .}}
+<nav class="subtabs library-tabs" aria-label="Libraries">
+  {{range .}}<a class="subtab{{if .Active}} active{{end}}" href="{{.Href}}"{{if .Active}} aria-current="page"{{end}}>{{.Name}}</a>
+  {{end}}
+</nav>
+{{end}}{{end}}
