@@ -11,7 +11,8 @@
 </div>
 {{end}}
 
-{{if .MissingEpisodes}}<p class="tv-missing-note">{{.MissingEpisodes}} episode(s) missing from your library</p>{{end}}
+{{if .Premiere}}<p class="tv-next-line">{{template "icon-calendar-clock"}}{{.Premiere}}</p>{{end}}
+{{if .EpisodesNote}}<p class="tv-missing-note">{{.EpisodesNote}}</p>{{end}}
 
 {{if .SeasonTotal}}
 <div class="tv-season-status">
@@ -30,7 +31,7 @@
 {{else}}
 <div class="tv-episode-list">
   {{range .Episodes}}
-  <div class="tv-episode-row{{if .Completed}} tv-episode-completed{{else if .FileID}} tv-episode-unwatched{{end}}{{if .Missing}} tv-episode-missing{{end}}">
+  <div class="tv-episode-row{{if .Completed}} tv-episode-completed{{else if .FileID}} tv-episode-unwatched{{end}}{{if .AirLabel}} tv-episode-upcoming{{else if .Missing}} tv-episode-missing{{end}}">
     <div class="tv-episode-thumb">
       {{if .HasThumb}}<img src="/art/episode/{{.FileID}}" alt="" loading="lazy" />{{else}}<div class="photo-thumb-ph">{{template "icon-image"}}</div>{{end}}
     </div>
@@ -39,13 +40,18 @@
       <div class="tv-episode-name">
         {{if .Completed}}<span class="tv-episode-watched" title="Watched" aria-label="Watched">{{template "icon-check"}}</span>{{end}}
         {{if .FileID}}<a href="/tv/player?file={{.FileID}}" class="btn btn-head">{{if .Name}}{{.Name}}{{else}}Episode {{.EpisodeNumber}}{{end}}</a>{{else}}{{if .Name}}{{.Name}}{{else}}Episode {{.EpisodeNumber}}{{end}}{{end}}
-        {{if .Missing}}<span class="tv-missing-badge">Missing</span>{{end}}
+        {{if and .Missing (not .AirLabel)}}<span class="tv-missing-badge">Missing</span>{{end}}
         {{if .Flagged}}<span class="badge badge-warn" title="{{if .FlagDetail}}{{.FlagDetail}}{{else}}Unrepairable (bitstream) corruption{{end}}">corrupt</span>{{end}}
       </div>
       {{if .AirDate}}<div class="tv-episode-date">{{.AirDate}}</div>{{end}}
       {{if .ProgressPct}}<div class="tv-episode-progress"><div class="tv-episode-progress-bar" style="width:{{.ProgressPct}}%"></div></div>{{end}}
       {{if .Overview}}<div class="tv-episode-overview">{{.Overview}}</div>{{end}}
     </div>
+    {{if .AirLabel}}
+    <div class="tv-episode-actions">
+      <span class="tv-airs-badge{{if .Unscheduled}} tv-airs-tbd{{end}}">{{template "icon-calendar-clock"}}{{.AirLabel}}</span>
+    </div>
+    {{end}}
     {{if .FileID}}
     <div class="tv-episode-actions">
       <a href="/tv/player?file={{.FileID}}" class="btn btn-sm btn-primary">{{template "icon-play"}}Play</a>

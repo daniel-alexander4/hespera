@@ -66,6 +66,9 @@ type Handler struct {
 	// tmdbValidate checks whether a TMDB key is accepted (best-effort, used by
 	// the API-keys settings page). A field so tests can stub the network call.
 	tmdbValidate func(ctx context.Context, key string) (bool, error)
+	// clock is "now" for air dates (tv_schedule.go); nil → time.Now. A field so
+	// tests pin today.
+	clock func() time.Time
 	// metaFetch dedupes in-flight background metadata fetches (cast, actor bios)
 	// keyed by e.g. "cast:123"/"person:456", so a cache-miss page view enqueues
 	// at most one job per entity while it's queued/running.

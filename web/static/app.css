@@ -2092,6 +2092,70 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
 .band-album-card.band-album-card-missing {
   opacity: 0.55;
 }
+/* Not aired yet (tv_schedule.go): its own colour and icon, so it never reads as
+   Missing. A season card keeps its poster at full strength under a ribbon; an
+   episode row is fainter with a dashed edge and its date where Play would be. */
+.tv-airs-badge,
+.tv-airs-ribbon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0.2rem 0.55rem;
+  border-radius: 4px;
+  color: var(--badge-info-fg);
+  background: var(--badge-info-bg);
+  border: 1px solid var(--badge-info-fg);
+  white-space: nowrap;
+}
+.tv-airs-badge .icon,
+.tv-airs-ribbon .icon,
+.tv-next-line .icon,
+.tv-season-next .icon {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+}
+.tv-airs-ribbon {
+  position: absolute;
+  left: 0.4rem;
+  right: 0.4rem;
+  bottom: 0.4rem;
+  justify-content: center;
+  white-space: normal;
+  text-align: center;
+}
+.tv-airs-badge.tv-airs-tbd,
+.tv-airs-ribbon.tv-airs-tbd {
+  color: var(--badge-neutral-fg);
+  background: var(--badge-neutral-bg);
+  border-style: dashed;
+}
+.band-album-card.band-album-card-upcoming .band-album-art img {
+  opacity: 0.7;
+}
+.tv-episode-row.tv-episode-upcoming {
+  opacity: 0.75;
+  border: 1px dashed var(--border-default);
+  border-radius: 6px;
+}
+.tv-next-line,
+.tv-season-next {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  color: var(--badge-info-fg);
+}
+.tv-next-line {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0 0 0.75rem;
+}
+.tv-season-next {
+  font-size: 0.85rem;
+  margin-top: 0.2rem;
+}
 /* Episode screen-capture thumbnail — a fixed 16:9 box so rows stay aligned
    whether the frame grab exists yet (pending/unavailable rows and missing
    episodes show the shared photo placeholder glyph instead). */

@@ -3,6 +3,7 @@ package web
 import (
 	"sort"
 	"testing"
+	"time"
 
 	"hespera/internal/tmdb"
 )
@@ -55,7 +56,7 @@ func TestMissingEpisodes(t *testing.T) {
 	}
 	present := map[int]bool{1: true, 2: true}
 
-	got := missingEpisodes(epCache, present)
+	got := missingEpisodes(epCache, present, testToday)
 	if len(got) != 1 {
 		t.Fatalf("missing count = %d, want 1 (ep 3)", len(got))
 	}
@@ -64,13 +65,13 @@ func TestMissingEpisodes(t *testing.T) {
 	}
 
 	t.Run("complete season yields none", func(t *testing.T) {
-		if got := missingEpisodes(epCache, map[int]bool{1: true, 2: true, 3: true}); len(got) != 0 {
+		if got := missingEpisodes(epCache, map[int]bool{1: true, 2: true, 3: true}, testToday); len(got) != 0 {
 			t.Fatalf("complete season should report 0 missing, got %d", len(got))
 		}
 	})
 
 	t.Run("non-positive episode numbers ignored", func(t *testing.T) {
-		got := missingEpisodes(map[int]tmdb.TVEpisode{0: {EpisodeNumber: 0}, -1: {EpisodeNumber: -1}}, map[int]bool{})
+		got := missingEpisodes(map[int]tmdb.TVEpisode{0: {EpisodeNumber: 0}, -1: {EpisodeNumber: -1}}, map[int]bool{}, testToday)
 		if len(got) != 0 {
 			t.Fatalf("episode numbers <= 0 must be ignored, got %d", len(got))
 		}
@@ -79,10 +80,13 @@ func TestMissingEpisodes(t *testing.T) {
 	// Sanity: merged with present rows and sorted, gaps land in order.
 	t.Run("sorts into sequence with present rows", func(t *testing.T) {
 		rows := []tvEpisodeRow{{EpisodeNumber: 1}, {EpisodeNumber: 2}}
-		rows = append(rows, missingEpisodes(epCache, map[int]bool{1: true, 2: true})...)
+		rows = append(rows, missingEpisodes(epCache, map[int]bool{1: true, 2: true}, testToday)...)
 		sort.Slice(rows, func(i, j int) bool { return rows[i].EpisodeNumber < rows[j].EpisodeNumber })
 		if len(rows) != 3 || rows[2].EpisodeNumber != 3 || !rows[2].Missing {
 			t.Fatalf("expected ep 3 missing at the end, got %+v", rows)
 		}
 	})
 }
+
+// testToday is a fixed "today" for the air-date tests: Wednesday 2026-12-16.
+var testToday = time.Date(2026, 12, 16, 0, 0, 0, 0, time.Local)

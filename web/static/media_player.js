@@ -80,6 +80,10 @@ function initMediaPlayer() {
   const fileID = parseInt(video.dataset.fileId, 10);
   const prevFile = parseInt(video.dataset.prevFile, 10) || 0;
   const nextFile = parseInt(video.dataset.nextFile, 10) || 0;
+  // No next file but the next episode hasn't aired: when it does ("Fri, Mar 6"),
+  // for the end card. The server only sets it when there is no next file, and a
+  // next file wins regardless (the card builder and showUpNext test nextFile first).
+  const nextAirs = video.dataset.nextAirs || '';
   // Audiobooks are audio-only and standalone: |< / >| step CHAPTERS (from the
   // session's chapter marks) instead of adjacent files.
   const isAudiobook = video.dataset.mediaKind === 'audiobook';
@@ -1542,13 +1546,30 @@ function initMediaPlayer() {
   // credits isn't fought. Movies have no next file, so it never exists there.
   let upnextTimer = null;
   const upnextCard = (() => {
-    if (!(nextFile > 0)) return null;
+    if (!(nextFile > 0) && !nextAirs) return null;
     const w = video.closest('.tv-player-video-wrap');
     if (!w) return null;
     const el = document.createElement('div');
     el.className = 'media-upnext';
     el.hidden = true;
     el.setAttribute('data-couch-overlay', '');
+    if (!(nextFile > 0)) {
+      // Nothing to play next: just say when it airs. No countdown.
+      el.classList.add('media-upnext--airs');
+      const label = document.createElement('span');
+      label.className = 'media-upnext-label';
+      label.textContent = 'Next episode airs ' + nextAirs;
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'btn btn-sm';
+      close.id = 'upnextCancel';
+      close.setAttribute('data-couch-dismiss', '');
+      close.textContent = 'Close';
+      close.addEventListener('click', () => hideUpNext());
+      el.append(label, close);
+      w.appendChild(el);
+      return el;
+    }
     el.innerHTML = '<span class="media-upnext-label">Up next in <span id="upnextCount">8</span>s</span>' +
       '<button type="button" class="btn btn-sm btn-primary" id="upnextPlay">Play now</button>' +
       '<button type="button" class="btn btn-sm" id="upnextCancel" data-couch-dismiss>Cancel</button>';
@@ -1563,6 +1584,11 @@ function initMediaPlayer() {
   }
   function showUpNext() {
     if (!upnextCard || !upnextCard.hidden) return;
+    if (!(nextFile > 0)) {
+      upnextCard.hidden = false;
+      upnextCard.querySelector('#upnextCancel').focus();
+      return;
+    }
     let left = 8;
     upnextCard.querySelector('#upnextCount').textContent = String(left);
     upnextCard.hidden = false;
@@ -1621,7 +1647,7 @@ function initMediaPlayer() {
       return;
     }
     reportProgress(true);
-    if (nextFile > 0) showUpNext();
+    if (nextFile > 0 || nextAirs) showUpNext();
   });
   video.addEventListener('play', () => hideUpNext());
   video.addEventListener('seeking', () => hideUpNext());

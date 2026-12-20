@@ -12,10 +12,10 @@ const { loadController, makeMockHls, makeFetch, flush } = require('./harness');
 
 // The player DOM the controller queries. Mirrors the ids/classes in
 // tv_player.html / movie_player.html that media_player.js reaches for.
-function fixture({ kind = 'tv', fileId = 7, prevFile = 0, nextFile = 0, osEnabled = '0' } = {}) {
+function fixture({ kind = 'tv', fileId = 7, prevFile = 0, nextFile = 0, nextAirs = '', osEnabled = '0' } = {}) {
   return `<!DOCTYPE html><html><body>
     <div class="tv-player-video-wrap">
-      <video id="tvVideo" data-media-kind="${kind}" data-file-id="${fileId}" data-prev-file="${prevFile}" data-next-file="${nextFile}" data-os-enabled="${osEnabled}"></video>
+      <video id="tvVideo" data-media-kind="${kind}" data-file-id="${fileId}" data-prev-file="${prevFile}" data-next-file="${nextFile}" data-next-airs="${nextAirs}" data-os-enabled="${osEnabled}"></video>
       <div id="mediaOverlay">
         <div id="audioPick" hidden><select id="audioSelect"></select></div>
         <div id="subPick" hidden><select id="subSelect"></select></div>
@@ -838,6 +838,30 @@ test('Up Next: no card without a next file (movies, last episode)', async () => 
   const env = await boot({ fixtureOpts: { nextFile: 0 } });
   env.document.getElementById('tvVideo').dispatchEvent(new env.window.Event('ended'));
   assert.strictEqual(env.document.querySelector('.media-upnext'), null);
+});
+
+test('Up Next: no next file but the next episode unaired → a card saying when, no countdown', async () => {
+  const env = await boot({ fixtureOpts: { nextFile: 0, nextAirs: 'Fri, Mar 6' } });
+  const video = env.document.getElementById('tvVideo');
+  const card = env.document.querySelector('.media-upnext');
+  assert.ok(card && card.hidden, 'built hidden');
+  video.dispatchEvent(new env.window.Event('ended'));
+  assert.strictEqual(card.hidden, false, 'shown at episode end');
+  assert.strictEqual(card.querySelector('.media-upnext-label').textContent, 'Next episode airs Fri, Mar 6');
+  assert.strictEqual(card.querySelector('#upnextCount'), null, 'no countdown: nothing to play');
+  assert.strictEqual(card.querySelector('#upnextPlay'), null, 'no Play now');
+  assert.strictEqual(env.document.activeElement, card.querySelector('#upnextCancel'), 'focus on Close for the remote');
+  assert.ok(card.querySelector('#upnextCancel').hasAttribute('data-couch-dismiss'), 'Back dismisses it');
+  card.querySelector('#upnextCancel').click();
+  assert.strictEqual(card.hidden, true, 'Close dismisses');
+});
+
+test('Up Next: a next file wins over an air date (countdown as before)', async () => {
+  const env = await boot({ fixtureOpts: { nextFile: 5, nextAirs: 'Fri, Mar 6' } });
+  env.document.getElementById('tvVideo').dispatchEvent(new env.window.Event('ended'));
+  const card = env.document.querySelector('.media-upnext');
+  assert.ok(card.querySelector('#upnextCount'), 'countdown card');
+  assert.ok(!/airs/.test(card.textContent), 'no air-date text');
 });
 
 test('seek-bar marks: chapter ticks + skip-segment spans render from the session', async () => {

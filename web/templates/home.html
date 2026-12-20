@@ -193,7 +193,7 @@
     </div>
   </a>
   {{else}}
-  <a href="{{if .NextFileID}}/tv/player?file={{.NextFileID}}{{if .InProgress}}&paused=1{{end}}{{else}}/tv/season/?series={{.SeriesID}}&season={{.SeasonNumber}}{{end}}" class="band-album-card band-album-card--poster">
+  <a href="{{if .NextFileID}}/tv/player?file={{.NextFileID}}{{if .InProgress}}&paused=1{{end}}{{else if .NextAirs}}/tv/series/{{.SeriesID}}{{else}}/tv/season/?series={{.SeriesID}}&season={{.SeasonNumber}}{{end}}" class="band-album-card band-album-card--poster">
     <div class="band-album-art">
       {{if .HasPoster}}
       <img src="/art/tv/poster/{{.SeriesID}}" alt="{{.Title}}" loading="lazy" />
@@ -204,7 +204,7 @@
     </div>
     <div class="band-album-meta">
       <div class="artist-card-name">{{.Title}}</div>
-      <div class="artist-card-stats">{{if .NextFileID}}{{if .InProgress}}Resume{{else}}Play next{{end}} · S{{.SeasonNumber}}E{{.NextEpisode}}{{else if .Year}}{{.Year}}{{end}}</div>
+      <div class="artist-card-stats">{{if .NextFileID}}{{if .InProgress}}Resume{{else}}Play next{{end}} · S{{.SeasonNumber}}E{{.NextEpisode}}{{else if .NextAirs}}<span class="tv-season-next">{{template "icon-calendar-clock"}}{{.NextAirs}}</span>{{else if .Year}}{{.Year}}{{end}}</div>
     </div>
   </a>
   {{end}}

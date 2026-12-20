@@ -55,6 +55,16 @@ type tvSeasonRow struct {
 	WatchedCount int  // local episodes marked completed (of EpisodeCount)
 	Missing      bool // in TMDB metadata but no files present locally
 	FlaggedCount int  // files with unrepairable corruption (integrity_status='flagged')
+	// Air state (tv_schedule.go). Upcoming: a season with no files that hasn't
+	// started — its card reads AirLabel ("Coming Friday", "Date not announced";
+	// Unscheduled for the latter) instead of Missing. AiredOf: a started season
+	// with no files, "8 of 10 aired". NextLabel: an owned season's next unaired
+	// episode, "Next: Ep 9 · Friday".
+	Upcoming    bool
+	Unscheduled bool
+	AirLabel    string
+	AiredOf     string
+	NextLabel   string
 }
 
 // Completed reports whether every local episode in the season is watched.
@@ -76,6 +86,11 @@ type tvEpisodeRow struct {
 	Flagged       bool   // file has unrepairable corruption (integrity_status='flagged')
 	FlagDetail    string // integrity_detail — the human-readable reason
 	HasThumb      bool   // a generated frame-grab thumbnail exists (thumb_path set)
+	// AirLabel is set on a Missing row that hasn't aired: "Airs Friday", or
+	// "Date not announced" (Unscheduled). Such a row carries no Overview —
+	// early synopses spoil.
+	AirLabel    string
+	Unscheduled bool
 }
 
 // --- TV Series List ---
@@ -459,10 +474,11 @@ func (h *Handler) tvSeriesDetail(w http.ResponseWriter, r *http.Request) {
 	entityKey := "show:" + seriesID
 	var show tmdb.TVShow
 	var payload string
-	if metaErr := h.db.QueryRowContext(r.Context(),
+	metaErr := h.db.QueryRowContext(r.Context(),
 		"SELECT payload_json FROM tv_series_metadata_cache WHERE entity_key=? AND lang='en'",
 		entityKey,
-	).Scan(&payload); metaErr == nil {
+	).Scan(&payload)
+	if metaErr == nil {
 		if err := json.Unmarshal([]byte(payload), &show); err != nil {
 			http.Error(w, "corrupt metadata", 500)
 			return
@@ -537,6 +553,21 @@ ORDER BY i.season_number
 	missing := missingSeasons(show, present)
 	seasons = append(seasons, missing...)
 	sort.Slice(seasons, func(i, j int) bool { return seasons[i].SeasonNumber < seasons[j].SeasonNumber })
+	today := h.today()
+	caches := h.loadSeasonCaches(r.Context(), seriesID)
+	decorateSeasonRows(seasons, show, caches, today)
+	missingCount, comingCount := 0, 0
+	for _, s := range seasons {
+		switch {
+		case s.Upcoming:
+			comingCount++
+		case s.Missing:
+			missingCount++
+		}
+	}
+	if metaErr == nil {
+		h.maybeRefreshSchedule(r.Context(), seriesID, show.Status)
+	}
 
 	year := ""
 	if len(show.FirstAirDate) >= 4 {
@@ -602,23 +633,24 @@ WHERE i.series_id = ? AND i.status = 'matched'`, seriesID); exErr == nil {
 	}
 
 	h.render(w, "tv_series.html", map[string]any{
-		"DeleteError":    r.URL.Query().Get("error"),
-		"Breadcrumb":     shelfCrumbs(h.collectionOf(r.Context(), seriesCollectionQuery, seriesID), bcTV),
-		"Title":          show.Name,
-		"ShowID":         seriesID,
-		"ShowName":       show.Name,
-		"Year":           year,
-		"Status":         show.Status,
-		"Overview":       show.Overview,
-		"Genres":         show.Genres,
-		"BackdropPath":   show.BackdropPath,
-		"Seasons":        seasons,
-		"MissingSeasons": len(missing),
-		"Cast":           cast,
-		"Similar":        similar,
-		"BackdropVer":    backdropVer,
-		"LibraryID":      libraryID,
-		"Extras":         extras,
+		"DeleteError":  r.URL.Query().Get("error"),
+		"Breadcrumb":   shelfCrumbs(h.collectionOf(r.Context(), seriesCollectionQuery, seriesID), bcTV),
+		"Title":        show.Name,
+		"ShowID":       seriesID,
+		"ShowName":     show.Name,
+		"Year":         year,
+		"Status":       show.Status,
+		"Overview":     show.Overview,
+		"Genres":       show.Genres,
+		"BackdropPath": show.BackdropPath,
+		"Seasons":      seasons,
+		"SeasonsNote":  airNote(missingCount, comingCount, "season"),
+		"NextLine":     seriesNextLine(show, caches, today),
+		"Cast":         cast,
+		"Similar":      similar,
+		"BackdropVer":  backdropVer,
+		"LibraryID":    libraryID,
+		"Extras":       extras,
 	})
 }
 
@@ -682,7 +714,7 @@ func (h *Handler) tvSeasonDetail(w http.ResponseWriter, r *http.Request) {
 	// season name/overview and the per-episode lookup map.
 	seasonKey := fmt.Sprintf("show:%s:season:%d", seriesID, seasonNum)
 	var seasonPayload string
-	var seasonName, seasonOverview string
+	var seasonName, seasonOverview, seasonAirDate string
 	epCacheMap := make(map[int]tmdb.TVEpisode)
 	if err := h.db.QueryRowContext(r.Context(),
 		"SELECT payload_json FROM tv_series_metadata_cache WHERE entity_key=? AND lang='en'",
@@ -692,6 +724,7 @@ func (h *Handler) tvSeasonDetail(w http.ResponseWriter, r *http.Request) {
 		if json.Unmarshal([]byte(seasonPayload), &season) == nil {
 			seasonName = season.Name
 			seasonOverview = season.Overview
+			seasonAirDate = season.AirDate
 			for _, ep := range season.Episodes {
 				epCacheMap[ep.EpisodeNumber] = ep
 			}
@@ -777,8 +810,36 @@ ORDER BY i.episode_numbers_csv
 
 	// Surface episodes TMDB knows about for this season that have no local
 	// file, as greyed rows. Reflects last-match-time cache.
-	missingEps := missingEpisodes(epCacheMap, episodeSeen)
+	today := h.today()
+	missingEps := missingEpisodes(epCacheMap, episodeSeen, today)
 	episodes = append(episodes, missingEps...)
+	airedMissing, notAired := 0, 0
+	var premiere string
+	for _, e := range missingEps {
+		if e.AirLabel != "" {
+			notAired++
+		} else {
+			airedMissing++
+		}
+	}
+	// A season with no files and nothing aired says when it starts.
+	if len(episodeSeen) == 0 && airedMissing == 0 && seasonPayload != "" {
+		var first tmdb.TVEpisode
+		for _, e := range epCacheMap {
+			if e.EpisodeNumber > 0 && airStateOf(e.AirDate, today) == airUpcoming && (first.AirDate == "" || e.AirDate < first.AirDate) {
+				first = e
+			}
+		}
+		date := first.AirDate
+		if date == "" {
+			date = seasonAirDate
+		}
+		if d, ok := parseAirDate(date, today); ok && !d.Before(today) {
+			premiere = "This season premieres " + airsWhen(d, today) + "."
+		} else if notAired > 0 || date == "" {
+			premiere = "This season's premiere date hasn't been announced."
+		}
+	}
 
 	// episode_numbers_csv is TEXT, so the SQL ORDER BY sorts lexically
 	// ("10" before "2"). Order numerically by parsed episode number here.
@@ -809,7 +870,8 @@ ORDER BY i.episode_numbers_csv
 		"SeasonName":      seasonName,
 		"SeasonOverview":  seasonOverview,
 		"Episodes":        episodes,
-		"MissingEpisodes": len(missingEps),
+		"EpisodesNote":    airNote(airedMissing, notAired, "episode"),
+		"Premiere":        premiere,
 		"SeasonWatched":   seasonWatched,
 		"SeasonTotal":     seasonTotal,
 		"SeasonCompleted": seasonTotal > 0 && seasonWatched >= seasonTotal,
@@ -915,19 +977,28 @@ ON CONFLICT(file_id) DO UPDATE SET
 
 // missingEpisodes returns rows for episodes in the cached TMDB season that have
 // no local file present.
-func missingEpisodes(epCache map[int]tmdb.TVEpisode, present map[int]bool) []tvEpisodeRow {
+func missingEpisodes(epCache map[int]tmdb.TVEpisode, present map[int]bool, today time.Time) []tvEpisodeRow {
 	var out []tvEpisodeRow
 	for epNum, ep := range epCache {
 		if epNum <= 0 || present[epNum] {
 			continue
 		}
-		out = append(out, tvEpisodeRow{
+		row := tvEpisodeRow{
 			EpisodeNumber: epNum,
 			Name:          ep.Name,
 			AirDate:       ep.AirDate,
 			Overview:      ep.Overview,
 			Missing:       true,
-		})
+		}
+		if label := episodeAirLabel(ep.AirDate, today); label != "" {
+			// Not aired: the badge carries the date, and TMDB's early synopsis
+			// stays hidden.
+			row.AirLabel = label
+			row.Unscheduled = airStateOf(ep.AirDate, today) == airUnscheduled
+			row.AirDate = ""
+			row.Overview = ""
+		}
+		out = append(out, row)
 	}
 	return out
 }
@@ -1820,6 +1891,11 @@ WHERE f.id = ?
 			nextFileID = h.nextSeasonFirstEpisode(r.Context(), seriesID, seasonNum)
 		}
 	}
+	// No next file: say when the next episode airs, if it hasn't yet.
+	nextAirs := ""
+	if isExtra != 1 && nextFileID == 0 {
+		nextAirs = h.playerNextAirs(r.Context(), seriesID, seasonNum, epCSV)
+	}
 
 	// Season/episode codes for the header, SxxEyy convention (reusing the
 	// canonical padEpisodesCSV: "2" → "02", a multi-ep "1,2" → "01-02").
@@ -1845,6 +1921,7 @@ WHERE f.id = ?
 		"Completed":            completed,
 		"PrevFileID":           prevFileID,
 		"NextFileID":           nextFileID,
+		"NextAirs":             nextAirs,
 		"Container":            container,
 		"OpenSubtitlesEnabled": h.effectiveOpenSubtitlesKey(r.Context()) != "" && !tvscan.IsLocalSeries(seriesID),
 		"CaptionVars":          h.captionStyleVars(r.Context()),

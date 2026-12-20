@@ -33,7 +33,9 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   **seekable on-demand HLS transcoding** when it can't, embedded +
   on-demand OpenSubtitles subtitles, **skip-intro detected by audio
   fingerprinting**, scrub-preview thumbnails, per-episode screen-capture
-  thumbnails, Up Next auto-advance, watched/resume tracking, and Delete
+  thumbnails, Up Next auto-advance, watched/resume tracking, a show's
+  coming episodes and seasons marked with the day they air (Continue
+  watching and the end of an episode say when the next one does), and Delete
   buttons for a film, a show or one episode that remove the files. **Free
   movies** adds the Blender Foundation's open movies and old feature films
   marked public domain on the Internet Archive in one press each, **Free

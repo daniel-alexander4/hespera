@@ -119,6 +119,10 @@ type continueItem struct {
 	NextEpisode int
 	ProgressPct int
 	InProgress  bool
+	// NextAirs is a caught-up show's line ("New episode Friday", "New episode
+	// out"): everything owned is watched and the episode after it airs soon or
+	// just did (caughtUpLabel). The card then opens the show's page.
+	NextAirs string
 	// movie
 	TMDBID int
 	FileID int64 // the in-progress file, for the one-click resume link
@@ -154,6 +158,7 @@ func (h *Handler) loadContinueWatching(ctx context.Context, limit int) []continu
 			NextFileID: fileID, NextEpisode: epNum, ProgressPct: pct, InProgress: inProgress,
 		})
 	}
+	items = append(items, h.caughtUpItems(ctx, tvRows, limit)...)
 	for _, r := range movieRows {
 		items = append(items, continueItem{
 			Kind: "movie", Title: r.Title, Year: r.Year, RecencyUnix: r.RecencyUnix, TMDBID: r.TMDBID,
@@ -234,4 +239,44 @@ func requestWantsJSON(r *http.Request) bool {
 		return true
 	}
 	return strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Requested-With")), "XMLHttpRequest")
+}
+
+// caughtUpItems are Continue Watching cards for shows the row drops because
+// everything owned is watched, kept while the next episode airs soon or just
+// did. The unfiltered recently-watched query over the same limit holds every
+// continuable row too (same order), so a series in it but not in tvRows is a
+// caught-up one. Each still-airing candidate also gets the gated schedule
+// refresh, so its dates stay current without its page being opened.
+func (h *Handler) caughtUpItems(ctx context.Context, tvRows []tvSeriesRow, limit int) []continueItem {
+	watched, err := h.recentTVSeries(ctx, allLibraries, tvRecentlyWatchedQuery, limit)
+	if err != nil {
+		slog.Warn("home: load caught-up tv failed", "err", err)
+		return nil
+	}
+	have := make(map[string]bool, len(tvRows))
+	for _, r := range tvRows {
+		have[r.SeriesID] = true
+	}
+	today := h.today()
+	var out []continueItem
+	for _, r := range watched {
+		if have[r.SeriesID] {
+			continue
+		}
+		show, ok := h.loadShowBlob(ctx, r.SeriesID)
+		if !ok {
+			continue
+		}
+		h.maybeRefreshSchedule(ctx, r.SeriesID, show.Status)
+		label := h.caughtUpLabel(ctx, r.SeriesID, show, today)
+		if label == "" {
+			continue
+		}
+		out = append(out, continueItem{
+			Kind: "tv", Title: r.Name, Year: r.Year, RecencyUnix: r.RecencyUnix,
+			SeriesID: r.SeriesID, SeasonNumber: r.SeasonNumber, HasPoster: r.PosterPath != "",
+			NextAirs: label,
+		})
+	}
+	return out
 }
