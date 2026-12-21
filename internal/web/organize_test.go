@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -428,7 +429,7 @@ func TestOrganizeNewOnlyAfterSwitchingOn(t *testing.T) {
 	niu := filepath.Join(root, "New.2002.mkv")
 	writeFile(t, niu, "x")
 	newID := insertID(t, h, "INSERT INTO movie_files (library_id, abs_path, tmdb_id, match_status) VALUES (?, ?, 8, 'matched')", lib, niu)
-	if err := h.organizeLibrary(ctx, lib, 1, true); err != nil {
+	if err := h.organizeLibrary(ctx, lib, 1, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := pathOfRow(t, h, "movie_files", oldID); got != old {
@@ -572,7 +573,7 @@ VALUES (?, 'matched', 'tmdb', ?, ?, ?)`, id, series, season, eps); err != nil {
 		t.Fatal(err)
 	}
 	bake2 := add("Bake Off/s2/2x01.mkv", "87012", 2, "1")
-	if err := h.organizeLibrary(ctx, lib, 2, true); err != nil {
+	if err := h.organizeLibrary(ctx, lib, 2, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := pathOfRow(t, h, "tv_series_files", bake2); got != filepath.Join(root, "Bake Off/s2/2x01.mkv") {
@@ -580,5 +581,34 @@ VALUES (?, 'matched', 'tmdb', ?, ?, ?)`, id, series, season, eps); err != nil {
 	}
 	if got := pathOfRow(t, h, "tv_series_files", before); got != filepath.Join(root, "Taskmaster/s1/1x02.mkv") {
 		t.Errorf("a file from before the setting moved: %s", got)
+	}
+}
+
+// Files listed to keep don't move, in the dry run or the run.
+func TestOrganizeKeepList(t *testing.T) {
+	h := newOpenMediaHandler(t)
+	ctx := context.Background()
+	lib, root := ownLibrary(t, h, "movies", "movies")
+	_, _ = h.db.Exec("INSERT INTO movie_metadata_cache (entity_key, payload_json) VALUES ('movie:7', ?), ('movie:8', ?)",
+		`{"title":"Kept","release_date":"2001-01-01"}`, `{"title":"Moved","release_date":"2002-01-01"}`)
+	kept := filepath.Join(root, "Kept.2001.mkv")
+	moved := filepath.Join(root, "Moved.2002.mkv")
+	writeFile(t, kept, "x")
+	writeFile(t, moved, "x")
+	keptID := insertID(t, h, "INSERT INTO movie_files (library_id, abs_path, tmdb_id, match_status) VALUES (?, ?, 7, 'matched')", lib, kept)
+	movedID := insertID(t, h, "INSERT INTO movie_files (library_id, abs_path, tmdb_id, match_status) VALUES (?, ?, 8, 'matched')", lib, moved)
+	rec := httptest.NewRecorder()
+	h.ManagementRouter().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/organize?id="+itoa(lib)+"&keep="+url.QueryEscape(kept)+"&keep=relative.mkv", nil))
+	if !strings.Contains(rec.Body.String(), `"moves":1`) || !strings.Contains(rec.Body.String(), skipKept) {
+		t.Errorf("dry run = %s", rec.Body.String())
+	}
+	if err := h.organizeLibrary(ctx, lib, 1, false, map[string]bool{kept: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := pathOfRow(t, h, "movie_files", keptID); got != kept {
+		t.Errorf("kept file moved: %s", got)
+	}
+	if got := pathOfRow(t, h, "movie_files", movedID); got != filepath.Join(root, "Moved (2002)", "Moved (2002).mkv") {
+		t.Errorf("other file = %s", got)
 	}
 }

@@ -1098,6 +1098,12 @@ To tidy a whole library from a terminal on the server:
     hescli organize <library-id> --apply    # does it, as a job
     hescli organize undo <job-id>           # puts that run back
 
+`--keep <file>` takes a file listing absolute paths, one per line, that keep
+their names. If you also run Plex, it keeps a renamed file's watch history
+when it has matched the file to its own catalog, and starts the file over
+when it hasn't, so list the files Plex shows as unmatched that you have
+watched.
+
 To do it as new files arrive, turn on **Settings → Features → Tidy the names of
 new files** (or `hescli config set organize_enabled 1`). From then on, each
 scan renames the files it added once they are matched; the files already in

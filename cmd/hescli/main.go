@@ -120,7 +120,7 @@ var cmdHelp = map[string]string{
 	"scan":       "hescli scan <library-id>\n  Scan a library, chaining match + integrity + probe/thumb/trickplay.\n",
 	"match":      "hescli match <library-id>\n  Match a library's metadata.\n",
 	"integrity":  "hescli integrity <library-id>\n  Deep integrity check (full decode, flag-only — no repair).\n",
-	"organize":   "hescli organize <library-id> [--apply] [--skipped]\n  Tidy the names of a music, TV or movie library's matched files. Without --apply,\n  lists what would move (--skipped also lists what stays, and why).\nhescli organize undo <batch>\n  Put a run back (its batch is the job id --apply printed).\n",
+	"organize":   "hescli organize <library-id> [--apply] [--skipped] [--keep <file>]\n  Tidy the names of a music, TV or movie library's matched files. Without --apply,\n  lists what would move (--skipped also lists what stays, and why). --keep names a\n  file of absolute paths, one per line, that keep their names.\nhescli organize undo <batch>\n  Put a run back (its batch is the job id --apply printed).\n",
 	"config":     "hescli config <list|get|set>\n  list               Show all runtime settings\n  get <key>          Show one setting\n  set <key> <value>  Set one setting (blank value clears an API key)\n",
 	"jobs":       "hescli jobs [--status S] [--type T] [--limit N]   List recent jobs\nhescli jobs cancel <id>                          Cancel a queued/running job\n",
 	"status":     "hescli status\n  Server overview: version, media root, data dir, library count, uptime.\n",
@@ -230,14 +230,20 @@ func organizeCmd(c *client, args []string) error {
 	if len(args) >= 2 && args[0] == "undo" {
 		return c.postMsg("/organize/undo", url.Values{"batch": {args[1]}})
 	}
-	var id string
+	var id, keepFile string
 	apply, skipped := false, false
-	for _, a := range args {
-		switch a {
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; a {
 		case "--apply":
 			apply = true
 		case "--skipped":
 			skipped = true
+		case "--keep":
+			if i+1 == len(args) {
+				return fmt.Errorf("organize: --keep needs a file")
+			}
+			i++
+			keepFile = args[i]
 		default:
 			id = a
 		}
@@ -245,8 +251,24 @@ func organizeCmd(c *client, args []string) error {
 	if id == "" {
 		return fmt.Errorf("organize: expected <library-id> (or undo <batch>)")
 	}
+	form := url.Values{"id": {id}}
+	if keepFile != "" {
+		b, err := os.ReadFile(keepFile)
+		if err != nil {
+			return fmt.Errorf("organize: %w", err)
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				if !filepath.IsAbs(line) {
+					return fmt.Errorf("organize: %s: %q is not an absolute path", keepFile, line)
+				}
+				form.Add("keep", line)
+			}
+		}
+	}
 	if apply {
-		return c.postMsg("/organize", url.Values{"id": {id}, "apply": {"1"}})
+		form.Set("apply", "1")
+		return c.postMsg("/organize", form)
 	}
 	var resp struct {
 		Data struct {
@@ -264,7 +286,7 @@ func organizeCmd(c *client, args []string) error {
 			Skipped map[string]int `json:"skipped"`
 		} `json:"data"`
 	}
-	if err := c.get("/organize", url.Values{"id": {id}}, &resp); err != nil {
+	if err := c.get("/organize", form, &resp); err != nil {
 		return err
 	}
 	d := resp.Data
@@ -608,7 +630,7 @@ _hescli() {
       [[ "$prev" == "--type" ]] && { COMPREPLY=( $(compgen -W "$types" -- "$cur") ); return; }
       COMPREPLY=( $(compgen -W "list add rm --name --type --path" -- "$cur") );;
     organize)
-      COMPREPLY=( $(compgen -W "undo --apply --skipped" -- "$cur") );;
+      COMPREPLY=( $(compgen -W "undo --apply --skipped --keep" -- "$cur") );;
     config)
       COMPREPLY=( $(compgen -W "list get set $cfgkeys" -- "$cur") );;
     jobs)

@@ -56,6 +56,7 @@ const (
 	skipExists    = "name already taken"
 	skipNumbering = "seasons don't match TMDB's"
 	skipEpisode   = "episode not in TMDB's list"
+	skipKept      = "kept by request"
 )
 
 // organizeTables are the tables a library type's files live in.
@@ -166,6 +167,13 @@ func (h *Handler) planOrganize(ctx context.Context, libID int64, onlyNew bool) (
 		return nil, err
 	}
 	checkTargets(p)
+	p.tally()
+	return p, nil
+}
+
+// tally counts the plan's moves, tidy files, fills and skips.
+func (p *orgPlan) tally() {
+	p.Moves, p.Tidy, p.Fills, p.Skipped = 0, 0, 0, map[string]int{}
 	for _, it := range p.Items {
 		switch {
 		case it.Skip != "":
@@ -179,7 +187,31 @@ func (h *Handler) planOrganize(ctx context.Context, libID int64, onlyNew bool) (
 			p.Fills++
 		}
 	}
-	return p, nil
+}
+
+// keepNames leaves the files listed alone: no move, no tag fill. (Plex,
+// for one, files the history of an item it has not matched under that
+// item, which it replaces when the file's name changes.)
+func (p *orgPlan) keepNames(keep map[string]bool) {
+	if len(keep) == 0 {
+		return
+	}
+	for i := range p.Items {
+		if it := &p.Items[i]; it.Skip == "" && keep[it.From] && (it.moves() || it.FillTitle != "") {
+			it.Skip = skipKept
+		}
+	}
+	p.tally()
+}
+
+// keepSet reads the request's keep values: the paths of files to leave
+// alone (a path that names no file in the library matches nothing).
+func keepSet(r *http.Request) map[string]bool {
+	keep := map[string]bool{}
+	for _, k := range r.Form["keep"] {
+		keep[filepath.Clean(strings.TrimSpace(k))] = true
+	}
+	return keep
 }
 
 func (h *Handler) planTV(ctx context.Context, p *orgPlan, minID int64) error {
@@ -835,11 +867,12 @@ func underDir(p, dir string) bool {
 }
 
 // organizeLibrary plans and performs a run as job batch, logging the totals.
-func (h *Handler) organizeLibrary(ctx context.Context, libID, batch int64, onlyNew bool) error {
+func (h *Handler) organizeLibrary(ctx context.Context, libID, batch int64, onlyNew bool, keep map[string]bool) error {
 	p, err := h.planOrganize(ctx, libID, onlyNew)
 	if err != nil {
 		return err
 	}
+	p.keepNames(keep)
 	if p.Moves == 0 && p.Fills == 0 {
 		slog.Debug("organize: nothing to do", "library", libID, "only_new", onlyNew)
 		return nil
@@ -864,7 +897,7 @@ func (h *Handler) enqueueOrganizeNew(ctx context.Context, libID int64) {
 		if !h.effectiveOrganizeEnabled(ctx) {
 			return nil
 		}
-		return h.organizeLibrary(ctx, libID, jID, true)
+		return h.organizeLibrary(ctx, libID, jID, true, nil)
 	})
 }
 
@@ -959,14 +992,16 @@ func (h *Handler) mgmtOrganize(w http.ResponseWriter, r *http.Request) {
 			organizeErr(w, err)
 			return
 		}
+		p.keepNames(keepSet(r))
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "data": p})
 	case http.MethodPost:
 		if _, err := h.planOrganize(ctx, id, false); err != nil {
 			organizeErr(w, err)
 			return
 		}
+		keep := keepSet(r)
 		jobID, err := h.jobs.Enqueue("organize", id, "user", func(ctx context.Context, jID, libID int64) error {
-			return h.organizeLibrary(ctx, libID, jID, false)
+			return h.organizeLibrary(ctx, libID, jID, false, keep)
 		})
 		if err != nil {
 			jsonErr(w, 500, "internal server error", "enqueue failed", "handler", "mgmtOrganize", "err", err)
