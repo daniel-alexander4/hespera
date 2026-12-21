@@ -5,7 +5,7 @@
      without a trail (root/hubs, immersive players) render nothing. */}}
 {{define "breadcrumb"}}
 {{with .Breadcrumb}}
-<nav class="breadcrumb" aria-label="Breadcrumb">
+<nav class="breadcrumb" aria-label="Breadcrumb"{{if climbs .}} data-couch-climb{{end}}>
   <ol>
     {{range .}}<li><a href="{{.Href}}">{{.Label}}</a></li>{{end}}
   </ol>

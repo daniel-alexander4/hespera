@@ -432,7 +432,16 @@ pre { white-space: pre-wrap !important; }
     // wheel turns one page per gesture — a gesture ends after a short quiet
     // spell, so a trackpad's stream of events doesn't flick through a chapter.
     let lastWheel = 0;
+    // A key pressed inside the frame never reaches this page's document, so
+    // the back keys are handed on to it: couch.js's Back (to the shelf the
+    // book is listed on) works after a click into the text too.
+    const BACK_KEYS = ['Escape', 'Backspace', 'BrowserBack', 'GoBack'];
     const onFrameKey = (e) => {
+      if (BACK_KEYS.includes(e.key)) {
+        e.preventDefault();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, bubbles: true, cancelable: true }));
+        return;
+      }
       if (!paged) return; // a scrolling chapter keeps its native keys
       onStageKey(e);
     };

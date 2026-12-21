@@ -257,7 +257,7 @@ func (h *Handler) tvFreeCourse(w http.ResponseWriter, r *http.Request) {
 	}
 	src, id := courseSource(r), strings.TrimSpace(r.URL.Query().Get("id"))
 	data := map[string]any{
-		"Breadcrumb": []crumb{bcHome, bcFree, {Label: "College courses", Href: "/tv/free?src=" + src}},
+		"Breadcrumb": itemTrail([]crumb{bcHome, bcFree, {Label: "College courses", Href: "/tv/free?src=" + src}}),
 		"Title":      "Course",
 		"Src":        src,
 		"Error":      r.URL.Query().Get("error"),

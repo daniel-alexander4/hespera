@@ -311,6 +311,9 @@ func TestCourseAddLandsEveryLectureInOrderAsOneShow(t *testing.T) {
 	if code != 200 || !strings.Contains(body, "3 lectures") || !strings.Contains(body, "captions for 1") || !strings.Contains(body, `action="/tv/free/course/add"`) {
 		t.Fatalf("course page %d: %s", code, body)
 	}
+	if !strings.Contains(body, `<nav class="breadcrumb" aria-label="Breadcrumb" data-couch-climb>`) {
+		t.Error("a course's Back doesn't climb to College courses off the TV")
+	}
 	if o.downloadCount() != 0 {
 		t.Fatal("opening a course downloaded something")
 	}

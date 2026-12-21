@@ -316,6 +316,7 @@ func New(d Deps) (*Handler, error) {
 		"staticv":         staticURL,
 		"initial":         initialRune,
 		"humanBytes":      humanBytes,
+		"climbs":          climbs,
 		"appVersion":      func() string { return assetVersion },
 		"freeCollections": freeCollections,
 		// A catalog page's collection row, Browse on; nil for an unknown key.

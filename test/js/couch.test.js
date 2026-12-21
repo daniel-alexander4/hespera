@@ -86,6 +86,15 @@ test('on the TV a player climbs to its [data-couch-parent] link; with none it go
   assert.strictEqual(bare.backCalls.length, 0);
 });
 
+test('off the TV an item page climbs to where it is listed; a list page still goes Home', () => {
+  const item = boot({ body: breadcrumb(['/', '/free', '/free/textbooks']).replace('class="breadcrumb"', 'class="breadcrumb" data-couch-climb'), url: 'http://localhost/book/reader?id=3', couch: false });
+  pressKey(item, 'Escape');
+  assert.deepStrictEqual(item.visited, ['/free/textbooks'], 'a textbook goes back to Textbooks');
+  const list = boot({ body: breadcrumb(['/', '/free']), url: 'http://localhost/free/textbooks', couch: false });
+  pressKey(list, 'Escape');
+  assert.deepStrictEqual(list.visited, ['/'], 'a page with no climb mark keeps the Home shortcut');
+});
+
 test('climbing to the top ends at Home, where Back stops (no ping-pong)', () => {
   const env = boot({ body: breadcrumb(['/']), url: 'http://localhost/music' });
   pressKey(env, 'BrowserBack');

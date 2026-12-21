@@ -209,6 +209,12 @@ func TestWebcamPageShowsTheLivePictureAndAsksOnlyForListedCameras(t *testing.T) 
 		!strings.Contains(body, `<a href="/webcams?src=nps&amp;state=CA">National parks</a>`) {
 		t.Fatal("no description, or the breadcrumb doesn't climb through its state")
 	}
+	if !strings.Contains(body, "data-couch-climb") {
+		t.Error("a camera's Back doesn't climb to its folder off the TV")
+	}
+	if _, list := getPage(t, h, "/webcams?state=CA"); strings.Contains(list, "data-couch-climb") {
+		t.Error("a list page climbs: its Back should stay the Home shortcut off the TV")
+	}
 	// The page's answer is kept: a second visit doesn't ask again.
 	getPage(t, h, "/webcams/view?id="+camYose)
 	if len(f.liveCalls) != 1 {

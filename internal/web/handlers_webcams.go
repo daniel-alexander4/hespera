@@ -511,15 +511,15 @@ func (sc webcamScope) href() string {
 
 // levels is the scope's path from Webcams down to itself.
 func (sc webcamScope) levels() []crumb {
-	out := []crumb{{"Webcams", webcamsPath}}
+	out := []crumb{{Label: "Webcams", Href: webcamsPath}}
 	if sc.State != "" {
-		out = append(out, crumb{stateName(sc.State), webcamScope{State: sc.State}.href()})
+		out = append(out, crumb{Label: stateName(sc.State), Href: webcamScope{State: sc.State}.href()})
 	}
 	if sc.Src != nil {
-		out = append(out, crumb{sc.Src.Name, webcamScope{State: sc.State, Src: sc.Src}.href()})
+		out = append(out, crumb{Label: sc.Src.Name, Href: webcamScope{State: sc.State, Src: sc.Src}.href()})
 	}
 	if sc.Group != "" {
-		out = append(out, crumb{sc.Src.folderName(sc.Group), sc.href()})
+		out = append(out, crumb{Label: sc.Src.folderName(sc.Group), Href: sc.href()})
 	}
 	return out
 }
@@ -918,7 +918,7 @@ func (h *Handler) webcamView(w http.ResponseWriter, r *http.Request) {
 		sc.Group = pickOf(src.camGroups(cam), qv.Get(src.groupParam))
 	}
 	data := map[string]any{
-		"Breadcrumb": sc.crumbs(true),
+		"Breadcrumb": itemTrail(sc.crumbs(true)),
 		"Title":      cam.Title,
 		"Cam":        cam,
 		"Source":     src,

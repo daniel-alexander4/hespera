@@ -98,9 +98,11 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   interrupted by a shutdown resume automatically on the next launch.
 - **Couch-friendly** — the whole UI drives with arrow keys or a TV remote,
   scales itself to the physical display size, and honors hardware media keys.
-  On a TV the breadcrumb trail is hidden and the remote's Back button goes up
-  one level instead, to the page the thing is listed on: a classic film goes
-  back to Classic films, a show from Free Resources to its collection.
+  Back (Escape, or the remote's Back button) from a book, film, show, picture
+  or anything playing goes up to the page it is listed on: a textbook goes back
+  to Textbooks, a classic film to Classic films, and nothing from Free
+  Resources lands among your own media. On a TV the breadcrumb trail is hidden
+  and Back goes up one level from every page.
 - **Local-first** — one binary, SQLite, your files stay yours: no accounts,
   no telemetry, and external services are used only to *fetch* metadata.
 

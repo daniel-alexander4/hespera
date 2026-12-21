@@ -480,7 +480,7 @@ func (h *Handler) booksSheetIMSLP(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	name, composer := sheetmusic.SplitWorkTitle(title)
 	data := map[string]any{
-		"Breadcrumb": []crumb{bcHome, bcFree, {Label: "Sheet music", Href: "/books/sheet"}},
+		"Breadcrumb": itemTrail([]crumb{bcHome, bcFree, {Label: "Sheet music", Href: "/books/sheet"}}),
 		"Title":      name,
 		"WorkName":   name,
 		"Composer":   composer,

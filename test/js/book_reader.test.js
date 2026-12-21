@@ -501,3 +501,17 @@ test("Make EPUB: a refusal shows nib's reason and stops polling", async () => {
   assert.strictEqual(st.textContent, "Couldn't make an EPUB: every page is a picture with no text (a scan)");
   assert.strictEqual(env.document.getElementById('bookEpubLink'), null);
 });
+
+test('EPUB: a back key pressed inside the chapter is handed on to the page (couch.js\'s Back)', async () => {
+  for (const viewport of [false, true]) {
+    const env = await bootEpub();
+    const { d } = env.load({ viewport });
+    const seen = [];
+    env.document.addEventListener('keydown', (e) => seen.push(e.key));
+    for (const key of ['Escape', 'Backspace', 'BrowserBack', 'GoBack']) env.key(d.body, key);
+    assert.deepStrictEqual(seen, ['Escape', 'Backspace', 'BrowserBack', 'GoBack'], `viewport=${viewport}`);
+    seen.length = 0;
+    env.key(d.body, 'a');
+    assert.deepStrictEqual(seen, [], 'other keys stay in the frame');
+  }
+});

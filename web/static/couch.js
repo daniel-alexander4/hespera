@@ -14,7 +14,8 @@
 // menu bar → navigate. Where it navigates depends on the scale: on the TV the
 // breadcrumb is hidden, so Back takes its job and climbs one level to the
 // page's parent (parentHref); elsewhere the breadcrumb is on screen to go up,
-// and Back is a Home shortcut. Never a history retrace.
+// and Back is a Home shortcut — except on a player or an item page, which
+// climb at every scale. Never a history retrace.
 //
 // Home (the remote's own Home button) skips the ladder entirely: one press goes
 // to / from anywhere and leaves the ring on the Music card.
@@ -440,13 +441,15 @@
     // climbs to the parent (the hidden breadcrumb's job) and only a page with
     // no parent goes Home; elsewhere it is a Home shortcut, the breadcrumb
     // being on screen to go up — except on a player (a page whose header marks
-    // its parent link), which climbs at every scale: leaving an episode lands
-    // on its season, not Home (Dan, 2026-12-21). Turbo.visit keeps the
+    // its parent link) or an item page (its trail carries data-couch-climb: a
+    // book, a film, a show, a picture, a camera), which climbs at every scale:
+    // leaving an episode lands on its season and leaving a textbook on
+    // Textbooks, not Home (Dan, 2026-12-21). Turbo.visit keeps the
     // persistent audio player alive. Already on Home → no-op, so repeated
     // presses don't stack Home entries — and nothing here ever calls
     // history.back(), which is what made the v0.25.5 parent climb ping-pong.
     if (window.location.pathname === '/') return;
-    const climb = isTVScale() || !!document.querySelector('a[data-couch-parent][href]');
+    const climb = isTVScale() || !!document.querySelector('a[data-couch-parent][href], .breadcrumb[data-couch-climb]');
     visit((climb && parentHref()) || '/');
   }
 

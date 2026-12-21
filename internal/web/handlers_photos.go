@@ -563,5 +563,5 @@ func photoShelf(coll string, f photoFilters) crumb {
 func photoCrumbs(coll string, f photoFilters) []crumb {
 	trail := shelfCrumbs(coll, bcPhotos)
 	trail[len(trail)-1] = photoShelf(coll, f)
-	return trail
+	return itemTrail(trail)
 }

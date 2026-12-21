@@ -13,22 +13,27 @@ import (
 type crumb struct {
 	Label string
 	Href  string
+	// Climb marks an item page's trail (set on the crumb of the page the item
+	// is listed on): its Back climbs to the trail's last link at every scale,
+	// where a list page's Back is a Home shortcut off the TV. The breadcrumb
+	// partial renders it as data-couch-climb on the nav (couch.js).
+	Climb bool
 }
 
 // Shared roots so every trail spells the top-level sections identically.
 var (
-	bcHome       = crumb{"Home", "/"}
-	bcMusic      = crumb{"Music", "/music"}
-	bcTV         = crumb{"TV Shows", "/tv"}
-	bcMovies     = crumb{"Movies", "/movies"}
-	bcBooks      = crumb{"Books", "/books"}
-	bcAudiobooks = crumb{"Audiobooks", "/audiobooks"}
-	bcPhotos     = crumb{"Home Media", "/photos"}
-	bcPodcasts   = crumb{"Podcasts", "/podcasts"}
-	bcSettings   = crumb{"Settings", "/settings"}
+	bcHome       = crumb{Label: "Home", Href: "/"}
+	bcMusic      = crumb{Label: "Music", Href: "/music"}
+	bcTV         = crumb{Label: "TV Shows", Href: "/tv"}
+	bcMovies     = crumb{Label: "Movies", Href: "/movies"}
+	bcBooks      = crumb{Label: "Books", Href: "/books"}
+	bcAudiobooks = crumb{Label: "Audiobooks", Href: "/audiobooks"}
+	bcPhotos     = crumb{Label: "Home Media", Href: "/photos"}
+	bcPodcasts   = crumb{Label: "Podcasts", Href: "/podcasts"}
+	bcSettings   = crumb{Label: "Settings", Href: "/settings"}
 	// Every free collection's page sits under the Free Resources hub, however
 	// it was reached (a media card's tab links to it too): one parent per page.
-	bcFree = crumb{"Free Resources", "/free"}
+	bcFree = crumb{Label: "Free Resources", Href: "/free"}
 )
 
 // bcArtist builds the crumb linking to a local artist page.
@@ -54,10 +59,31 @@ func bcSeries(id, name string) crumb {
 // On the TV the last crumb is where the remote's Back goes, so a classic film
 // climbs to Classic films, never to Movies.
 func shelfCrumbs(coll string, own crumb) []crumb {
+	own.Climb = true
 	if col, ok := freeCollectionByKey(coll); ok {
-		return []crumb{bcHome, bcFree, {Label: col.Name, Href: col.Home()}}
+		return []crumb{bcHome, bcFree, {Label: col.Name, Href: col.Home(), Climb: true}}
 	}
 	return []crumb{bcHome, own}
+}
+
+// itemTrail marks a trail built by hand as an item page's (a camera, a
+// course, a work's page): Back climbs it at every scale, as shelfCrumbs' do.
+func itemTrail(c []crumb) []crumb {
+	if len(c) > 0 {
+		c[len(c)-1].Climb = true
+	}
+	return c
+}
+
+// climbs reports whether a trail is an item page's (template func for the
+// breadcrumb partial).
+func climbs(c []crumb) bool {
+	for _, x := range c {
+		if x.Climb {
+			return true
+		}
+	}
+	return false
 }
 
 // shelf is the last crumb of shelfCrumbs: the page an item is listed on.
