@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"hespera/internal/gutenberg"
 )
@@ -16,12 +17,31 @@ import (
 // part makes one path component safe, falling back when nothing is left.
 func part(s, fallback string) string { return gutenberg.SafeName(s, fallback) }
 
-// withYear is "Name (Year)", or the bare name when the year is unknown.
-func withYear(name string, year int) string {
-	if year > 0 {
-		return fmt.Sprintf("%s (%d)", name, year)
+// maxName is the longest name SafeName keeps, in bytes.
+const maxName = 120
+
+// fit cuts a safe name to n bytes on a character boundary, dropping the
+// trailing dots and spaces SafeName drops.
+func fit(s string, n int) string {
+	if len(s) <= n {
+		return s
 	}
-	return name
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return strings.TrimRight(s[:n], ". ")
+}
+
+// withYear is the safe "Name (Year)", or the bare name when the year is
+// unknown. A long name is shortened, never the year: the year is what tells
+// two films of one title apart, and a reader of the name looks for it last.
+func withYear(name string, year int, fallback string) string {
+	safe := part(name, fallback)
+	if year <= 0 {
+		return safe
+	}
+	suffix := fmt.Sprintf(" (%d)", year)
+	return fit(safe, maxName-len(suffix)) + suffix
 }
 
 // TV is the path, relative to a TV library's root, of a matched episode
@@ -29,7 +49,7 @@ func withYear(name string, year int) string {
 // goes in "Specials". A file holding several episodes names the first and
 // last ("S01E01-E02"). An unknown episode title is left out.
 func TV(show string, year, season int, episodes []int, title, ext string) string {
-	showDir := part(withYear(show, year), "Unknown Show")
+	showDir := withYear(show, year, "Unknown Show")
 	seasonDir := "Specials"
 	if season > 0 {
 		seasonDir = fmt.Sprintf("Season %02d", season)
@@ -38,17 +58,19 @@ func TV(show string, year, season int, episodes []int, title, ext string) string
 	if last := episodes[len(episodes)-1]; len(episodes) > 1 && last != episodes[0] {
 		code += fmt.Sprintf("-E%02d", last)
 	}
-	name := showDir + " - " + code
-	if t := part(title, ""); t != "" {
-		name += " - " + t
+	// The episode code is never what a long name loses: the show is
+	// shortened to leave room for it, and the title gets what is left.
+	name := fit(showDir, maxName-len(" - "+code)) + " - " + code
+	if t := part(title, ""); t != "" && len(name)+len(" - ") < maxName {
+		name = fit(name+" - "+t, maxName)
 	}
-	return showDir + "/" + seasonDir + "/" + part(name, code) + ext
+	return showDir + "/" + seasonDir + "/" + name + ext
 }
 
 // Movie is a matched film's path below the folder it is filed in:
 // "Title (Year)/Title (Year).ext".
 func Movie(title string, year int, ext string) string {
-	name := part(withYear(title, year), "Unknown Film")
+	name := withYear(title, year, "Unknown Film")
 	return name + "/" + name + ext
 }
 
@@ -64,7 +86,7 @@ func Music(artist, album string, year, disc int, multiDisc bool, track int, titl
 	case track > 0:
 		name = fmt.Sprintf("%02d - %s", track, name)
 	}
-	return part(artist, "Unknown Artist") + "/" + part(withYear(album, year), "Unknown Album") + "/" + name + ext
+	return part(artist, "Unknown Artist") + "/" + withYear(album, year, "Unknown Album") + "/" + name + ext
 }
 
 // leadingNumber is a track number a title taken from a file name starts

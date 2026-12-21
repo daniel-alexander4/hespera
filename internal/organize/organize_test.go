@@ -3,6 +3,7 @@ package organize
 import (
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"hespera/internal/moviescan"
@@ -49,11 +50,19 @@ func TestMovieNamesReadBack(t *testing.T) {
 	for _, c := range []struct {
 		title string
 		year  int
-	}{{"The Banshees of Inisherin", 2022}, {"Mickey 17", 2025}, {"Blade Runner 2049", 2017}, {"Life of Brian", 1979}} {
+	}{{"The Banshees of Inisherin", 2022}, {"Mickey 17", 2025}, {"Blade Runner 2049", 2017}, {"Life of Brian", 1979},
+		{"Borat Subsequent Moviefilm: Delivery of Prodigious Bribe to American Regime for Make Benefit Once Glorious Nation of Kazakhstan", 2020}} {
 		rel := Movie(c.title, c.year, ".mkv")
 		for _, base := range []string{"/lib", "/lib/Monty Python"} {
 			id := moviescan.ParseMovie(filepath.Join(base, rel), "/lib")
-			if id == nil || id.Title != c.title || id.Year != c.year {
+			want := c.title
+			if len(c.title) > 100 { // a long title is shortened; its year never is
+				want = id.Title
+				if !strings.HasPrefix(strings.ReplaceAll(c.title, ":", ""), want) || len(rel) > 2*maxName+5 {
+					t.Errorf("long title %q shortened to %q", c.title, want)
+				}
+			}
+			if id == nil || id.Title != want || id.Year != c.year {
 				t.Errorf("%s/%s read back as %+v", base, rel, id)
 			}
 		}
@@ -109,4 +118,17 @@ func TestStripTrackNumber(t *testing.T) {
 // gutenbergSafe is how a show name reads back once made safe for a folder.
 func gutenbergSafe(s string) string {
 	return filepath.Base(part(s, ""))
+}
+
+// A long show name keeps its episode code in the file name.
+func TestTVLongNameKeepsCode(t *testing.T) {
+	show := strings.Repeat("Very Long Show Name ", 8)
+	rel := TV(show, 2001, 2, []int{3}, "An Episode Title", ".mkv")
+	parts := strings.Split(rel, "/")
+	if !strings.HasSuffix(parts[0], " (2001)") || len(parts[0]) > maxName {
+		t.Errorf("show folder = %q", parts[0])
+	}
+	if !strings.Contains(parts[2], "S02E03") || len(strings.TrimSuffix(parts[2], ".mkv")) > maxName {
+		t.Errorf("episode file = %q", parts[2])
+	}
 }
