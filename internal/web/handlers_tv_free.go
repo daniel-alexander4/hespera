@@ -491,7 +491,7 @@ func tvFreeBack(back, msg string) string {
 	return back + sep + "error=" + url.QueryEscape(msg)
 }
 
-// tvFreeCollection is the Open Media collection a Free shows source adds to:
+// tvFreeCollection is the Free Resources collection a Free shows source adds to:
 // a film set's own, or College courses for every course source.
 func tvFreeCollection(src string) string {
 	switch src {
@@ -501,7 +501,7 @@ func tvFreeCollection(src string) string {
 	return "ocw"
 }
 
-// tvFreeSetup makes the source's Open Media library: the press that lets the
+// tvFreeSetup makes the source's Free Resources library: the press that lets the
 // tab reach archive.org.
 func (h *Handler) tvFreeSetup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {

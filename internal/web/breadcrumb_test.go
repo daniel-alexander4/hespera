@@ -54,7 +54,7 @@ func parentOf(t *testing.T, h *Handler, target string) string {
 
 // Every item page climbs to the page it is listed on: its media type's page
 // for the household's own, its collection's page for anything added from
-// Open Media — a classic film's Back never lands on Movies, where it is not
+// Free Resources — a classic film's Back never lands on Movies, where it is not
 // listed. Deletes land on the same page.
 func TestItemPagesClimbToWhereTheyAreListed(t *testing.T) {
 	h := newPagesHandler(t)

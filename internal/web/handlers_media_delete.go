@@ -150,7 +150,7 @@ func withQuery(path, k, v string) string {
 }
 
 // deletedLanding is where a delete lands: the page the item was listed on —
-// its media type's page (own), or its Open Media collection's Added tab.
+// its media type's page (own), or its Free Resources collection's Added tab.
 func deletedLanding(coll, own string) string {
 	if col, ok := freeCollectionByKey(coll); ok {
 		return col.Home() + "?tab=added"

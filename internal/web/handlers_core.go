@@ -140,7 +140,7 @@ type continueItem struct {
 // same limit, so the top `limit` overall are a subset of their union; the final
 // slice is capped to limit.
 func (h *Handler) loadContinueWatching(ctx context.Context, limit int) []continueItem {
-	// Every library, Open Media included: a lecture half watched is one to
+	// Every library, Free Resources included: a lecture half watched is one to
 	// come back to from home.
 	tvRows, err := h.recentTVSeries(ctx, allLibraries, tvContinueWatchingQuery, limit)
 	if err != nil {
@@ -187,7 +187,7 @@ func (h *Handler) loadHomeStats(ctx context.Context, musicLib int64) homeStats {
 			"SELECT COUNT(*) FROM music_albums WHERE library_id=? AND COALESCE(is_compilation,0)=0", musicLib,
 		).Scan(&s.Albums)
 	}
-	// The user's own libraries only: Open Media is counted on its own pages.
+	// The user's own libraries only: Free Resources is counted on its own pages.
 	count := func(dst *int, q string) {
 		q, args := ownLibraries.scoped(q)
 		_ = h.db.QueryRowContext(ctx, q, args...).Scan(dst)

@@ -64,7 +64,7 @@ WHERE p.id=? AND p.kind='video'`, fileID,
 	// clips newest-first. A non-zero next also arms the shared Up Next card;
 	// Ctx rides the video tag so the stepping URLs keep the context.
 	f := parsePhotoFilters(r)
-	f.Coll = coll // prev/next stay in the clip's own libraries (Open Media)
+	f.Coll = coll // prev/next stay in the clip's own libraries (Free Resources)
 	nf := f
 	nf.Tab = "videos"
 	prevID, nextID := h.photoNeighbors(r.Context(), nf, fileID, takenAt)

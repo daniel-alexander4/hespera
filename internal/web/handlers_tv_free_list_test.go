@@ -14,7 +14,7 @@ import (
 	"hespera/internal/prelinger"
 )
 
-// freeShowsLib is the Open Media TV library the collection key adds to:
+// freeShowsLib is the Free Resources TV library the collection key adds to:
 // "ocw" (College courses) or "prelinger" (Archive films).
 func freeShowsLib(t *testing.T, h *Handler, key string) bookLibrary {
 	t.Helper()

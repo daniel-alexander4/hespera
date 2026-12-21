@@ -255,7 +255,7 @@ func TestScanFileIngestsOneFileInItsLibrary(t *testing.T) {
 	ctx := context.Background()
 	db := openTestDB(t)
 	media := t.TempDir()
-	root := filepath.Join(media, "Open Media", "Museum Art")
+	root := filepath.Join(media, "Free Resources", "Museum Art")
 	if err := os.MkdirAll(filepath.Join(root, "The Met"), 0o755); err != nil {
 		t.Fatal(err)
 	}

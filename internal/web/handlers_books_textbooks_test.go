@@ -156,7 +156,7 @@ func newTextbooksHandler(t *testing.T) (*Handler, *fakeTextbooks) {
 }
 
 // readyTextbooksHandler adds a Books library of the user's own (My books'
-// uploads go there; Textbooks' adds go to Open Media/Textbooks — tbRoot) and
+// uploads go there; Textbooks' adds go to Free Resources/Textbooks — tbRoot) and
 // loads the catalog.
 func readyTextbooksHandler(t *testing.T) (*Handler, *fakeTextbooks, string) {
 	t.Helper()
@@ -439,7 +439,7 @@ func TestTextbooksAddRefusals(t *testing.T) {
 	if _, err := h2.openstax.Replace(tbCatalog()); err != nil {
 		t.Fatal(err)
 	}
-	// No library at all: the add makes the Textbooks library under Open Media.
+	// No library at all: the add makes the Textbooks library under Free Resources.
 	if code, res := addTextbookJSON(t, h2, "biology-2e"); code != http.StatusOK || !res.OK {
 		t.Fatalf("no library = %d %+v", code, res)
 	}

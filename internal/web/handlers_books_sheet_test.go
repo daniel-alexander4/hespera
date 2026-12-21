@@ -135,7 +135,7 @@ func newSheetHandler(t *testing.T) (*Handler, *fakeSheet, string) {
 }
 
 // readySheetHandler loads the catalog directly. It returns where the Sheet
-// music library will be (Open Media/Sheet Music): the first add makes it.
+// music library will be (Free Resources/Sheet Music): the first add makes it.
 func readySheetHandler(t *testing.T) (*Handler, *fakeSheet, string) {
 	t.Helper()
 	h, fake, media := newSheetHandler(t)
@@ -173,7 +173,7 @@ func addSheet(t *testing.T, h *Handler, id string) (int, addResult) {
 func TestSheetMusicContactsNothingBeforeSetup(t *testing.T) {
 	h, fake, _ := newSheetHandler(t)
 	body := getSheet(t, h, "q=bach")
-	if !strings.Contains(body, `id="setup">setup saveto:Open Media/Sheet Music`) {
+	if !strings.Contains(body, `id="setup">setup saveto:Free Resources/Sheet Music`) {
 		t.Fatalf("first visit should offer set up: %s", body)
 	}
 	// With a Books library of the user's own the page still waits for Set
@@ -183,7 +183,7 @@ func TestSheetMusicContactsNothingBeforeSetup(t *testing.T) {
 	if _, err := h.createLibrary(context.Background(), "Books", "books", root); err != nil {
 		t.Fatal(err)
 	}
-	if body := getSheet(t, h, "q=bach"); !strings.Contains(body, `id="setup">setup saveto:Open Media/Sheet Music</p>`) {
+	if body := getSheet(t, h, "q=bach"); !strings.Contains(body, `id="setup">setup saveto:Free Resources/Sheet Music</p>`) {
 		t.Fatalf("library but no catalog should offer set up: %s", body)
 	}
 	var jobs int
@@ -195,7 +195,7 @@ func TestSheetMusicContactsNothingBeforeSetup(t *testing.T) {
 }
 
 // Set up fetches the catalog and makes no library: the first add makes the
-// Sheet music library under Open Media.
+// Sheet music library under Free Resources.
 func TestSheetMusicSetupFetchesTheCatalogOnly(t *testing.T) {
 	h, fake, _ := newSheetHandler(t)
 	rec := httptest.NewRecorder()

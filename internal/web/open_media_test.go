@@ -63,7 +63,7 @@ func rowAt(t *testing.T, h *Handler, table string, id int64) (lib int64, path st
 }
 
 // The boot move takes each free collection's old folder out of the user's
-// library into its Open Media library: the file renamed, its row kept (same
+// library into its Free Resources library: the file renamed, its row kept (same
 // id) with the new library and path, so progress and a local show stay.
 func TestMoveToOpenMediaKeepsRowsAndProgress(t *testing.T) {
 	h := newOpenMediaHandler(t)
@@ -230,7 +230,7 @@ func TestMoveToOpenMediaFinishesAnInterruptedRow(t *testing.T) {
 	}
 }
 
-// My Books, its count and home's Recently added leave Open Media out; the
+// My Books, its count and home's Recently added leave Free Resources out; the
 // collection's own page lists it.
 func TestOpenMediaIsListedOnlyOnItsOwnPage(t *testing.T) {
 	h := newOpenMediaHandler(t)
@@ -257,7 +257,7 @@ func TestOpenMediaIsListedOnlyOnItsOwnPage(t *testing.T) {
 	}
 	_, body := getPage(t, h, "/books")
 	if !strings.Contains(body, "My Own Book") || strings.Contains(body, "Emma Gutenberg") {
-		t.Fatal("My books lists Open Media, or not the user's own book")
+		t.Fatal("My books lists Free Resources, or not the user's own book")
 	}
 	_, body = getPage(t, h, "/free/books?tab=added")
 	if strings.Contains(body, "My Own Book") || !strings.Contains(body, "Emma Gutenberg") {
@@ -265,11 +265,11 @@ func TestOpenMediaIsListedOnlyOnItsOwnPage(t *testing.T) {
 	}
 	_, body = getPage(t, h, "/")
 	if strings.Contains(body, "Emma Gutenberg") {
-		t.Fatal("home's Recently added lists Open Media")
+		t.Fatal("home's Recently added lists Free Resources")
 	}
 }
 
-// Each collection's add lands under Open Media/<Resource>.
+// Each collection's add lands under Free Resources/<Resource>.
 func TestOpenLibrariesLiveUnderOpenMedia(t *testing.T) {
 	h := newOpenMediaHandler(t)
 	ctx := context.Background()

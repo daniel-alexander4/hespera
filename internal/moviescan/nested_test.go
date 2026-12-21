@@ -14,7 +14,7 @@ import (
 func TestScanMoviesSkipsAnotherLibrarysFolder(t *testing.T) {
 	db := openTestDB(t)
 	media := t.TempDir()
-	root := filepath.Join(media, "Open Media", "Classic Films")
+	root := filepath.Join(media, "Free Resources", "Classic Films")
 	shorts := filepath.Join(root, "Shorts")
 	if err := os.MkdirAll(filepath.Join(shorts, "Three Stooges"), 0o755); err != nil {
 		t.Fatal(err)

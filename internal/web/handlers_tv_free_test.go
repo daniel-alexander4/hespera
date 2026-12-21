@@ -174,7 +174,7 @@ func newFreeShowsHandler(t *testing.T, withLibrary bool) (*Handler, *fakeOCW, *f
 	h.ocwSrc, h.prelingerSrc = o, p
 	// No item has a picture unless a test gives it one; nothing goes live.
 	h.freeArtSrc = &fakeCovers{bodies: map[string][]byte{}}
-	// The Open Media folder: courses land in its College Courses library,
+	// The Free Resources folder: courses land in its College Courses library,
 	// Prelinger's films in Archive Films (Set up makes each).
 	root := filepath.Join(h.cfg.MediaRoot, openMediaDir)
 	if withLibrary {

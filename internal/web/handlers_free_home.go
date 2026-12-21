@@ -11,7 +11,7 @@ import (
 // freeHomeCap is how many cards each Recent row shows.
 const freeHomeCap = 18
 
-// freeKinds is what a collection's Open Media libraries hold, by its key: the
+// freeKinds is what a collection's Free Resources libraries hold, by its key: the
 // first is its main kind (the Added tab's paged grid); Classic films' second,
 // TV, is its shorts and reels, kept as shows.
 func freeKinds(key string) []string {
@@ -33,7 +33,7 @@ func freeKinds(key string) []string {
 }
 
 // freeHome serves /free/<key>: what has been added from one free collection,
-// read from its own Open Media library — the only place those items are
+// read from its own Free Resources library — the only place those items are
 // listed (My TV, Movies, Books and Audiobooks leave them out). Recent is what
 // was played and added lately, Added everything, Browse the catalog page.
 // A streamed collection (old-time radio, concerts) keeps nothing on disk: its

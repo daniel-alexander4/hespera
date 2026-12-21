@@ -49,7 +49,7 @@ func bcSeries(id, name string) crumb {
 
 // shelfCrumbs is the trail up to the page an item is listed on: its media
 // type's page (own) for the household's own media, or — for anything added
-// from Open Media, whose items are listed only on their collection's page —
+// from Free Resources, whose items are listed only on their collection's page —
 // Home › Free Resources › <collection>. coll is the item's libraries.collection.
 // On the TV the last crumb is where the remote's Back goes, so a classic film
 // climbs to Classic films, never to Movies.
@@ -90,7 +90,7 @@ WHERE i.series_id = ? AND i.status = 'matched' ORDER BY l.collection LIMIT 1`
 	audiobookCollectionQuery = `SELECT l.collection FROM audiobooks a JOIN libraries l ON l.id = a.library_id WHERE a.id = ?`
 )
 
-// podcastCollection is the Open Media collection a followed show belongs to,
+// podcastCollection is the Free Resources collection a followed show belongs to,
 // by its podcasts.source: old-time radio and concerts are followed on their
 // own pages; a feed ("rss") is the household's own Podcasts.
 func podcastCollection(source string) string {

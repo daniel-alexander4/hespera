@@ -65,7 +65,7 @@ Every scanner follows the same disk→DB reconciliation shape:
    subfolder is logged and skipped (`pathguard.WalkErrSkip`) instead of
    aborting the scan; only an error on the root itself aborts. A folder that is
    **another library's root** is never walked (`internal/libroots`) — roots may
-   nest (Open Media inside a library at the media folder; the Classic film
+   nest (Free Resources inside a library at the media folder; the Classic film
    shorts library inside Classic films), and each file belongs to exactly one
    library: the innermost.
 3. **Upsert per file** — `INSERT ... ON CONFLICT(library_id, abs_path) DO UPDATE`.
@@ -333,7 +333,7 @@ and drop per-file state the *file* itself doesn't carry. Each scanner runs a
 
 **Moves between libraries** are outside every scanner's reach (relink pairs rows
 within one library). The one that exists — the v0.68.0 boot move of the free
-collections' old folders into Open Media (`internal/web/open_media.go`,
+collections' old folders into Free Resources (`internal/web/open_media.go`,
 `moveToOpenMedia`) — therefore renames each file itself and **updates its row in
 place** (same id, new `library_id` + `abs_path`), so every per-file state keyed
 by the row id stays: progress, identities and local shows, skip segments, a
@@ -500,7 +500,7 @@ Citations here use file + function names (stable) rather than line numbers
 - `taken_at` + `taken_source`: capture timestamp cascade — JPEG/TIFF EXIF `DateTimeOriginal`/`Digitized`/`DateTime` (`exif`) → clip container `creation_time` (`probe`) → file mtime (`mtime`). Naive local wall-clock; a video's UTC creation_time converts to local so one clock orders the By Date view.
 - `dir_rel` (parent dir relative to the library root) drives the Folders grouping — path-derived at scan, never stored ownership that can go stale.
 - `orientation` (EXIF 1-8) feeds thumbnail/rendition transposes; ffmpeg does not auto-apply EXIF orientation to still images.
-- **Free Resources → Museum art** is a `home_media` library with `libraries.collection='art'` (`Open Media/Museum Art`). Every Photos loader filters on `libraries.collection` through `photoFilters.Coll` (`''` = the household's own), so its rows never appear on `/photos` and the viewer/clip player take `Coll` from the row's own library — prev/next never cross between the two. A work's file name ends in ` [aic-<id>]`/` [met-<id>]`; the credit line (title/artist/date) lives in **`art_works`** keyed `(source, source_id)`, written by the add and joined to a row through that tag (`museums.KeyInName`). Losing the row loses only the caption; rescan re-derives everything else. The add ingests its file through `photoscan.ScanFile` (one file, same facts as the walk), then queues the library scan for the thumbnail.
+- **Free Resources → Museum art** is a `home_media` library with `libraries.collection='art'` (`Free Resources/Museum Art`). Every Photos loader filters on `libraries.collection` through `photoFilters.Coll` (`''` = the household's own), so its rows never appear on `/photos` and the viewer/clip player take `Coll` from the row's own library — prev/next never cross between the two. A work's file name ends in ` [aic-<id>]`/` [met-<id>]`; the credit line (title/artist/date) lives in **`art_works`** keyed `(source, source_id)`, written by the add and joined to a row through that tag (`museums.KeyInName`). Losing the row loses only the caption; rescan re-derives everything else. The add ingests its file through `photoscan.ScanFile` (one file, same facts as the walk), then queues the library scan for the thumbnail.
 
 ### Scan logic (`internal/photoscan/scanner.go`)
 - Walk skips dot-dirs, dot-files (AppleDouble `._*`), and `@eaDir`. Ext whitelist: images per `IsImageExt`, clips per `video.IsVideoExt` + `.mts`/`.mpg`/`.mpeg`/`.3gp`.

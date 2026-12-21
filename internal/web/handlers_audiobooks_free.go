@@ -238,7 +238,7 @@ func librivoxBack(r *http.Request, msg string) string {
 	return back + sep + "error=" + url.QueryEscape(msg)
 }
 
-// audiobooksFreeSetup makes the Free audiobooks library (Open Media/Free
+// audiobooksFreeSetup makes the Free audiobooks library (Free Resources/Free
 // Audiobooks): the press that lets the tab reach archive.org.
 func (h *Handler) audiobooksFreeSetup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {

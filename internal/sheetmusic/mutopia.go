@@ -329,7 +329,7 @@ func page(all []Piece, limit, offset int) ([]Piece, int) {
 // --- where a piece lands ----------------------------------------------------------
 
 // Folder is where sheet music went inside the user's own Books library before
-// Open Media; Hespera moves it out once (internal/web).
+// Free Resources; Hespera moves it out once (internal/web).
 const Folder = "Sheet Music"
 
 // RelPath is where a piece lands inside the Sheet music library:

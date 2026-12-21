@@ -1,6 +1,6 @@
 package web
 
-// Slideshow for Home Media and the picture collections in Open Media (Museum
+// Slideshow for Home Media and the picture collections in Free Resources (Museum
 // art): GET /photos/slideshow shows the pictures of one list — the Photos grid's
 // own filter (tab, year, folder, order) or a collection's whole set — full
 // screen, one after another. The page carries the list; photo_slideshow.js

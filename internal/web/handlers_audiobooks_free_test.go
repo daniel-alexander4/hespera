@@ -119,7 +119,7 @@ func newLibrivoxHandler(t *testing.T, withLibrary bool) (*Handler, *fakeLibrivox
 		{ID: "faust_librivox", Title: "Faust", Author: "Goethe", Language: "ger", Runtime: "4:05:00"},
 	}}
 	h.librivoxSrc = fake
-	// The Free audiobooks library, under Open Media (Set up makes it).
+	// The Free audiobooks library, under Free Resources (Set up makes it).
 	root := filepath.Join(h.cfg.MediaRoot, openMediaDir, "Free Audiobooks")
 	if withLibrary {
 		if _, err := h.ensureOpenLibrary(context.Background(), "audiobooks", "audiobooks"); err != nil {

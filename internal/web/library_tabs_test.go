@@ -103,8 +103,8 @@ func TestLibScopeZeroValueUnchanged(t *testing.T) {
 
 // TestMediaHomeLibraryTabs walks the four homes whose default is All: the row
 // lists All then each own library by name, a tab narrows every list on the
-// page and its pager to that library, an Open Media or foreign library id is
-// ignored, and an Open Media item never shows.
+// page and its pager to that library, an Free Resources or foreign library id is
+// ignored, and an Free Resources item never shows.
 func TestMediaHomeLibraryTabs(t *testing.T) {
 	h := newPagesHandler(t)
 	ctx := context.Background()
@@ -203,7 +203,7 @@ func TestMediaHomeOneLibraryHasNoTabs(t *testing.T) {
 		namedLib(t, h, kind, "Only "+kind)
 	}
 	if _, err := h.ensureOpenLibrary(context.Background(), "books", "books"); err != nil {
-		t.Fatal(err) // an Open Media library is never a tab
+		t.Fatal(err) // an Free Resources library is never a tab
 	}
 	for _, p := range []string{"/music", "/tv", "/movies", "/books", "/audiobooks", "/photos"} {
 		if body := get200(t, h, p); tabsOf(body) != nil || strings.Contains(body, "library-tabs") {

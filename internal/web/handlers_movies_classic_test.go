@@ -34,7 +34,7 @@ func (f *fakeClassic) Lookup(ctx context.Context, id string) (classicfilms.Film,
 	return classicfilms.Film{}, false, nil
 }
 
-// newClassicHandler returns the Open Media folder: films land in its Classic
+// newClassicHandler returns the Free Resources folder: films land in its Classic
 // Films library, shorts in Classic Films/Shorts.
 func newClassicHandler(t *testing.T, withLibrary bool) (*Handler, *fakeClassic, string) {
 	t.Helper()
@@ -163,7 +163,7 @@ func TestClassicFilmAddRefusesWhatItShouldNotTake(t *testing.T) {
 }
 
 // An item of shorts (3stooges) becomes a local show, one episode per part, in
-// the Classic film shorts TV library made for it (Open Media/Classic
+// the Classic film shorts TV library made for it (Free Resources/Classic
 // Films/Shorts); nothing lands among the films.
 func TestClassicFilmAddMakesAShowOfShorts(t *testing.T) {
 	h, fake, root := newClassicHandler(t, true)

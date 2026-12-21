@@ -326,14 +326,14 @@ func TestScanFileMatchesTheLibraryWalk(t *testing.T) {
 	}
 }
 
-// A folder that is another library's root (Open Media inside a library at
+// A folder that is another library's root (Free Resources inside a library at
 // the media folder) is never walked: its books belong to the inner library
 // alone, and the progress total doesn't count them either.
 func TestScanBooksSkipsAnotherLibrarysFolder(t *testing.T) {
 	db := openTestDB(t)
 	mediaRoot, libRoot := seedRoot(t)
 	libID := seedLibrary(t, db, libRoot)
-	inner := filepath.Join(libRoot, "Open Media", "Free Books")
+	inner := filepath.Join(libRoot, "Free Resources", "Free Books")
 	if err := os.MkdirAll(inner, 0o755); err != nil {
 		t.Fatal(err)
 	}

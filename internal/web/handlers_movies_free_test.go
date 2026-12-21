@@ -67,7 +67,7 @@ func newOpenMoviesHandler(t *testing.T, withLibrary bool) (*Handler, *fakeLibriv
 	<-h.displayBootDone
 	fake := &fakeLibrivox{bodies: map[string][]byte{}}
 	h.openMovieSrc = fake
-	// The Open movies library, under Open Media (Set up makes it).
+	// The Open movies library, under Free Resources (Set up makes it).
 	root := filepath.Join(h.cfg.MediaRoot, openMediaDir, "Open Movies")
 	if withLibrary {
 		if _, err := h.ensureOpenLibrary(context.Background(), "movies", "movies"); err != nil {

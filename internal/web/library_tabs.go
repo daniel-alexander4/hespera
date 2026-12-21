@@ -30,7 +30,7 @@ type libraryTab struct {
 	Active bool
 }
 
-// ownLibrariesOf lists the user's own libraries of libType (Open Media's are
+// ownLibrariesOf lists the user's own libraries of libType (Free Resources's are
 // never tabs), in tab order.
 func (h *Handler) ownLibrariesOf(ctx context.Context, libType string) []libRef {
 	rows, err := h.db.QueryContext(ctx,
@@ -51,7 +51,7 @@ func (h *Handler) ownLibrariesOf(ctx context.Context, libType string) []libRef {
 }
 
 // chosenLibrary is the ?library= the request names when it is one of libs,
-// else 0: an id of another type or an Open Media library is never taken.
+// else 0: an id of another type or an Free Resources library is never taken.
 func chosenLibrary(r *http.Request, libs []libRef) int64 {
 	n, err := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("library")), 10, 64)
 	if err != nil || n <= 0 {

@@ -18,7 +18,7 @@ import (
 // aired in the last releaseWindowTV days; films are a film in an owned film's
 // TMDB collection released in the last releaseWindowMovies days and owned
 // nowhere. Only the user's own libraries count as owning the show or film the
-// row follows (Open Media never feeds it).
+// row follows (Free Resources never feeds it).
 //
 // The dates come from the TMDB caches, copied into the releases table so home
 // reads one indexed range instead of parsing every season blob (41.8 ms on a

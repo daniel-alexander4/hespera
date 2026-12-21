@@ -202,7 +202,7 @@ func TestMuseumArtAddRefusesWhatItShouldNotTake(t *testing.T) {
 	}
 }
 
-// Open Media's rule for photos: Museum art is listed on /free/art and never
+// Free Resources's rule for photos: Museum art is listed on /free/art and never
 // among the household's own photos, and the viewer's prev/next stay inside
 // whichever the photo belongs to.
 func TestMuseumArtIsNeverAmongTheHouseholdsPhotos(t *testing.T) {

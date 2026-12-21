@@ -140,7 +140,7 @@ type Handler struct {
 	showFactsMu sync.Mutex
 	showFacts   map[string]showFactsEntry
 	freeAdds    map[string]bool
-	// openMu makes finding-or-making an Open Media library one step, so two
+	// openMu makes finding-or-making an Free Resources library one step, so two
 	// adds never make the same collection's library twice.
 	openMu sync.Mutex
 	// ocwSrc and prelingerSrc reach archive.org for TV → Free shows (nil →
@@ -390,8 +390,10 @@ func New(d Deps) (*Handler, error) {
 	// Boot auto-resume: re-kick the scan chain of any library whose jobs the
 	// startup reconcile (inside jobs.New above) marked "interrupted by restart".
 	// Synchronous but cheap — it only inserts job rows; the worker runs them.
-	// The one-time move of the free collections' folders into Open Media,
-	// before anything can queue a scan of the libraries it touches.
+	// The one-time renames of the free collections' folders, before anything
+	// can queue a scan of the libraries they touch: "Open Media" → "Free
+	// Resources" first, so the older move below lands in the new folder.
+	h.renameFreeFolder(context.Background())
 	h.moveToOpenMedia(context.Background())
 	h.resumeInterruptedJobs(context.Background())
 

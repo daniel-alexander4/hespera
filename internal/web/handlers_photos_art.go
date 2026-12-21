@@ -3,7 +3,7 @@ package web
 // Free Resources → Museum art: public-domain works from the Art Institute of
 // Chicago and The Metropolitan Museum of Art (internal/museums), searched on
 // the museums' own APIs. Add downloads one screen-sized picture of the work
-// into the Museum art library — a Home Media library under Open Media, so it
+// into the Museum art library — a Home Media library under Free Resources, so it
 // is listed on /free/art and never among the household's photos — and keeps
 // the credit line the museum asks for (art_works), which the photo viewer
 // shows. Rules: internal/museums/CLAUDE.md.

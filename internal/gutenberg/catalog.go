@@ -286,7 +286,7 @@ func SafeName(s, fallback string) string {
 }
 
 // Folder is where books from Project Gutenberg went inside the user's own
-// Books library before Open Media; Hespera moves it out once (internal/web).
+// Books library before Free Resources; Hespera moves it out once (internal/web).
 const Folder = "Project Gutenberg"
 
 // RelPath is where a book lands inside the Free books library:

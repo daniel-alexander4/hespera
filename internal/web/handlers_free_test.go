@@ -61,7 +61,7 @@ func TestFreeResourcesLinksEveryFreeTab(t *testing.T) {
 		}
 	}
 	// Every tile leads to the collection's home, and the home and its catalog
-	// page both answer and sit under Open Media in the breadcrumb,
+	// page both answer and sit under Free Resources in the breadcrumb,
 	// whatever their media type.
 	crumbs := regexp.MustCompile(`(?s)<nav class="breadcrumb".*?</nav>`)
 	link := regexp.MustCompile(`<a href="([^"]+)">([^<]+)</a>`)

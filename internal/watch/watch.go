@@ -245,7 +245,7 @@ func (s *Service) handleEvent(ev fsnotify.Event) {
 }
 
 // libraryFor maps an event path to the library whose root contains it — the
-// innermost one, since roots may nest (an Open Media library inside a user's
+// innermost one, since roots may nest (an Free Resources library inside a user's
 // library at the media folder), and a scanner never walks into another
 // library's root.
 func (s *Service) libraryFor(path string) (int64, string) {

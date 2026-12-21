@@ -60,7 +60,7 @@ func TestRebuildReleases(t *testing.T) {
 	}
 }
 
-// seedLibrary makes a library of type with the given Open Media collection key
+// seedLibrary makes a library of type with the given Free Resources collection key
 // ("" = the user's own).
 func seedLibrary(t *testing.T, db *sql.DB, name, typ, collection string) int64 {
 	t.Helper()
@@ -111,7 +111,7 @@ func TestRecentlyReleasedTV(t *testing.T) {
 		t.Fatal(err)
 	}
 	season("934", 1, `{"episode_number":1,"air_date":"2026-12-09"},{"episode_number":2,"air_date":"2026-12-09"}`)
-	// 935: only in an Open Media library — never followed.
+	// 935: only in an Free Resources library — never followed.
 	free := seedLibrary(t, h.db, "Archive", "tv", "prelinger")
 	res, err := h.db.Exec("INSERT INTO tv_series_files (library_id, abs_path, container) VALUES (?, '/a/x.mkv', 'mkv')", free)
 	if err != nil {

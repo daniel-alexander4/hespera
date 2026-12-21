@@ -80,7 +80,7 @@ func (h *Handler) bookLibraries(ctx context.Context) ([]bookLibrary, error) {
 }
 
 // librariesOfType is every one of the user's own libraries of one type,
-// oldest first — never an Open Media one.
+// oldest first — never an Free Resources one.
 func (h *Handler) librariesOfType(ctx context.Context, libType string) ([]bookLibrary, error) {
 	rows, err := h.db.QueryContext(ctx, "SELECT id, name, root_path FROM libraries WHERE type=? AND collection='' ORDER BY id", libType)
 	if err != nil {

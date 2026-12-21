@@ -341,7 +341,7 @@ func TestRadioPage(t *testing.T) {
 	if !strings.Contains(get("/podcasts"), `href="/podcasts/radio"`) {
 		t.Fatal("Podcasts doesn't link to old-time radio")
 	}
-	// It is an Open Media collection: a tile on the hub, and the Open
+	// It is an Free Resources collection: a tile on the hub, and the Open
 	// Media tab bar on its page with itself active. (The hub test finds
 	// free tabs by their /setup route, and this one has none.)
 	if !strings.Contains(get("/free"), `<a href="/free/radio" class="card">`) {

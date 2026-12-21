@@ -147,7 +147,7 @@ func newComicsHandler(t *testing.T) (*Handler, *fakeComics) {
 }
 
 // readyComicsHandler loads the episode list. It returns where the Comics
-// library will be (Open Media/Comics): the first add makes it.
+// library will be (Free Resources/Comics): the first add makes it.
 func readyComicsHandler(t *testing.T) (*Handler, *fakeComics, string) {
 	t.Helper()
 	h, fake := newComicsHandler(t)
@@ -171,7 +171,7 @@ func getComics(t *testing.T, h *Handler, rawQuery string) string {
 func TestComicsSetupContactsNothingUntilPressed(t *testing.T) {
 	h, fake := newComicsHandler(t)
 	body := getComics(t, h, "q=potion")
-	if !strings.Contains(body, `<p id="setup">setup saveto:Open Media/Comics</p>`) {
+	if !strings.Contains(body, `<p id="setup">setup saveto:Free Resources/Comics</p>`) {
 		t.Fatalf("first visit should be the setup screen: %s", body)
 	}
 	if l, e, s := fake.calls(); l+e+s != 0 {

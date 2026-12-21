@@ -114,7 +114,7 @@ func newFreeHandler(t *testing.T) (*Handler, *fakeGutenberg, string) {
 }
 
 // readyFreeHandler builds the catalog directly. It returns where the Free
-// books library will be (Open Media/Free Books): the first add makes it.
+// books library will be (Free Resources/Free Books): the first add makes it.
 func readyFreeHandler(t *testing.T) (*Handler, *fakeGutenberg, string) {
 	t.Helper()
 	h, fake, media := newFreeHandler(t)
@@ -155,7 +155,7 @@ func addFree(t *testing.T, h *Handler, id string) (int, addResult) {
 func TestFreeBooksContactsNothingBeforeSetup(t *testing.T) {
 	h, fake, _ := newFreeHandler(t)
 	body := getFree(t, h, "")
-	if !strings.Contains(body, `id="setup">setup saveto:Open Media/Free Books`) {
+	if !strings.Contains(body, `id="setup">setup saveto:Free Resources/Free Books`) {
 		t.Fatalf("first visit should offer set up with a library to create: %s", body)
 	}
 	// The job runs asynchronously, so a call count alone could read 0 before a
@@ -168,7 +168,7 @@ func TestFreeBooksContactsNothingBeforeSetup(t *testing.T) {
 }
 
 // Set up fetches the catalog and nothing else: the Free books library is made
-// by the first add, under Open Media.
+// by the first add, under Free Resources.
 func TestFreeBooksSetupFetchesTheCatalogOnly(t *testing.T) {
 	h, fake, _ := newFreeHandler(t)
 	post := func() *httptest.ResponseRecorder {
@@ -278,7 +278,7 @@ func TestFreeBooksAddRefusals(t *testing.T) {
 	if _, _, err := h2.catalog.Replace(context.Background(), &buf); err != nil {
 		t.Fatal(err)
 	}
-	// No library yet: the add makes the Free books library under Open Media.
+	// No library yet: the add makes the Free books library under Free Resources.
 	if code, res := addFree(t, h2, "42183"); code != http.StatusOK || !res.OK {
 		t.Fatalf("no library = %d %+v", code, res)
 	}

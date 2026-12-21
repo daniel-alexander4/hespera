@@ -49,7 +49,7 @@ const (
 // archiveSource is whether a show of source was read from the Internet
 // Archive (old-time radio, a concert) rather than a feed: its episodes list
 // in their own order (episode_no), |< and >| walk them, and a refresh re-reads
-// the item. Both are followed on their Open Media page, never on Podcasts.
+// the item. Both are followed on their Free Resources page, never on Podcasts.
 func archiveSource(source string) bool {
 	return source == podcastSourceArchive || source == podcastSourceConcert
 }
@@ -123,7 +123,7 @@ func (h *Handler) podcastsHome(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	// Old-time radio shows and concerts are followed on their own pages (Open Media).
+	// Old-time radio shows and concerts are followed on their own pages (Free Resources).
 	rows, err := h.loadPodcasts(r.Context(), "")
 	if err != nil {
 		httpError(w, 500, "internal server error", "db query failed", "handler", "podcastsHome", "err", err)

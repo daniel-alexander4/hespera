@@ -170,7 +170,7 @@ func moviesFreeBack(msg string) string {
 	return "/movies/free?error=" + url.QueryEscape(msg)
 }
 
-// moviesFreeCollection is the Open Media collection a Free movies source
+// moviesFreeCollection is the Free Resources collection a Free movies source
 // adds to.
 func moviesFreeCollection(src string) string {
 	if src == "classic" {
@@ -179,7 +179,7 @@ func moviesFreeCollection(src string) string {
 	return "movies"
 }
 
-// moviesFreeSetup makes the source's Open Media library: the press that lets
+// moviesFreeSetup makes the source's Free Resources library: the press that lets
 // the tab reach archive.org.
 func (h *Handler) moviesFreeSetup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {

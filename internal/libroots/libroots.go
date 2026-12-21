@@ -1,7 +1,7 @@
 // Package libroots answers one question for the scanners: which folders under
 // a library's root belong to another library. Library roots may nest — the
 // Classic film shorts library sits inside the Classic films one, and a user's
-// own library at the media folder holds Open Media — and a folder that is
+// own library at the media folder holds Free Resources — and a folder that is
 // another library's is never walked, so no file is ingested twice.
 package libroots
 

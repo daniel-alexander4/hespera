@@ -46,7 +46,7 @@ type photoFilters struct {
 	Year  string // "" = all years, else "2019"
 	Dir   string // "" = everywhere, else a dir_rel exactly
 	Order string // desc (newest first, default) | asc
-	// Coll is the Open Media collection the photos are read from: "" = the
+	// Coll is the Free Resources collection the photos are read from: "" = the
 	// user's own libraries (every Photos page), "art" = Museum art. Never
 	// from the query string: the viewer takes it from the photo's own
 	// library, so prev/next never cross from one into the other.
@@ -85,7 +85,7 @@ func parsePhotoFilters(r *http.Request) photoFilters {
 // where builds the SQL predicate + args for the filter state. kindOnly narrows
 // to one kind ("" = both).
 func (f photoFilters) where(kindOnly string) (string, []any) {
-	// Open Media's rule: a collection's photos are listed on its own page
+	// Free Resources's rule: a collection's photos are listed on its own page
 	// only, and the user's own never on it (internal/web/CLAUDE.md).
 	conds := []string{"library_id IN (SELECT id FROM libraries WHERE collection = ?)"}
 	args := []any{f.Coll}
@@ -228,7 +228,7 @@ func (h *Handler) loadPhotoCards(ctx context.Context, f photoFilters, kindOnly s
 	return h.loadPhotoCardsAt(ctx, f, kindOnly, page, listPageSize, "/photos")
 }
 
-// loadPhotoCardsAt is loadPhotoCards paged at size under base (an Open Media
+// loadPhotoCardsAt is loadPhotoCards paged at size under base (an Free Resources
 // collection's own page, /free/<key>).
 func (h *Handler) loadPhotoCardsAt(ctx context.Context, f photoFilters, kindOnly string, page, size int, base string) ([]photoCard, pageNav, error) {
 	cond, args := f.where(kindOnly)
@@ -547,7 +547,7 @@ func (h *Handler) photoFull(w http.ResponseWriter, r *http.Request) {
 
 // photoShelf is the list a photo or clip is opened from, the page its
 // breadcrumb, Back button and the remote's Back all go to: Home Media with
-// the grid's own tab and filters, or an Open Media collection's Added tab.
+// the grid's own tab and filters, or an Free Resources collection's Added tab.
 func photoShelf(coll string, f photoFilters) crumb {
 	if col, ok := freeCollectionByKey(coll); ok {
 		return crumb{Label: col.Name, Href: col.Home() + "?tab=added"}

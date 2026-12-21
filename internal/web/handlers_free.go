@@ -4,7 +4,7 @@ import "net/http"
 
 // freeCollection is one tile on /free: a free collection Hespera can add
 // from. Its home is /free/<Key> (handlers_free_home.go: what has been added,
-// in the collection's own Open Media library); Href is the catalog page that
+// in the collection's own Free Resources library); Href is the catalog page that
 // adds from it, the home's Browse tab.
 type freeCollection struct {
 	Key    string // the free-tabs partial's dot on this collection's page

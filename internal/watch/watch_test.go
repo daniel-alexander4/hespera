@@ -257,7 +257,7 @@ func TestBootReconcileSkipsUnchangedAndUnscanned(t *testing.T) {
 func TestWatchMapsAnEventToTheInnermostLibrary(t *testing.T) {
 	db := openTestDB(t)
 	outer := t.TempDir()
-	inner := filepath.Join(outer, "Open Media", "Free Books")
+	inner := filepath.Join(outer, "Free Resources", "Free Books")
 	if err := os.MkdirAll(inner, 0o755); err != nil {
 		t.Fatal(err)
 	}

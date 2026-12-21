@@ -1,9 +1,9 @@
 package web
 
-// Open Media: every free collection's files live in libraries of their own,
-// under <media>/Open Media/<Resource>, marked by libraries.collection, and show
+// Free Resources: every free collection's files live in libraries of their own,
+// under <media>/Free Resources/<Resource>, marked by libraries.collection, and show
 // only on that collection's page (/free/<key>), never in My TV, Movies, Books or
-// Audiobooks. Rules: internal/web/CLAUDE.md, Open Media.
+// Audiobooks. Rules: internal/web/CLAUDE.md, Free Resources.
 
 import (
 	"context"
@@ -30,20 +30,21 @@ import (
 	"hespera/internal/textbooks"
 )
 
-// openMediaDir is the tree's folder under the media folder.
-const openMediaDir = "Open Media"
+// openMediaDir is the tree's folder under the media folder: "Free Resources"
+// since v0.85.0, when renameFreeFolder moved the old "Open Media" folder.
+const openMediaDir = "Free Resources"
 
 // openMediaMovedKey marks the one-time move of the free folders out of the
 // user's own libraries as done (see moveToOpenMedia).
 const openMediaMovedKey = "open_media_moved"
 
-// openLib is one Open Media library: the collection it belongs to (the Open
-// Media hub key), its media type, its folder under Open Media and its name.
+// openLib is one Free Resources library: the collection it belongs to (the Open
+// Media hub key), its media type, its folder under Free Resources and its name.
 type openLib struct {
 	Key, Type, Rel, Name string
 }
 
-// openLibs is every Open Media library. Classic films is the one collection
+// openLibs is every Free Resources library. Classic films is the one collection
 // with two: its features, and the films that come in parts, kept as TV shows
 // in a folder inside it (scans never walk into another library's folder).
 var openLibs = []openLib{
@@ -140,7 +141,7 @@ func (h *Handler) ensureOpenLibrary(ctx context.Context, key, libType string) (b
 // --- what a list reads -------------------------------------------------------
 
 // libScope chooses which libraries a list reads: the user's own (the zero
-// value), one Open Media collection, or every library (search, and home's
+// value), one Free Resources collection, or every library (search, and home's
 // Continue watching) — and, through inLibrary, one library inside the first
 // two (a media home's library tab).
 type libScope struct {
@@ -191,7 +192,7 @@ func (s libScope) scoped(q string) (string, []any) {
 // --- the move out of the user's own libraries ---------------------------------
 
 // legacyFolder is where a free collection used to save inside the user's own
-// library of libType, and the folder inside its Open Media library it moves to.
+// library of libType, and the folder inside its Free Resources library it moves to.
 type legacyFolder struct {
 	libType, folder string
 	key, sub        string
@@ -223,7 +224,7 @@ var fileTable = map[string]string{
 }
 
 // moveToOpenMedia moves what the free collections saved into the user's own
-// libraries before Open Media existed into the collections' libraries, once.
+// libraries before Free Resources existed into the collections' libraries, once.
 // Each file is renamed and its row updated in place — same id, new library and
 // path — so progress, matches, local shows and covers stay with it; a rescan
 // would instead delete the old row and lose them. It runs at boot, before any
@@ -463,7 +464,7 @@ func (h *Handler) repointRow(ctx context.Context, table string, fromLib int64, o
 }
 
 // openSaveTo is where a collection's library of libType keeps its files, as
-// the page says it: "Open Media/<Resource>".
+// the page says it: "Free Resources/<Resource>".
 func openSaveTo(key, libType string) string {
 	ol, _ := openLibFor(key, libType)
 	return filepath.Join(openMediaDir, ol.Rel)

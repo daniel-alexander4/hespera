@@ -59,7 +59,7 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   typed notes, which are saved into the PDF itself. With Nib 2.65 or later
   installed, **Make EPUB** turns a PDF into an EPUB that reflows to the screen. **Free books** browses Project Gutenberg's 78,000 public-domain
   titles by category, author, subject or title and copies the ones you pick
-  into your media folder's `Open Media` folder with one press each. **Textbooks** adds OpenStax's
+  into your media folder's `Free Resources` folder with one press each. **Textbooks** adds OpenStax's
   open college textbooks the same way and searches the Open Textbook Library.
   **Sheet music** searches the
   Mutopia Project, IMSLP and CPDL at once; Mutopia scores are added the same
@@ -753,16 +753,17 @@ from it) and **Browse** (the catalog, where you add more). Old-time radio and
 Concerts have **Following** instead of the first two, since they stream and
 keep nothing. Webcams has only its list.
 
-What you add is saved in a folder named `Open Media` inside your media folder,
-one folder per collection (`Open Media/Free Books`, `Open Media/College
-Courses`, `Open Media/Classic Films` and so on), and Hespera makes each one the
+What you add is saved in a folder named `Free Resources` inside your media folder,
+one folder per collection (`Free Resources/Free Books`, `Free Resources/College
+Courses`, `Free Resources/Classic Films` and so on), and Hespera makes each one the
 first time you add something. Free items are listed only on their collection's
 page, so My books, TV, Movies, Audiobooks and Home Media show only your own things. Search
 still finds both, and home's Continue watching includes a free lecture or film
 you are part way through. If you used an earlier version, the free folders it
 made inside your Books, TV, Movies and Audiobooks folders are moved into
-`Open Media` the first time the new version starts, keeping your place in
-everything, your matches and your covers.
+`Free Resources` the first time the new version starts, keeping your place in
+everything, your matches and your covers. A folder named `Open Media` from versions before 0.85 is renamed to
+`Free Resources` the same way, with nothing to rescan.
 
 Every collection's tab bar holds all the Free Resources collections, so you can
 move from Textbooks to College courses in one press.
@@ -792,7 +793,7 @@ category as a list of books with their covers.
 
 Each book has an **Add** button. Pressing it downloads that book's EPUB from
 gutenberg.org into
-`Open Media/Free Books/<Author>/<Title> (pg<number>).epub`, adds it to the
+`Free Resources/Free Books/<Author>/<Title> (pg<number>).epub`, adds it to the
 Free books page, and turns the button into **Read**. A short list also offers **Add
 all**, which adds the books one after another.
 
@@ -826,7 +827,7 @@ read and share (CC BY, a few CC BY-NC-SA): calculus, physics, biology,
 chemistry, economics, history, nursing and more, some in Spanish. **Set up**
 downloads OpenStax's list of books (about 1 MB). After that you can browse by subject or search by title,
 subject or author. **Add** builds the book as an EPUB from OpenStax's online
-edition into `Open Media/Textbooks/<Title>.epub`, with the equations as real
+edition into `Free Resources/Textbooks/<Title>.epub`, with the equations as real
 math markup rather than pictures of them, every figure, the chapters as the
 contents, and a title page that credits OpenStax and names the licence. When
 OpenStax has no online edition of a book, or the build fails, Add downloads its
@@ -840,7 +841,7 @@ The **Open Textbook Library**, from the University of Minnesota, lists about
 catalog, not a host: each book lives on its publisher's site, so a search here
 looks it up live (only when you search) and each result opens on the Open
 Textbook Library in your browser. A PDF or EPUB you download from there is
-added to `Open Media/Textbooks` by itself when your browser is on the machine Hespera
+added to `Free Resources/Textbooks` by itself when your browser is on the machine Hespera
 runs on; from another device, use **Add a textbook you downloaded**.
 
 ### Sheet music
@@ -853,7 +854,7 @@ Creative Commons) works like Free books. The first visit shows **Set up**,
 which downloads Mutopia's catalog (about 1 MB). After that you can browse by style, search by composer,
 title, opus or instrument, and open any composer, instrumentation or style as a
 list. **Add** downloads the piece's Letter-size PDF into
-`Open Media/Sheet Music/<Composer>/<Title> (mutopia-<number>).pdf`. A piece
+`Free Resources/Sheet Music/<Composer>/<Title> (mutopia-<number>).pdf`. A piece
 published as separate parts comes as a folder of PDFs, and its **Read** button
 opens the full score.
 
@@ -864,7 +865,7 @@ matching works (looked up live, only when you search), and opening one lists
 its PDF scores with IMSLP's own copyright label for each. Every score opens on
 IMSLP in your browser, where you download it yourself. CPDL is a button that
 opens CPDL's own search for the same words. When the browser is on the machine
-Hespera runs on, the PDF you download is added to `Open Media/Sheet Music`
+Hespera runs on, the PDF you download is added to `Free Resources/Sheet Music`
 by itself (see [Downloads you make in your
 browser](#downloads-you-make-in-your-browser)). From any other device, **Add a
 PDF you downloaded** at the bottom of the page does the same.
@@ -886,7 +887,7 @@ or Fit width is remembered on each device.
 
 **Pepper&Carrot**, David Revoy's webcomic, is published under Creative Commons
 (CC BY 4.0). **Set up** downloads its episode list (a few KB). **Add** downloads an episode's pages and saves
-them as `Open Media/Comics/Pepper&Carrot/Episode NN - Title.cbz`, with the
+them as `Free Resources/Comics/Pepper&Carrot/Episode NN - Title.cbz`, with the
 author and licence written inside the file.
 
 The **Digital Comic Museum** and **Comic Book Plus** hold thousands of
@@ -900,7 +901,7 @@ Anyone can upload there, and the copyright label on each item is the
 uploader's own claim, so each result opens on archive.org and nothing is added
 in one press.
 
-A comic you download from any of these is added to `Open Media/Comics` by itself when
+A comic you download from any of these is added to `Free Resources/Comics` by itself when
 your browser is on the machine Hespera runs on. From another device, use
 **Add a comic you downloaded** (CBZ, CBR or PDF). Hespera checks what the file
 really is, so a RAR named `.zip` is filed as a CBR and an archive with no page
@@ -915,10 +916,10 @@ and the recordings are public domain in the USA (not necessarily in other
 countries). Hespera reads the catalog from the Internet Archive, where LibriVox
 keeps every recording, and only ever adds items LibriVox itself uploaded there.
 
-**Set up** makes the `Open Media/Free Audiobooks` folder. **Add** downloads
+**Set up** makes the `Free Resources/Free Audiobooks` folder. **Add** downloads
 the book's chaptered m4b, joins a long book's two or three parts into one file,
 and writes the title, author and cover into it, saving it as
-`Open Media/Free Audiobooks/LibriVox/<Author> - <Title> [<id>].m4b`. Every chapter is kept, so
+`Free Resources/Free Audiobooks/LibriVox/<Author> - <Title> [<id>].m4b`. Every chapter is kept, so
 `|<` and `>|` step through them as with any audiobook. The add carries on if you
 leave the page, and the book shows **Listen** once it is in your library.
 
@@ -928,7 +929,7 @@ Listening to Music and the rest), each 20 to 38 lectures and 1 to 2 GB. The list
 is built into Hespera, so the page contacts no one. **Add** downloads every
 lecture, checks each against the exact copy Hespera's list names, and joins them
 into one book with a chapter per lecture, saved as
-`Open Media/Free Audiobooks/Open Yale Courses/<Course> [<id>].m4b`. It runs in the background,
+`Free Resources/Free Audiobooks/Open Yale Courses/<Course> [<id>].m4b`. It runs in the background,
 and the card counts the lectures as they arrive. A course needs about twice its
 size free while it is put together, and the add says so before it starts if the
 disk is short. The lectures are Creative Commons BY-NC-SA 3.0.
@@ -941,10 +942,10 @@ under Creative Commons Attribution: Elephants Dream, Big Buck Bunny, Sintel,
 Tears of Steel and Cosmos Laundromat. Each card shows the film's credit and
 licence.
 
-**Set up** makes the `Open Media/Open Movies` folder. **Add** downloads the
+**Set up** makes the `Free Resources/Open Movies` folder. **Add** downloads the
 film from the Internet Archive, checks it against the exact copy Hespera's list
 names (its size and SHA-1), and saves it as
-`Open Media/Open Movies/<Title> (<Year>).<ext>`. With a TMDB key it is matched to the
+`Free Resources/Open Movies/<Title> (<Year>).<ext>`. With a TMDB key it is matched to the
 film straight away, so it appears on the Open movies page with its poster and details;
 without one it waits in the review list like any other unmatched film. The add
 carries on if you leave the page.
@@ -960,12 +961,12 @@ Hespera's, and each film's page on the archive says where it came from.
 
 **Add** downloads the film's one playable copy (the archive's H.264 MP4, or its
 smaller 512 kb copy when that is all there is), checks its size and SHA-1 against
-the archive's, and saves it as `Open Media/Classic Films/<Title> (<Year>).mp4`.
+the archive's, and saves it as `Free Resources/Classic Films/<Title> (<Year>).mp4`.
 The library scan then matches it to TMDB like any film you copied in yourself.
 When an item holds several copies of the same film, the largest is taken, and a
 film that comes with its extras is added without them. An item of several shorts,
 or a film split into reels, becomes a show instead, with one episode per part in the
-order the archive names them, kept in `Open Media/Classic Films/Shorts`.
+order the archive names them, kept in `Free Resources/Classic Films/Shorts`.
 An item it can't sort out says so on its card and stops offering Add. A feature is
 usually 400–850 MB, so an add takes a few minutes; it carries on if you leave the
 page.
@@ -985,7 +986,7 @@ page takes a few seconds; going back to it is quick.
 
 **Add** downloads one picture of the work, 1686 pixels wide from the Art
 Institute (about 1 MB) and The Met's full-size original (usually 2–4 MB), and
-saves it as `Open Media/Museum Art/<Museum>/<Artist> - <Title> (<Date>) [<id>].jpg`.
+saves it as `Free Resources/Museum Art/<Museum>/<Artist> - <Title> (<Date>) [<id>].jpg`.
 It is listed on the collection's own page, never among your photos in Home
 Media, and the viewer shows the credit line each museum asks for (artist, title,
 date, museum). **Add all** adds every work on the page you're looking at, one
@@ -1074,7 +1075,7 @@ page by page. It lists the course videos MIT itself uploaded there (under
 Creative Commons BY-NC-SA), most watched first. A course opens a page listing
 its lectures and how big they are before anything is downloaded. **Add course**
 downloads the lectures one at a time into
-`Open Media/College Courses/MIT OpenCourseWare/<Course> [<id>]/`, checks each against the
+`Free Resources/College Courses/MIT OpenCourseWare/<Course> [<id>]/`, checks each against the
 archive's SHA-1, and adds it to a local show named after the course as it
 lands, so the first lecture can be watched while the rest download. Lectures
 are numbered in course order. Where MIT publishes a lecture's captions only as
@@ -1103,17 +1104,17 @@ first.
 **Prelinger Archives** lists the public-domain films in Rick Prelinger's
 collection: advertising, educational, industrial and amateur films. **Add**
 downloads the film's H.264 copy, checks it the same way and saves it as
-`Open Media/Archive Films/<Year> - <Title> [<id>].mp4`. Every film joins one
+`Free Resources/Archive Films/<Year> - <Title> [<id>].mp4`. Every film joins one
 show, Prelinger Archives, where they list by year.
 
 **Soundies** were three-minute music films made for jukeboxes in the 1940s,
 and Snader Telescriptions the ones made for television after them. The page
 lists the 41 the Internet Archive holds marked public domain (most of them
 labelled by the Prelinger Archives). **Add** downloads the film's playable copy,
-checks it, and saves it as `Open Media/Soundies/<Year> - <Title> [<id>].mp4`.
+checks it, and saves it as `Free Resources/Soundies/<Year> - <Title> [<id>].mp4`.
 Every film joins one show, Soundies, where they list by year.
 
-**Set up** makes the collection's folder under `Open Media`. An add carries on
+**Set up** makes the collection's folder under `Free Resources`. An add carries on
 if you leave the page.
 
 ### Downloads you make in your browser

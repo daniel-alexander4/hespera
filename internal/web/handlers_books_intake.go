@@ -53,7 +53,7 @@ import (
 // intakeKind is one tab's rules for files coming in.
 type intakeKind struct {
 	Key string // "comics" | "sheet" — the watcher's kind
-	// Collection is the Open Media collection whose library the files go
+	// Collection is the Free Resources collection whose library the files go
 	// into; "" = the user's own Books library, at its top level.
 	Collection string
 	Tab        string // the tab's page, where uploads return to
@@ -130,7 +130,7 @@ func (k intakeKind) extFor(p string) (string, error) {
 }
 
 // intakeDir is where kind k's files go, created and checked to resolve inside
-// the media folder: a catalog tab's Open Media library (Sheet music, Comics,
+// the media folder: a catalog tab's Free Resources library (Sheet music, Comics,
 // Textbooks), or — for "Add your own books" — the user's own Books library, at
 // its top level.
 func (h *Handler) intakeDir(ctx context.Context, k intakeKind) (bookLibrary, string, error) {

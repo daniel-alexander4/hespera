@@ -159,7 +159,7 @@ func TestConcertFollowWithNoTracks(t *testing.T) {
 	}
 }
 
-// A concert is listed on its Open Media page only: never on Podcasts, never
+// A concert is listed on its Free Resources page only: never on Podcasts, never
 // on old-time radio's page, and a radio show never on the concerts page.
 func TestConcertsListOnlyOnTheirOwnPage(t *testing.T) {
 	c := &fakeConcerts{items: map[string]iarchive.Item{"tb1977-05-08": concertItem(2)}}
@@ -208,7 +208,7 @@ func TestRefreshReadsAConcertFromTheArchive(t *testing.T) {
 }
 
 // The page lists what the archive returns, marks what is followed, sits in
-// Open Media, and says so when the archive doesn't answer.
+// Free Resources, and says so when the archive doesn't answer.
 func TestConcertsPage(t *testing.T) {
 	c := &fakeConcerts{total: 2, shows: []concerts.Show{
 		{ID: "tb1977-05-08", Title: "The Band Live at The Hall on 1977-05-08", Band: "The Band", Year: "1977", Downloads: 12345},
