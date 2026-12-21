@@ -516,3 +516,69 @@ VALUES (?, 'matched', 'tmdb', '125988', 1, '1'), (?, 'unmatched', '', '', 1, '9'
 		t.Errorf("left behind = %d", res.LeftBehind)
 	}
 }
+
+// A show numbered differently from TMDB keeps every name; an episode TMDB's
+// saved season doesn't list keeps its own; a loose special counts only
+// against itself.
+func TestOrganizeTVTrustsOnlyTMDBNumbering(t *testing.T) {
+	h := newOpenMediaHandler(t)
+	ctx := context.Background()
+	lib, root := ownLibrary(t, h, "tv", "tv")
+	add := func(rel, series string, season int, eps string) int64 {
+		p := filepath.Join(root, rel)
+		writeFile(t, p, "x")
+		id := insertID(t, h, "INSERT INTO tv_series_files (library_id, abs_path) VALUES (?, ?)", lib, p)
+		if _, err := h.db.Exec(`INSERT INTO tv_series_identities (file_id, status, provider, series_id, season_number, episode_numbers_csv)
+VALUES (?, 'matched', 'tmdb', ?, ?, ?)`, id, series, season, eps); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// Bake Off: TMDB lists seasons 1-2; the files run to series 10.
+	bake1 := add("Bake Off/s1/1x01.mkv", "87012", 1, "1")
+	bake10 := add("Bake Off/s10/10x01.mkv", "87012", 10, "1")
+	cache(t, h, "tv_series_metadata_cache", "show:87012", `{"name":"Bake Off","first_air_date":"2017-08-29","seasons":[{"season_number":1},{"season_number":2}]}`)
+	// Taskmaster: season 1 saved with episodes 1-2; a file says E07; a
+	// special TMDB doesn't list.
+	ok := add("Taskmaster/s1/1x01.mkv", "63404", 1, "1")
+	odd := add("Taskmaster/s1/1x07.mkv", "63404", 1, "7")
+	special := add("Taskmaster/s0/0x01.mkv", "63404", 0, "1")
+	cache(t, h, "tv_series_metadata_cache", "show:63404", `{"name":"Taskmaster","first_air_date":"2015-07-28","seasons":[{"season_number":1}]}`)
+	cache(t, h, "tv_series_metadata_cache", "show:63404:season:1", `{"season_number":1,"episodes":[{"episode_number":1,"name":"Melon Buffet"},{"episode_number":2,"name":"The Pie Whisperer"}]}`)
+
+	p, err := h.planOrganize(ctx, lib, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.runOrganize(ctx, p, 1)
+	for id, want := range map[int64]string{
+		bake1:   "Bake Off/s1/1x01.mkv",
+		bake10:  "Bake Off/s10/10x01.mkv",
+		ok:      "Taskmaster (2015)/Season 01/Taskmaster (2015) - S01E01 - Melon Buffet.mkv",
+		odd:     "Taskmaster/s1/1x07.mkv",
+		special: "Taskmaster/s0/0x01.mkv",
+	} {
+		if got := pathOfRow(t, h, "tv_series_files", id); got != filepath.Join(root, want) {
+			t.Errorf("row %d = %s, want %s", id, got, want)
+		}
+	}
+	if p.Skipped[skipNumbering] != 2 || p.Skipped[skipEpisode] != 2 {
+		t.Errorf("skipped = %v", p.Skipped)
+	}
+	// The automatic run, which sees only new rows, leaves a file that was
+	// there before alone and still knows the show's numbering is off.
+	before := add("Taskmaster/s1/1x02.mkv", "63404", 1, "2")
+	if err := h.saveAPIKey(ctx, organizeEnabledKey, "1"); err != nil {
+		t.Fatal(err)
+	}
+	bake2 := add("Bake Off/s2/2x01.mkv", "87012", 2, "1")
+	if err := h.organizeLibrary(ctx, lib, 2, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := pathOfRow(t, h, "tv_series_files", bake2); got != filepath.Join(root, "Bake Off/s2/2x01.mkv") {
+		t.Errorf("new Bake Off file moved: %s", got)
+	}
+	if got := pathOfRow(t, h, "tv_series_files", before); got != filepath.Join(root, "Taskmaster/s1/1x02.mkv") {
+		t.Errorf("a file from before the setting moved: %s", got)
+	}
+}

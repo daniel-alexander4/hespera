@@ -1087,7 +1087,8 @@ previews are kept. A music track whose title came from its file name
 (`09 Shake A Leg`) gets the title without the number, and the track number if
 it had none, written into its tags; a title or number the file already has is
 never changed. Files that aren't matched, extras, local shows and Free
-Resources keep their names, and nothing is ever moved over a file already
+Resources keep their names, and so does a show whose files are numbered
+in a way TMDB doesn't list (a season TMDB doesn't have), and nothing is ever moved over a file already
 there.
 
 To tidy a whole library from a terminal on the server:

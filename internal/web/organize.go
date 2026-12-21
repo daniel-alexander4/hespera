@@ -54,6 +54,8 @@ const (
 	skipUnknown   = "unknown artist or album"
 	skipCollision = "another file wants that name"
 	skipExists    = "name already taken"
+	skipNumbering = "seasons don't match TMDB's"
+	skipEpisode   = "episode not in TMDB's list"
 )
 
 // organizeTables are the tables a library type's files live in.
@@ -186,7 +188,7 @@ SELECT f.id, f.abs_path, f.mtime_unix, f.file_size_bytes, f.is_extra,
        COALESCE(i.status,''), COALESCE(i.provider,''), COALESCE(i.series_id,''),
        COALESCE(i.season_number,-1), COALESCE(i.episode_numbers_csv,'')
 FROM tv_series_files f LEFT JOIN tv_series_identities i ON i.file_id = f.id
-WHERE f.library_id = ? AND f.id > ? ORDER BY f.id`, p.LibraryID, minID)
+WHERE f.library_id = ? ORDER BY f.id`, p.LibraryID)
 	if err != nil {
 		return err
 	}
@@ -212,41 +214,79 @@ WHERE f.library_id = ? AND f.id > ? ORDER BY f.id`, p.LibraryID, minID)
 		return err
 	}
 	type show struct {
-		name    string
-		year    int
-		seasons map[int]map[int]string
+		name     string
+		year     int
+		listed   map[int]bool           // TMDB's seasons; empty when the details list none
+		episodes map[int]map[int]string // a saved season's episodes and their titles
+		renumber bool                   // a file sits in a season TMDB doesn't list
 	}
 	shows := map[string]*show{}
+	matched := func(r tvRow) bool {
+		return !r.extra && r.provider == "tmdb" && r.status == "matched" && r.season >= 0 && r.csv != ""
+	}
 	for _, r := range list {
+		if !matched(r) || shows[r.series] != nil {
+			continue
+		}
+		blob, _ := h.loadShowBlob(ctx, r.series)
+		s := &show{name: blob.Name, listed: map[int]bool{}, episodes: map[int]map[int]string{}}
+		if len(blob.FirstAirDate) >= 4 {
+			s.year, _ = strconv.Atoi(blob.FirstAirDate[:4])
+		}
+		for _, season := range blob.Seasons {
+			s.listed[season.SeasonNumber] = true
+		}
+		for n, season := range h.loadSeasonCaches(ctx, r.series) {
+			titles := map[int]string{}
+			for _, e := range season.Episodes {
+				titles[e.EpisodeNumber] = e.Name
+			}
+			s.episodes[n] = titles
+		}
+		shows[r.series] = s
+	}
+	// A show whose files use seasons TMDB doesn't list is numbered another
+	// way (the BBC's series 1-16 matched to the Channel 4 entry's 1-9): a
+	// name built from TMDB would be wrong for every file of it, so none of
+	// it moves. Specials are often numbered loosely and count only against
+	// their own file.
+	for _, r := range list {
+		if s := shows[r.series]; matched(r) && r.season > 0 && len(s.listed) > 0 && !s.listed[r.season] {
+			s.renumber = true
+		}
+	}
+	for _, r := range list {
+		if r.it.RowID <= minID {
+			continue
+		}
 		it := r.it
 		eps := parseEpisodeCSV(r.csv)
+		s := shows[r.series]
 		switch {
 		case r.extra:
 			it.Skip = skipExtra
 		case r.provider == "local":
 			it.Skip = skipLocal
-		case r.status != "matched" || r.provider != "tmdb" || r.season < 0 || len(eps) == 0:
+		case !matched(r) || len(eps) == 0:
 			it.Skip = skipUnmatched
-		}
-		if it.Skip == "" {
-			s := shows[r.series]
-			if s == nil {
-				name, year, _ := h.loadShowMetaSummary(ctx, r.series)
-				s = &show{name: name, seasons: map[int]map[int]string{}}
-				s.year, _ = strconv.Atoi(year)
-				for n, season := range h.loadSeasonCaches(ctx, r.series) {
-					titles := map[int]string{}
-					for _, e := range season.Episodes {
-						titles[e.EpisodeNumber] = e.Name
+		case s.name == "":
+			it.Skip = skipNoDetails
+		case s.renumber:
+			it.Skip = skipNumbering
+		case len(s.listed) > 0 && !s.listed[r.season]:
+			it.Skip = skipEpisode
+		default:
+			// An episode a saved season doesn't list is one TMDB numbers
+			// differently; with no saved season there is nothing to check.
+			if titles, ok := s.episodes[r.season]; ok {
+				for _, e := range eps {
+					if _, listed := titles[e]; !listed {
+						it.Skip = skipEpisode
 					}
-					s.seasons[n] = titles
 				}
-				shows[r.series] = s
 			}
-			if s.name == "" {
-				it.Skip = skipNoDetails
-			} else {
-				rel := organize.TV(s.name, s.year, r.season, eps, s.seasons[r.season][eps[0]], filepath.Ext(it.From))
+			if it.Skip == "" {
+				rel := organize.TV(s.name, s.year, r.season, eps, s.episodes[r.season][eps[0]], filepath.Ext(it.From))
 				it.To = filepath.Join(p.Root, filepath.FromSlash(rel))
 			}
 		}
