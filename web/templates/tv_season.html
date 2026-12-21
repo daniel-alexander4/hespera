@@ -40,7 +40,7 @@
       <div class="tv-episode-name">
         {{if .Completed}}<span class="tv-episode-watched" title="Watched" aria-label="Watched">{{template "icon-check"}}</span>{{end}}
         {{if .FileID}}<a href="/tv/player?file={{.FileID}}" class="btn btn-head">{{if .Name}}{{.Name}}{{else}}Episode {{.EpisodeNumber}}{{end}}</a>{{else}}{{if .Name}}{{.Name}}{{else}}Episode {{.EpisodeNumber}}{{end}}{{end}}
-        {{template "status-pills" .Pills}}
+        {{template "status-pills" .}}
         {{if .Flagged}}<span class="badge badge-warn" title="{{if .FlagDetail}}{{.FlagDetail}}{{else}}Unrepairable (bitstream) corruption{{end}}">corrupt</span>{{end}}
       </div>
       {{if .AirDate}}<div class="tv-episode-date">{{.AirDate}}</div>{{end}}

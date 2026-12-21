@@ -401,37 +401,68 @@
       return;
     }
     if (BACK_KEYS.has(e.key) && !typing) {
-      // Native fullscreen owns Escape: exiting fullscreen must not also
-      // navigate. Let the browser handle it untouched.
-      if (document.fullscreenElement) return;
+      // Off the TV, native fullscreen owns Escape: exiting fullscreen must not
+      // also navigate. On the TV Escape IS the remote's Back, so it climbs as
+      // always (app-root fullscreen survives the Turbo visit). The other back
+      // keys climb at every scale — left alone, BrowserBack in fullscreen
+      // retraced history.
+      if (document.fullscreenElement && e.key === 'Escape' && !isTVScale()) return;
       html.classList.remove('using-mouse');
       e.preventDefault();
-      const overlay = openOverlay();
-      if (overlay) {
-        const dismiss = overlay.querySelector('[data-couch-dismiss]');
-        if (dismiss) dismiss.click();
-        return; // dismiss the overlay instead of leaving the page
-      }
-      // Stage 2 (subtab pages): pull focus out of the content panel onto its
-      // menu bar — the remote-Back way OUT of a grid whose ↑ pages instead of
-      // leaving (grid_pager.js). Second press then goes back.
-      const active = document.activeElement;
-      if (active && active.closest && active.closest('.subtab-panel')) {
-        const menu = document.querySelector('.subtab.active') || document.querySelector('.subtab');
-        if (menu) { menu.focus(); return; }
-      }
-      // Terminal stage. EVERY back key reaches this, Escape included, so the
-      // remote behaves the same whatever keycode the dongle emits. On the TV it
-      // climbs to the parent (the hidden breadcrumb's job) and only a page with
-      // no parent goes Home; elsewhere it is a Home shortcut, the breadcrumb
-      // being on screen to go up. Turbo.visit keeps the persistent audio player
-      // alive. Already on Home → no-op, so repeated presses don't stack Home
-      // entries — and nothing here ever calls history.back(), which is what
-      // made the v0.25.5 parent climb ping-pong.
-      if (window.location.pathname === '/') return;
-      visit((isTVScale() && parentHref()) || '/');
+      goBack();
     }
     // Enter / OK is left to native behavior (activates links and buttons).
+  });
+
+  // The Back ladder past the guards: dismiss an open overlay, else pull focus
+  // out of a subtab panel, else navigate.
+  // When a back key last went down — read at window capture, ahead of every
+  // handler, since a player's scan cancel stops the key before the ladder.
+  let lastBack = 0;
+  window.addEventListener('keydown', (e) => { if (BACK_KEYS.has(e.key)) lastBack = Date.now(); }, true);
+  function goBack() {
+    const overlay = openOverlay();
+    if (overlay) {
+      const dismiss = overlay.querySelector('[data-couch-dismiss]');
+      if (dismiss) dismiss.click();
+      return; // dismiss the overlay instead of leaving the page
+    }
+    // Stage 2 (subtab pages): pull focus out of the content panel onto its
+    // menu bar — the remote-Back way OUT of a grid whose ↑ pages instead of
+    // leaving (grid_pager.js). Second press then goes back.
+    const active = document.activeElement;
+    if (active && active.closest && active.closest('.subtab-panel')) {
+      const menu = document.querySelector('.subtab.active') || document.querySelector('.subtab');
+      if (menu) { menu.focus(); return; }
+    }
+    // Terminal stage. EVERY back key reaches this, Escape included, so the
+    // remote behaves the same whatever keycode the dongle emits. On the TV it
+    // climbs to the parent (the hidden breadcrumb's job) and only a page with
+    // no parent goes Home; elsewhere it is a Home shortcut, the breadcrumb
+    // being on screen to go up — except on a player (a page whose header marks
+    // its parent link), which climbs at every scale: leaving an episode lands
+    // on its season, not Home (Dan, 2026-12-21). Turbo.visit keeps the
+    // persistent audio player alive. Already on Home → no-op, so repeated
+    // presses don't stack Home entries — and nothing here ever calls
+    // history.back(), which is what made the v0.25.5 parent climb ping-pong.
+    if (window.location.pathname === '/') return;
+    const climb = isTVScale() || !!document.querySelector('a[data-couch-parent][href]');
+    visit((climb && parentHref()) || '/');
+  }
+
+  // On the TV the browser may take the remote's Escape for itself to leave
+  // fullscreen and never deliver the keydown — then leaving fullscreen IS the
+  // Back press. Not when the app's own full-screen button left it
+  // (window.__hesperaFsSelfExit, layout.html), when a Back key was just
+  // handled (the keydown arrived after all), or while the page unloads (a full
+  // page load such as Up Next's also leaves fullscreen).
+  let unloading = false;
+  window.addEventListener('beforeunload', () => { unloading = true; });
+  document.addEventListener('fullscreenchange', () => {
+    if (document.fullscreenElement || !isTVScale() || unloading) return;
+    const now = Date.now();
+    if (now - lastBack < 1500 || now - (window.__hesperaFsSelfExit || 0) < 1500) return;
+    goBack();
   });
 
   // TV-scale only: land focus somewhere sensible after each render so the

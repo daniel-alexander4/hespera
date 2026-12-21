@@ -2119,6 +2119,18 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
 .status-pill--ended     { color: var(--badge-neutral-fg); background: var(--badge-neutral-bg); }
 .status-pill--canceled  { color: #fab387; background: #3a2a20; }
 .tv-series-head .status-pills { margin-left: 0.25rem; }
+/* A pill group with a popup (status_info.js). The header's is a button that
+   looks like its pills. */
+.status-pills[data-pill-info] { cursor: pointer; }
+.status-pills-button { background: none; border: 0; padding: 0; font: inherit; }
+.pill-panel #pill-body { display: flex; flex-direction: column; gap: 0.6rem; }
+.pill-panel #pill-title { font-size: 1.15rem; }
+.pill-meanings { display: grid; grid-template-columns: max-content 1fr; gap: 0.4rem 0.75rem; margin: 0; align-items: center; }
+.pill-meanings dd { margin: 0; }
+.pill-line { margin: 0; }
+.pill-seasons { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.pill-seasons .status-pills { vertical-align: middle; }
+.pill-note { color: var(--text-muted); }
 .tv-airs-when { color: var(--badge-info-fg); font-size: 0.9rem; white-space: nowrap; }
 /* A season you don't have: the poster dims, its pills stay at full strength. */
 .band-album-card.band-album-card-missing .band-album-art img {
@@ -2283,6 +2295,10 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   max-width: 1200px;
   margin: 0 auto;
 }
+/* On the TV the controls are sized for a 24px root (and 1.1x, below), so a
+   1200px player crowded row 2 into itself (Subtitles over the volume, measured
+   at 1920 wide). The TV's player takes the page's width instead. */
+html[data-scale="tv"] .tv-player-page { max-width: none; }
 .tv-player-header h1 {
   margin-bottom: 0.25rem;
 }
@@ -2422,6 +2438,11 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   background: linear-gradient(to top, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.42) 55%, rgba(0, 0, 0, 0) 100%);
   transition: opacity 0.25s ease;
 }
+/* On the TV the control pane is 10% larger than the scale alone makes it (Dan,
+   2026-12-21; the monitor is unchanged). zoom, not transform: it lays the pane
+   out larger. media_player.js places the scrub preview from the bar's
+   offsetWidth (layout px), since its on-screen rect is zoomed. */
+html[data-scale="tv"] .media-overlay { zoom: 1.1; }
 .media-overlay .media-seek { margin: 0; }
 .media-overlay .tv-transport { margin: 0; }
 .media-overlay .tv-player-controls { margin-top: 0.25rem; }

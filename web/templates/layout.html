@@ -61,6 +61,7 @@
   <script src="{{staticv "/static/search.js"}}" defer></script>
   <script src="{{staticv "/static/playlist_picker.js"}}" defer></script>
   <script src="{{staticv "/static/confirm.js"}}" defer></script>
+  <script src="{{staticv "/static/status_info.js"}}" defer></script>
   <script src="{{staticv "/static/update_pill.js"}}" defer></script>
   <script src="{{staticv "/static/clock.js"}}" defer></script>
   <script src="{{staticv "/static/webcam.js"}}" defer></script>
@@ -157,6 +158,18 @@
     </div>
   </div>
 
+  {{/* What a status pill means (status_info.js fills #pill-body from
+       GET /tv/status). A couch overlay: Back clicks Close. */}}
+  <div id="pill-modal" class="playlist-modal hidden" data-couch-overlay>
+    <div class="playlist-panel pill-panel" role="dialog" aria-modal="true" aria-labelledby="pill-title">
+      <div class="plpick-head">
+        <span></span>
+        <button id="pill-close" type="button" class="btn btn-sm" data-couch-dismiss>Close</button>
+      </div>
+      <div id="pill-body"></div>
+    </div>
+  </div>
+
   {{/* Global search palette — the "/" jump-to (search.js). A couch overlay:
        Back dismisses via the Close button; while visible, couch.js scopes
        focus candidates to it. Re-rendered per Turbo swap (state = closed). */}}
@@ -195,7 +208,7 @@
 
       document.addEventListener('click', (e) => {
         if (!(e.target.closest && e.target.closest('[data-app-fullscreen]'))) return;
-        if (document.fullscreenElement) { if (document.exitFullscreen) document.exitFullscreen().catch(() => {}); }
+        if (document.fullscreenElement) { window.__hesperaFsSelfExit = Date.now(); if (document.exitFullscreen) document.exitFullscreen().catch(() => {}); }
         else if (root.requestFullscreen) root.requestFullscreen().catch(() => {});
       });
       document.addEventListener('fullscreenchange', () => {

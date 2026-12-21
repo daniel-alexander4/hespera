@@ -225,7 +225,7 @@
       {{else}}
       <div class="album-art-ph">{{if eq .Kind "movie"}}Film{{else}}TV{{end}}</div>
       {{end}}
-      <span class="status-pills"><span class="status-pill status-pill--new">New</span></span>
+      {{template "status-pills" .}}
     </div>
     <div class="band-album-meta">
       <div class="artist-card-name">{{.Title}}</div>

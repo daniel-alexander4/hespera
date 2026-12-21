@@ -43,8 +43,9 @@ type tvSeriesRow struct {
 	// straight to that season's episode list. Zero/unused for other rows.
 	SeasonNumber int
 	// Pills: the show's status and whether you have it (seriesCardPills),
-	// set only on the TV grid.
-	Pills []pill
+	// set only on the TV grid. PillInfo: their popup (status_info.go).
+	Pills    []pill
+	PillInfo string
 	// RecencyUnix is the row's sort timestamp (unix seconds): last-watched for the
 	// watched query, file mtime for the added query. Lets the home "Continue
 	// Watching" row interleave TV with movies by recency; unused in the TV views.
@@ -74,6 +75,7 @@ type tvSeasonRow struct {
 	NextLabel   string
 	PartialOf   string
 	Pills       []pill // status_pills.go: at most a time pill then a have pill
+	PillInfo    string // the pills' popup (status_info.go)
 }
 
 // Completed reports whether every local episode in the season is watched.
@@ -101,6 +103,7 @@ type tvEpisodeRow struct {
 	AirLabel    string
 	Unscheduled bool
 	Pills       []pill
+	PillInfo    string // the season's popup (status_info.go)
 }
 
 // --- TV Series List ---
@@ -568,6 +571,9 @@ ORDER BY i.season_number
 	caches := h.loadSeasonCaches(r.Context(), seriesID)
 	owned := h.ownedEpisodeSets(r.Context(), []string{seriesID})[seriesID]
 	decorateSeasonRows(seasons, show, caches, owned, today)
+	for i := range seasons {
+		seasons[i].PillInfo = pillInfoURL(seriesID, seasons[i].SeasonNumber)
+	}
 	missingCount, airingCount, comingCount := 0, 0, 0
 	unaired := false
 	for _, s := range seasons {
@@ -663,7 +669,7 @@ WHERE i.series_id = ? AND i.status = 'matched'`, seriesID); exErr == nil {
 		"ShowName":     show.Name,
 		"Year":         year,
 		"Status":       show.Status,
-		"ShowPills":    pills(showStatusPill(show.Status), showHavePill(factsFromCaches(show, caches, owned, today), today)),
+		"ShowPills":    pillView{pills(showStatusPill(show.Status), showHavePill(factsFromCaches(show, caches, owned, today), today)), pillInfoURL(seriesID, 0)},
 		"Overview":     show.Overview,
 		"Genres":       show.Genres,
 		"BackdropPath": show.BackdropPath,
@@ -900,6 +906,9 @@ ORDER BY i.episode_numbers_csv
 		}
 	}
 
+	for i := range episodes {
+		episodes[i].PillInfo = pillInfoURL(seriesID, seasonNum)
+	}
 	h.render(w, "tv_season.html", map[string]any{
 		"Deleted":         r.URL.Query().Get("deleted"),
 		"DeleteError":     r.URL.Query().Get("error"),

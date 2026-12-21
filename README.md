@@ -35,7 +35,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   fingerprinting**, scrub-preview thumbnails, per-episode screen-capture
   thumbnails, Up Next auto-advance, watched/resume tracking, status pills
   on shows, seasons and episodes (Returning, Ended or Canceled; New, Airing,
-  Upcoming or TBA; Missing, Partial or Complete), a show's
+  Upcoming or TBA; Missing, Partial or Complete) that say what they mean
+  when clicked, a show's
   coming episodes and seasons marked with the day they air (Continue
   watching and the end of an episode say when the next one does), a Recently
   released row on Home with new episodes of your shows and new films in the

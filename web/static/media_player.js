@@ -1143,7 +1143,10 @@ function initMediaPlayer() {
       preview.img.hidden = true; // timestamp-only until (unless) sprites exist
     }
     const frameW = (tpState === 'ready' && tpManifest) ? tpManifest.width : 60;
-    const barW = scrubber.getBoundingClientRect().width || 1;
+    // The bar's own layout width, not its on-screen rect: at the TV scale the
+    // overlay is zoomed, and the rect (viewport px) is 1.1× the px that
+    // style.left is laid out in.
+    const barW = scrubber.offsetWidth || scrubber.getBoundingClientRect().width || 1;
     let leftPx = frac * barW - frameW / 2;
     leftPx = Math.max(0, Math.min(barW - frameW, leftPx));
     preview.el.style.left = leftPx + 'px';
@@ -1173,7 +1176,8 @@ function initMediaPlayer() {
   // --- FF/RW scan (DVR-style) --- the rewind/fast-forward buttons drive a
   //     *virtual* playhead, not the video: the first press pauses playback in
   //     place and scans at 2× (timeline seconds per real second); repeat
-  //     presses cycle 8× → 32× → 2× (Roku's few-but-fast trick-mode tiers);
+  //     presses cycle 8× → 32× → 128× → 2× (Roku's few-but-fast trick-mode
+  //     tiers; 128× crosses a 45-minute episode in ~21 s);
   //     the opposite direction restarts at 2×. The scrubber fill and the
   //     trickplay preview track the scan position, with the direction + speed
   //     indicator riding the playhead inside the preview cluster.
@@ -1183,7 +1187,7 @@ function initMediaPlayer() {
   //     paths (browsers have no reverse playback, and a per-step progressive
   //     seek would reload the stream every step; the virtual playhead sidesteps
   //     both). The overlay stays pinned throughout because the video is paused.
-  const SCAN_SPEEDS = [2, 8, 32]; // timeline seconds per real second, per press
+  const SCAN_SPEEDS = [2, 8, 32, 128]; // timeline seconds per real second, per press
   const scanPill = document.getElementById('mediaScanPill');
   let scanDir = 0, scanTier = 0, scanPos = 0, scanTimer = null, scanLast = 0;
   function scanActive() { return scanDir !== 0; }
@@ -1218,7 +1222,7 @@ function initMediaPlayer() {
       scanTimer = setInterval(scanTick, 200);
       scanTick(); // dt≈0: no movement, but the preview cluster appears at the playhead immediately
     } else if (scanDir === dir) {
-      scanTier = (scanTier + 1) % SCAN_SPEEDS.length; // 2× → 8× → 32× → 2×
+      scanTier = (scanTier + 1) % SCAN_SPEEDS.length; // 2× → 8× → 32× → 128× → 2×
     } else {
       scanDir = dir; scanTier = 0; // opposite direction restarts at 2×
     }
@@ -1243,12 +1247,13 @@ function initMediaPlayer() {
   // seek is issued (the same endScan(false) a scrubber drag uses). Capture
   // phase so the cancel wins over couch.js's document-level Back handling,
   // which registered first and would otherwise navigate Home mid-scan.
-  // Escape while fullscreen is left untouched: the browser's native
+  // Off the TV, Escape while fullscreen is left untouched: the browser's native
   // exit-fullscreen outranks the cancel (matching couch.js's fullscreen yield).
+  // On the TV Escape is the remote's Back, so it cancels there too.
   const BACK_KEYS = new Set(['Backspace', 'Escape', 'BrowserBack', 'GoBack']);
   const scanCancelKey = (e) => {
     if (!scanActive() || !BACK_KEYS.has(e.key)) return;
-    if (e.key === 'Escape' && document.fullscreenElement) return;
+    if (e.key === 'Escape' && document.fullscreenElement && document.documentElement.getAttribute('data-scale') !== 'tv') return;
     e.preventDefault();
     e.stopPropagation();
     endScan(false);

@@ -198,12 +198,15 @@ func pillLabels(ps []pill) string {
 }
 
 // pillMarkup is the exact HTML the status-pills define renders for labels.
+// pillMarkup is a pill group with exactly these pills, whatever opens it (a
+// card's span with its popup URL, the header's button): the end of the
+// opening tag, the pills, then the closing tag.
 func pillMarkup(labels ...string) string {
-	s := `<span class="status-pills">`
+	s := `">`
 	for _, l := range labels {
 		s += `<span class="status-pill status-pill--` + strings.ToLower(l) + `">` + l + `</span>`
 	}
-	return s + `</span>`
+	return s + `</`
 }
 
 func TestSeriesNextLine(t *testing.T) {

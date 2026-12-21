@@ -13,7 +13,21 @@
      render identical markup. `.` is the series slice. */}}
 {{/* Status pills (status_pills.go): one word each, at most two, the
      time pill first. */}}
-{{define "status-pills"}}{{if .}}<span class="status-pills">{{range .}}<span class="status-pill status-pill--{{.Kind}}">{{.Label}}</span>{{end}}</span>{{end}}{{end}}
+{{/* A row's pills (.Pills) and their popup (.PillInfo, status_info.go): a
+     click opens it (status_info.js) instead of following the card's link. A
+     span, since it sits inside the card's <a>; the remote reaches the popup
+     from the show page header's button (status-pills-button). */}}
+{{define "status-pills"}}{{if .Pills}}<span class="status-pills"{{with .PillInfo}} data-pill-info="{{.}}" title="What this means"{{end}}>{{range .Pills}}<span class="status-pill status-pill--{{.Kind}}">{{.Label}}</span>{{end}}</span>{{end}}{{end}}
+{{define "status-pills-button"}}{{if .Pills}}<button type="button" class="status-pills status-pills-button" data-pill-info="{{.PillInfo}}" aria-haspopup="dialog" title="What this means">{{range .Pills}}<span class="status-pill status-pill--{{.Kind}}">{{.Label}}</span>{{end}}</button>{{end}}{{end}}
+{{/* The popup's content, rendered by GET /tv/status (statusInfo). */}}
+{{define "tv-status"}}
+<strong id="pill-title">{{.Title}}</strong>
+{{if .Meanings}}<dl class="pill-meanings">{{range .Meanings}}<dt><span class="status-pill status-pill--{{.Pill.Kind}}">{{.Pill.Label}}</span></dt><dd>{{.Meaning}}</dd>{{end}}</dl>{{end}}
+{{range .Lines}}<p class="pill-line">{{.}}</p>{{end}}
+{{if .Seasons}}{{with .MoreSeasons}}<p class="pill-line">{{.}} earlier {{if eq . 1}}season needs{{else}}seasons need{{end}} something too.</p>{{end}}<ul class="pill-seasons">{{range .Seasons}}<li><a href="{{.Href}}">{{.Name}}</a> <span class="status-pills">{{range .Pills}}<span class="status-pill status-pill--{{.Kind}}">{{.Label}}</span>{{end}}</span>{{with .Note}} <span class="pill-note">{{.}}</span>{{end}}</li>{{end}}</ul>{{end}}
+{{if .SeasonMeanings}}<dl class="pill-meanings">{{range .SeasonMeanings}}<dt><span class="status-pill status-pill--{{.Pill.Kind}}">{{.Pill.Label}}</span></dt><dd>For a season: {{.Meaning}}</dd>{{end}}</dl>{{end}}
+{{with .Checked}}<p class="form-help">{{.}}</p>{{end}}
+{{end}}
 
 {{define "tv-cards"}}
 {{range .}}
@@ -24,7 +38,7 @@
     {{else}}
     <div class="album-art-ph">{{template "icon-tv"}}</div>
     {{end}}
-    {{template "status-pills" .Pills}}
+    {{template "status-pills" .}}
   </div>
   <div class="band-album-meta">
     <div class="artist-card-name">{{.Name}}</div>

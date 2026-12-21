@@ -5,7 +5,7 @@
 <div class="tv-series-head">
   <h1>{{.ShowName}}</h1>
   {{if .Year}}<span class="meta-tag">{{.Year}}</span>{{end}}
-  {{template "status-pills" .ShowPills}}
+  {{template "status-pills-button" .ShowPills}}
   {{range .Genres}}<span class="meta-tag">{{.Name}}</span> {{end}}
 </div>
 
@@ -52,7 +52,7 @@
     <div class="band-album-art">
       <img src="/art/tv/season/{{$.ShowID}}/{{.SeasonNumber}}" alt="Season {{.SeasonNumber}}" loading="lazy" />
       {{if not .Missing}}<span class="card-count-badge" title="{{.EpisodeCount}} episodes">{{.EpisodeCount}}</span>{{end}}
-      {{template "status-pills" .Pills}}
+      {{template "status-pills" .}}
     </div>
     <div class="band-album-meta">
       <div class="artist-card-name">{{.Name}}</div>

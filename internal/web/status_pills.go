@@ -296,6 +296,7 @@ WHERE status = 'matched' AND season_number > 0 AND series_id IN (`+ph+`)`, args.
 			fs = append(fs, *f)
 		}
 		rows[idx[id]].Pills = pills(showStatusPill(status[id]), showHavePill(fs, today))
+		rows[idx[id]].PillInfo = pillInfoURL(id, 0)
 	}
 }
 

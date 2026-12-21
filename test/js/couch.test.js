@@ -154,12 +154,67 @@ test('Back from inside a subtab panel focuses the menu bar, second press goes ba
   assert.deepStrictEqual(env.visited, ['/'], 'second Back press climbs');
 });
 
-test('Back yields to native fullscreen (Escape exits fullscreen, no navigation)', () => {
-  const env = boot({ body: breadcrumb(['/', '/music']) });
-  Object.defineProperty(env.document, 'fullscreenElement', { configurable: true, value: env.document.documentElement });
+const fullscreen = (env, on = true) =>
+  Object.defineProperty(env.document, 'fullscreenElement', { configurable: true, value: on ? env.document.documentElement : null });
+const PLAYER = '<div class="tv-player-page"><h1><a href="/tv/series/7">Show</a></h1>' +
+  '<h2><a href="/tv/season/?series=7&season=2" data-couch-parent>S02</a></h2></div>';
+
+test('off the TV, Escape in fullscreen is the browser\'s (exits fullscreen, no navigation)', () => {
+  const env = boot({ body: PLAYER, url: 'http://localhost/tv/player', couch: false });
+  fullscreen(env);
   pressKey(env, 'Escape');
   assert.strictEqual(env.visited.length, 0);
   assert.strictEqual(env.backCalls.length, 0);
+});
+
+test('off the TV, a player climbs to its parent (an episode to its season), not Home', () => {
+  const env = boot({ body: PLAYER, url: 'http://localhost/tv/player', couch: false });
+  pressKey(env, 'Escape');
+  assert.deepStrictEqual(env.visited, ['/tv/season/?series=7&season=2']);
+  // The other back keys climb in fullscreen too (left alone, BrowserBack retraced history).
+  const fs = boot({ body: PLAYER, url: 'http://localhost/tv/player', couch: false });
+  fullscreen(fs);
+  pressKey(fs, 'BrowserBack');
+  assert.deepStrictEqual(fs.visited, ['/tv/season/?series=7&season=2']);
+});
+
+test('on the TV, Back in fullscreen climbs (Escape is the remote\'s Back)', () => {
+  const env = boot({ body: PLAYER, url: 'http://localhost/tv/player' });
+  fullscreen(env);
+  pressKey(env, 'Escape');
+  assert.deepStrictEqual(env.visited, ['/tv/season/?series=7&season=2']);
+});
+
+test('on the TV, leaving fullscreen with no Back key seen is the Back press', () => {
+  const fire = (env) => { fullscreen(env, false); env.document.dispatchEvent(new env.window.Event('fullscreenchange')); };
+  const env = boot({ body: PLAYER, url: 'http://localhost/tv/player' });
+  fire(env);
+  assert.deepStrictEqual(env.visited, ['/tv/season/?series=7&season=2'], 'the browser took Escape: climb anyway');
+  // The app's own full-screen button left it: stay.
+  const own = boot({ body: PLAYER, url: 'http://localhost/tv/player' });
+  own.window.__hesperaFsSelfExit = Date.now();
+  fire(own);
+  assert.strictEqual(own.visited.length, 0, 'own button');
+  // The Back key did arrive (and was handled): one visit, not two.
+  const both = boot({ body: PLAYER, url: 'http://localhost/tv/player' });
+  fullscreen(both);
+  pressKey(both, 'Escape');
+  fire(both);
+  assert.strictEqual(both.visited.length, 1, 'keydown and the fallback never both climb');
+  // A full page load (Up Next) leaving fullscreen is not a Back press.
+  const leaving = boot({ body: PLAYER, url: 'http://localhost/tv/player' });
+  leaving.window.dispatchEvent(new leaving.window.Event('beforeunload'));
+  fire(leaving);
+  assert.strictEqual(leaving.visited.length, 0, 'unloading');
+  // Off the TV, leaving fullscreen is only leaving fullscreen.
+  const desk = boot({ body: PLAYER, url: 'http://localhost/tv/player', couch: false });
+  fire(desk);
+  assert.strictEqual(desk.visited.length, 0, 'desktop');
+  // Entering fullscreen is nothing.
+  const enter = boot({ body: PLAYER, url: 'http://localhost/tv/player' });
+  fullscreen(enter);
+  enter.document.dispatchEvent(new enter.window.Event('fullscreenchange'));
+  assert.strictEqual(enter.visited.length, 0, 'entering');
 });
 
 test('mouse movement sets using-mouse; a handled key clears it', () => {

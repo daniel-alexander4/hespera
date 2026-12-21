@@ -915,7 +915,7 @@ test('hover preview: manifest fetched lazily; sprite math positions the frame; 4
   assert.ok(preview.hidden, 'hidden on leave');
 });
 
-test('FF/RW scan: presses cycle 2×/8×/32× with the indicator riding the preview cluster', async () => {
+test('FF/RW scan: presses cycle 2×/8×/32×/128× with the indicator riding the preview cluster', async () => {
   const env = await boot();
   const doc = env.document;
   const video = doc.getElementById('tvVideo');
@@ -944,7 +944,9 @@ test('FF/RW scan: presses cycle 2×/8×/32× with the indicator riding the previ
   ff.click();
   assert.strictEqual(speed.textContent, '32×');
   ff.click();
-  assert.strictEqual(speed.textContent, '2×', '4th press wraps back to 2×');
+  assert.strictEqual(speed.textContent, '128×');
+  ff.click();
+  assert.strictEqual(speed.textContent, '2×', '5th press wraps back to 2×');
 
   rw.click();
   assert.strictEqual(speed.textContent, '2×', 'opposite direction restarts at 2×');
@@ -1022,6 +1024,18 @@ test('FF/RW scan: Escape while fullscreen is left to the native exit (no cancel)
 
   doc.dispatchEvent(new env.window.KeyboardEvent('keydown', { key: 'BrowserBack', bubbles: true, cancelable: true }));
   assert.strictEqual(doc.getElementById('mediaScanPill').hidden, true, 'remote Back cancels even in fullscreen');
+});
+
+test('FF/RW scan: on the TV, Escape in fullscreen cancels the scan (it is the remote\'s Back)', async () => {
+  const env = await boot();
+  const doc = env.document;
+  doc.documentElement.setAttribute('data-scale', 'tv');
+  Object.defineProperty(doc, 'fullscreenElement', { configurable: true, value: doc.documentElement });
+  doc.getElementById('tvForwardBtn').click();
+  const esc = new env.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  doc.dispatchEvent(esc);
+  assert.strictEqual(doc.getElementById('mediaScanPill').hidden, true, 'the scan is cancelled');
+  assert.ok(esc.defaultPrevented, 'and the press goes no further');
 });
 
 test('mute ads: mutes inside a commercial, restores on exit, never touches saved prefs', async () => {
