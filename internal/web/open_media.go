@@ -96,7 +96,7 @@ func (h *Handler) openLibrary(ctx context.Context, key, libType string) (bookLib
 	}
 	ol, known := openLibFor(key, libType)
 	if !known {
-		return bookLibrary{}, fmt.Errorf("no Open Media library for %s/%s", key, libType)
+		return bookLibrary{}, fmt.Errorf("no Free Resources library for %s/%s", key, libType)
 	}
 	return bookLibrary{Name: ol.Name, Root: filepath.Join(h.cfg.MediaRoot, openMediaDir, ol.Rel)}, nil
 }
@@ -111,7 +111,7 @@ func (h *Handler) ensureOpenLibrary(ctx context.Context, key, libType string) (b
 	}
 	ol, known := openLibFor(key, libType)
 	if !known {
-		return bookLibrary{}, fmt.Errorf("no Open Media library for %s/%s", key, libType)
+		return bookLibrary{}, fmt.Errorf("no Free Resources library for %s/%s", key, libType)
 	}
 	root := filepath.Join(h.cfg.MediaRoot, openMediaDir, ol.Rel)
 	if !pathguard.WithinRoot(root, h.cfg.MediaRoot) {

@@ -1,4 +1,4 @@
-// Package webcams is Open Media → Webcams: live cameras the browser shows
+// Package webcams is Free Resources → Webcams: live cameras the browser shows
 // as they refresh, nothing downloaded and nothing kept. The National Park
 // Service (its Data API lists the cameras, and each camera's page on nps.gov
 // names the picture it refreshes); the FAA's Alaska weather cameras, read

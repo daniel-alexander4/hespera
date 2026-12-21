@@ -26,9 +26,9 @@ var (
 	bcPhotos     = crumb{"Home Media", "/photos"}
 	bcPodcasts   = crumb{"Podcasts", "/podcasts"}
 	bcSettings   = crumb{"Settings", "/settings"}
-	// Every free collection's page sits under the Open Media hub, however
+	// Every free collection's page sits under the Free Resources hub, however
 	// it was reached (a media card's tab links to it too): one parent per page.
-	bcFree = crumb{"Open Media", "/free"}
+	bcFree = crumb{"Free Resources", "/free"}
 )
 
 // bcArtist builds the crumb linking to a local artist page.
@@ -50,7 +50,7 @@ func bcSeries(id, name string) crumb {
 // shelfCrumbs is the trail up to the page an item is listed on: its media
 // type's page (own) for the household's own media, or — for anything added
 // from Open Media, whose items are listed only on their collection's page —
-// Home › Open Media › <collection>. coll is the item's libraries.collection.
+// Home › Free Resources › <collection>. coll is the item's libraries.collection.
 // On the TV the last crumb is where the remote's Back goes, so a classic film
 // climbs to Classic films, never to Movies.
 func shelfCrumbs(coll string, own crumb) []crumb {

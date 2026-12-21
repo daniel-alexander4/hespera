@@ -349,7 +349,7 @@ func TestRadioPage(t *testing.T) {
 	}
 	page := get("/podcasts/radio")
 	if !strings.Contains(page, `<a class="subtab active" href="/free/radio" aria-current="page">Old-time radio</a>`) {
-		t.Fatal("the page's Open Media tab bar doesn't mark it")
+		t.Fatal("the page's Free Resources tab bar doesn't mark it")
 	}
 	// Its own row: Following (the collection's home) and Browse (this page).
 	if !strings.Contains(page, `<a class="subtab" href="/free/radio">Following</a>`) ||

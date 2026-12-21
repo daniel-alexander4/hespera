@@ -119,13 +119,13 @@ type Handler struct {
 	// radioSrc reaches archive.org for Podcasts → Old-time radio; nil → the
 	// real client.
 	radioSrc radioFetcher
-	// concertSrc reaches archive.org for Open Media → Concerts; nil → the
+	// concertSrc reaches archive.org for Free Resources → Concerts; nil → the
 	// real client.
 	concertSrc   concertFetcher
 	openMovieSrc archiveDownloader
 	// classicSrc reaches archive.org for Free movies → Classic films.
 	classicSrc classicFetcher
-	// artSrc reaches the two museums for Open Media → Museum art; nil → one
+	// artSrc reaches the two museums for Free Resources → Museum art; nil → one
 	// real client (artDefault, made once so the Met's object cache lasts).
 	artSrc     artFetcher
 	artOnce    sync.Once
@@ -150,7 +150,7 @@ type Handler struct {
 	ocwSrc       ocwFetcher
 	prelingerSrc prelingerFetcher
 	soundiesSrc  prelingerFetcher
-	// webcamSrc reaches the National Park Service for Open Media → Webcams
+	// webcamSrc reaches the National Park Service for Free Resources → Webcams
 	// (nil → the real client); webcams is its kept list and live answers.
 	webcamSrc webcamFetcher
 	// weatherCamSrc reaches the Alaska Volcano Observatory's list for the

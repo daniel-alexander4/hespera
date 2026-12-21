@@ -393,6 +393,23 @@ html[data-scale="tv"] .breadcrumb { display: none; }
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 1rem;
 }
+/* Home's Free Resources strip (home.html): set apart from the media cards by
+   a divider, one full-width card with the accent edge and tint, name and line
+   side by side. */
+.home-free {
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border-default);
+}
+.card.card--free {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  border-color: var(--accent);
+  background: linear-gradient(90deg, var(--accent-bg), var(--surface-card));
+}
+.card--free h3, .card--free p { margin: 0; }
+.card--free h3 { white-space: nowrap; }
 .card {
   display: block;
   background: var(--surface-card);
@@ -851,7 +868,7 @@ html.using-mouse .grid-pager-btn,
 }
 .subtab:hover { background: var(--accent-bg); color: var(--page-fg); }
 .subtab.active { background: var(--accent-bg); color: var(--page-fg); font-weight: 600; }
-/* The Open Media bar has eight tabs: let it wrap rather than run off a TV. */
+/* The Free Resources bar has eight tabs: let it wrap rather than run off a TV. */
 .subtabs--wrap { flex-wrap: wrap; row-gap: 0.35rem; }
 .subtab-panel { display: none; }
 .subtab-panel.active { display: block; }
@@ -3286,7 +3303,7 @@ code {
 .art-year { width: 6.5rem; }
 .art-select { width: auto; }
 
-/* Open Media → Webcams (webcams.html, webcam.html). The cards are the Park
+/* Free Resources → Webcams (webcams.html, webcam.html). The cards are the Park
    Service's landscape stills; the live picture fills the width up to the
    screen's height so a TV shows it whole. */
 .webcam-card .band-album-art { aspect-ratio: 16 / 10; }

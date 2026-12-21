@@ -1,6 +1,6 @@
 package web
 
-// Open Media → Webcams, by state (Dan, 2026-12-10): /webcams is one pill per
+// Free Resources → Webcams, by state (Dan, 2026-12-10): /webcams is one pill per
 // state or territory, a state is one pill per source with cameras there
 // (?state=&src=), and a source opens on its folders (place, volcano, road) or,
 // for the parks, its cameras. Six sources: "nps", the National Park Service's

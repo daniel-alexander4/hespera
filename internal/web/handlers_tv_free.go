@@ -306,7 +306,7 @@ func (h *Handler) tvFree(w http.ResponseWriter, r *http.Request) {
 		"Src":        src,
 		"Q":          q,
 		"Error":      r.URL.Query().Get("error"),
-		// The Open Media tab: every course source is College courses.
+		// The Free Resources tab: every course source is College courses.
 		"FreeTab": key,
 		"SaveTo":  openSaveTo(key, "tv"),
 	}

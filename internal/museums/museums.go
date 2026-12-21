@@ -1,4 +1,4 @@
-// Package museums is Open Media → Museum art: public-domain paintings,
+// Package museums is Free Resources → Museum art: public-domain paintings,
 // prints and objects from the Art Institute of Chicago and The Metropolitan
 // Museum of Art, both CC0 with keyless JSON APIs. A work is found through the
 // museum's own search, and an add downloads one screen-sized picture of it.

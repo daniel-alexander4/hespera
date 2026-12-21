@@ -1,6 +1,6 @@
 # Plan: USGS volcano cameras and state DOT traffic cameras
 
-Two more sources for Open Media → Webcams (`internal/webcams`, shipped v0.76.0 with the National
+Two more sources for Free Resources → Webcams (`internal/webcams`, shipped v0.76.0 with the National
 Park Service). Written 2026-12-09; the FAA, USGS, Caltrans, WSDOT and Oregon sources are built
 (see Build order); the keyed 511 states are not. Facts are dated and marked **(checked)** where this
 session fetched them itself, **(probed)** where a research pass hit the endpoint and the result was not

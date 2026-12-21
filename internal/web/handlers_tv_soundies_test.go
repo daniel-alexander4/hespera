@@ -75,9 +75,9 @@ func TestSoundiesSearchesOnlyItsOwnSource(t *testing.T) {
 	if strings.Contains(body, `aria-label="Course source"`) {
 		t.Fatal("Soundies shows the course source row")
 	}
-	// Its Open Media tab is the one on.
+	// Its Free Resources tab is the one on.
 	if !strings.Contains(body, `href="/free/soundies"`) {
-		t.Fatal("no Soundies tab in the Open Media bar")
+		t.Fatal("no Soundies tab in the Free Resources bar")
 	}
 }
 

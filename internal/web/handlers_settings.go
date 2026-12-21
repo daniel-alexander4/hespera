@@ -288,7 +288,7 @@ func (h *Handler) effectiveFanartKey(ctx context.Context) string {
 	return config.EmbeddedFanartKey
 }
 
-// effectiveNPSKey resolves the optional api.data.gov key Open Media →
+// effectiveNPSKey resolves the optional api.data.gov key Free Resources →
 // Webcams asks the National Park Service with: the UI value, else the env
 // default. Empty means webcams.DemoKey, the shared key, which one busy address
 // exhausts (measured 2026-12-09: HTTP 429, a limit of 10).

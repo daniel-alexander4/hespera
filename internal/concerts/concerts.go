@@ -1,4 +1,4 @@
-// Package concerts is Open Media → Concerts: the Live Music Archive's
+// Package concerts is Free Resources → Concerts: the Live Music Archive's
 // recordings on the Internet Archive (its etree collection), each concert read
 // as a podcast show whose episodes are its tracks in set order. They stream
 // from the archive through Hespera; nothing is downloaded. Every archive.org

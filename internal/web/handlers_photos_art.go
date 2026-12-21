@@ -1,6 +1,6 @@
 package web
 
-// Open Media → Museum art: public-domain works from the Art Institute of
+// Free Resources → Museum art: public-domain works from the Art Institute of
 // Chicago and The Metropolitan Museum of Art (internal/museums), searched on
 // the museums' own APIs. Add downloads one screen-sized picture of the work
 // into the Museum art library — a Home Media library under Open Media, so it

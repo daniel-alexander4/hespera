@@ -1,6 +1,6 @@
 package web
 
-// Open Media → Concerts: the Live Music Archive (archive.org's etree
+// Free Resources → Concerts: the Live Music Archive (archive.org's etree
 // collection). Follow reads a recording's files and stores it as a podcast
 // show (source 'concert') whose episodes are its tracks in set order; they
 // stream from the archive through /stream/episode/{id} like any podcast

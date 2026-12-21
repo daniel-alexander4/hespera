@@ -65,9 +65,9 @@ func TestFreeResourcesLinksEveryFreeTab(t *testing.T) {
 	// whatever their media type.
 	crumbs := regexp.MustCompile(`(?s)<nav class="breadcrumb".*?</nav>`)
 	link := regexp.MustCompile(`<a href="([^"]+)">([^<]+)</a>`)
-	// ...and its tab bar is the Open Media bar: every collection, in hub
+	// ...and its tab bar is the Free Resources bar: every collection, in hub
 	// order, with exactly this one active.
-	bar := regexp.MustCompile(`(?s)<nav class="subtabs subtabs--wrap" aria-label="Open Media">.*?</nav>`)
+	bar := regexp.MustCompile(`(?s)<nav class="subtabs subtabs--wrap" aria-label="Free Resources">.*?</nav>`)
 	tab := regexp.MustCompile(`<a class="subtab( active)?" href="([^"]+)"`)
 	// Each collection's own row: Browse is its catalog page.
 	browse := regexp.MustCompile(`<a class="subtab( active)?" href="([^"]+)"[^>]*>Browse</a>`)
@@ -106,8 +106,8 @@ func TestFreeResourcesLinksEveryFreeTab(t *testing.T) {
 				for _, m := range link.FindAllStringSubmatch(nav, -1) {
 					trail = append(trail, m[2]+" "+m[1])
 				}
-				if strings.Join(trail, " › ") != "Home / › Open Media /free" {
-					t.Errorf("%s breadcrumb = %q, want Home › Open Media", target, trail)
+				if strings.Join(trail, " › ") != "Home / › Free Resources /free" {
+					t.Errorf("%s breadcrumb = %q, want Home › Free Resources", target, trail)
 				}
 			}
 		}
@@ -124,8 +124,12 @@ func TestFreeResourcesLinksEveryFreeTab(t *testing.T) {
 			t.Errorf("/free lacks %s", want)
 		}
 	}
-	if !strings.Contains(get("/"), `<a href="/free" class="card">`) {
-		t.Fatal("the home page has no Open Media card")
+	home := get("/")
+	if !strings.Contains(home, `<a href="/free" class="card card--free">`) {
+		t.Fatal("the home page has no Free Resources card")
+	}
+	if !strings.Contains(home, `</svg>Free Resources</h3>`) {
+		t.Error("the home card doesn't say Free Resources")
 	}
 }
 

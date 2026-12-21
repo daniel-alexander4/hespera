@@ -234,7 +234,7 @@ func TestConcertsPage(t *testing.T) {
 	}
 	page := concertGet(t, h, "/podcasts/concerts")
 	if !strings.Contains(page, `<a class="subtab active" href="/free/concerts" aria-current="page">Concerts</a>`) {
-		t.Fatal("the page's Open Media tab bar doesn't mark it")
+		t.Fatal("the page's Free Resources tab bar doesn't mark it")
 	}
 	if !strings.Contains(page, `<a class="subtab" href="/free/concerts">Following</a>`) ||
 		!strings.Contains(page, `<a class="subtab active" href="/podcasts/concerts" aria-current="page">Browse</a>`) {

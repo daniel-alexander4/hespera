@@ -97,7 +97,7 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   scales itself to the physical display size, and honors hardware media keys.
   On a TV the breadcrumb trail is hidden and the remote's Back button goes up
   one level instead, to the page the thing is listed on: a classic film goes
-  back to Classic films, a show from Open Media to its collection.
+  back to Classic films, a show from Free Resources to its collection.
 - **Local-first** — one binary, SQLite, your files stay yours: no accounts,
   no telemetry, and external services are used only to *fetch* metadata.
 
@@ -696,7 +696,7 @@ licence (mostly Creative Commons, non-commercial).
 
 #### Concerts
 
-**Concerts** (a tile under Open Media) is the Live Music Archive on the
+**Concerts** (a tile under Free Resources) is the Live Music Archive on the
 Internet Archive: almost 300,000 live recordings shared by bands that allow
 taping and the people who taped them. It lists the most listened to first, and
 you can search by band, venue, city or date. **Follow** makes the concert a
@@ -734,9 +734,9 @@ done. A scanned PDF has no text to reflow, and the bar says so. Tables come out
 as plain lines, and maths comes out as pictures when Nib finds `pdftocairo`.
 Sheet music and comics don't get the button.
 
-### Open Media
+### Free Resources
 
-The **Open Media** card on the home screen gathers every free collection
+The **Free Resources** strip on the home screen, set apart under the media cards, gathers every free collection
 Hespera can add from, in three groups. **Education** has textbooks (OpenStax and
 the Open Textbook Library), college courses (MIT OpenCourseWare, Open Yale Courses, Harvard's CS50 and
 Stanford Engineering Everywhere), sheet music
@@ -764,7 +764,7 @@ made inside your Books, TV, Movies and Audiobooks folders are moved into
 `Open Media` the first time the new version starts, keeping your place in
 everything, your matches and your covers.
 
-Every collection's tab bar holds all the Open Media collections, so you can
+Every collection's tab bar holds all the Free Resources collections, so you can
 move from Textbooks to College courses in one press.
 
 Every collection can be shown as **Cards** (covers) or as a **List**, one line
