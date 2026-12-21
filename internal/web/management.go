@@ -37,6 +37,8 @@ func (h *Handler) ManagementRouter() http.Handler {
 	mux.HandleFunc("/scan", h.librariesScan)               // POST (reused)
 	mux.HandleFunc("/match", h.mgmtMatch)                  // POST
 	mux.HandleFunc("/integrity", h.librariesIntegrityDeep) // POST (reused)
+	mux.HandleFunc("/organize", h.mgmtOrganize)            // GET = dry run, POST = apply
+	mux.HandleFunc("/organize/undo", h.mgmtOrganizeUndo)   // POST
 
 	// Jobs
 	mux.HandleFunc("/jobs", h.settingsJobsJSON)           // GET (reused)
@@ -244,6 +246,7 @@ var managedSettings = []settingSpec{
 	{Key: "watch_enabled", Kind: kindToggle, OnStored: "", OffStored: "0"},
 	{Key: "job_resume_enabled", Kind: kindToggle, OnStored: "", OffStored: "0"},
 	{Key: "lyrics_enabled", Kind: kindToggle, OnStored: "1", OffStored: ""},
+	{Key: "organize_enabled", Kind: kindToggle, OnStored: "1", OffStored: ""},
 	{Key: "power_button_enabled", Kind: kindToggle, OnStored: "1", OffStored: ""},
 	{Key: "display_control_enabled", Kind: kindToggle, OnStored: "1", OffStored: ""},
 	{Key: "display_mode", Kind: kindString, ApplyOnRestart: true},

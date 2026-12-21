@@ -1010,3 +1010,19 @@ func VerifyImage(mimeType string, b []byte) error {
 	want := strings.ToLower(strings.Split(mimeType, ";")[0])
 	return fmt.Errorf("not an image (declared=%q detected=%q)", want, got)
 }
+
+// TitleTag is the title a file's own tags carry, "" when it has none — the
+// case where ReadTrackMeta falls back to the file name. An unreadable file is
+// an error, never "no title".
+func TitleTag(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	m, err := tag.ReadFrom(f)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(m.Title()), nil
+}

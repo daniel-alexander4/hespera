@@ -21,6 +21,8 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -74,6 +76,8 @@ Commands:
   scan <id>                                Scan a library (chains match + integrity)
   match <id>                               Match a library's metadata
   integrity <id>                           Deep integrity check (flag-only)
+  organize <id> [--apply] [--skipped]      Tidy file names (dry run unless --apply)
+  organize undo <batch>                    Put a tidy-names run back
   config list                              Show all runtime settings
   config get <key>                         Show one setting
   config set <key> <value>                 Set a setting (blank value clears an API key)
@@ -116,6 +120,7 @@ var cmdHelp = map[string]string{
 	"scan":       "hescli scan <library-id>\n  Scan a library, chaining match + integrity + probe/thumb/trickplay.\n",
 	"match":      "hescli match <library-id>\n  Match a library's metadata.\n",
 	"integrity":  "hescli integrity <library-id>\n  Deep integrity check (full decode, flag-only — no repair).\n",
+	"organize":   "hescli organize <library-id> [--apply] [--skipped]\n  Tidy the names of a music, TV or movie library's matched files. Without --apply,\n  lists what would move (--skipped also lists what stays, and why).\nhescli organize undo <batch>\n  Put a run back (its batch is the job id --apply printed).\n",
 	"config":     "hescli config <list|get|set>\n  list               Show all runtime settings\n  get <key>          Show one setting\n  set <key> <value>  Set one setting (blank value clears an API key)\n",
 	"jobs":       "hescli jobs [--status S] [--type T] [--limit N]   List recent jobs\nhescli jobs cancel <id>                          Cancel a queued/running job\n",
 	"status":     "hescli status\n  Server overview: version, media root, data dir, library count, uptime.\n",
@@ -139,6 +144,8 @@ func dispatch(c *client, args []string) error {
 		return actionCmd(c, "/match", args[1:])
 	case "integrity":
 		return actionCmd(c, "/integrity", args[1:])
+	case "organize":
+		return organizeCmd(c, args[1:])
 	case "config":
 		return configCmd(c, args[1:])
 	case "jobs":
@@ -216,6 +223,88 @@ func actionCmd(c *client, path string, args []string) error {
 		return fmt.Errorf("%s: expected <library-id>", strings.TrimPrefix(path, "/"))
 	}
 	return c.postMsg(path, url.Values{"id": {args[0]}})
+}
+
+// organizeCmd is `organize <id> [--apply] [--skipped]` and `organize undo <batch>`.
+func organizeCmd(c *client, args []string) error {
+	if len(args) >= 2 && args[0] == "undo" {
+		return c.postMsg("/organize/undo", url.Values{"batch": {args[1]}})
+	}
+	var id string
+	apply, skipped := false, false
+	for _, a := range args {
+		switch a {
+		case "--apply":
+			apply = true
+		case "--skipped":
+			skipped = true
+		default:
+			id = a
+		}
+	}
+	if id == "" {
+		return fmt.Errorf("organize: expected <library-id> (or undo <batch>)")
+	}
+	if apply {
+		return c.postMsg("/organize", url.Values{"id": {id}, "apply": {"1"}})
+	}
+	var resp struct {
+		Data struct {
+			Root  string `json:"root"`
+			Items []struct {
+				From      string `json:"from"`
+				To        string `json:"to"`
+				Skip      string `json:"skip"`
+				FillTitle string `json:"fill_title"`
+				FillTrack int    `json:"fill_track"`
+			} `json:"items"`
+			Moves   int            `json:"moves"`
+			Tidy    int            `json:"tidy"`
+			Fills   int            `json:"fills"`
+			Skipped map[string]int `json:"skipped"`
+		} `json:"data"`
+	}
+	if err := c.get("/organize", url.Values{"id": {id}}, &resp); err != nil {
+		return err
+	}
+	d := resp.Data
+	rel := func(p string) string {
+		if r, err := filepath.Rel(d.Root, p); err == nil {
+			return r
+		}
+		return p
+	}
+	for _, it := range d.Items {
+		switch {
+		case it.Skip == "" && it.To != "" && it.To != it.From:
+			fmt.Printf("%s\n  -> %s\n", rel(it.From), rel(it.To))
+			if it.FillTitle != "" {
+				fmt.Printf("  title tag: %q", it.FillTitle)
+				if it.FillTrack > 0 {
+					fmt.Printf(", track %d", it.FillTrack)
+				}
+				fmt.Println()
+			}
+		case it.Skip != "" && skipped:
+			fmt.Printf("%s\n  stays: %s\n", rel(it.From), it.Skip)
+		}
+	}
+	total := 0
+	reasons := make([]string, 0, len(d.Skipped))
+	for r, n := range d.Skipped {
+		total += n
+		reasons = append(reasons, fmt.Sprintf("%s %d", r, n))
+	}
+	sort.Strings(reasons)
+	fmt.Printf("\n%d to move, %d already tidy, %d title tags to fill, %d stay", d.Moves, d.Tidy, d.Fills, total)
+	if len(reasons) > 0 {
+		fmt.Printf(" (%s)", strings.Join(reasons, ", "))
+	}
+	fmt.Println()
+	if d.Moves > 0 || d.Fills > 0 {
+		fmt.Printf("Run `hescli organize %s --apply` to do it.\n", id)
+	}
+	return nil
 }
 
 func configCmd(c *client, args []string) error {
@@ -497,8 +586,8 @@ _hescli() {
   local cur prev cmd i
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
-  local cmds="library scan match integrity config jobs status completion version help"
-  local cfgkeys="tmdb_api_key fanarttv_api_key audiodb_api_key lastfm_api_key nps_api_key opensubtitles_api_key opensubtitles_user_agent integrity_autorepair watch_enabled job_resume_enabled lyrics_enabled update_check_enabled power_button_enabled display_control_enabled display_mode noise_remote_url default_audio_lang default_subtitle_lang subtitles_default_on subtitle_size subtitle_bg subtitle_position media_root"
+  local cmds="library scan match integrity organize config jobs status completion version help"
+  local cfgkeys="tmdb_api_key fanarttv_api_key audiodb_api_key lastfm_api_key nps_api_key opensubtitles_api_key opensubtitles_user_agent integrity_autorepair watch_enabled job_resume_enabled lyrics_enabled organize_enabled update_check_enabled power_button_enabled display_control_enabled display_mode noise_remote_url default_audio_lang default_subtitle_lang subtitles_default_on subtitle_size subtitle_bg subtitle_position media_root"
   local types="music tv movies home_media books audiobooks"
   local statuses="queued running done failed canceled"
 
@@ -518,6 +607,8 @@ _hescli() {
     library)
       [[ "$prev" == "--type" ]] && { COMPREPLY=( $(compgen -W "$types" -- "$cur") ); return; }
       COMPREPLY=( $(compgen -W "list add rm --name --type --path" -- "$cur") );;
+    organize)
+      COMPREPLY=( $(compgen -W "undo --apply --skipped" -- "$cur") );;
     config)
       COMPREPLY=( $(compgen -W "list get set $cfgkeys" -- "$cur") );;
     jobs)

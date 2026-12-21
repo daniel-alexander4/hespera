@@ -28,6 +28,9 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   one-click instant mixes, shuffle by era or popularity, duplicate detection,
   a per-track tag editor that writes back to your files, and a ten-band
   equalizer with presets.
+- **Tidy file names** — music, episodes and films renamed to the layout Plex
+  and Jellyfin expect once matched, by hand or as new files arrive, with
+  history kept and every run undoable.
 - **TV & Movies** — TMDB matching (posters, backdrops, cast, collections,
   related titles), direct play when your browser can handle the file and
   **seekable on-demand HLS transcoding** when it can't, embedded +
@@ -1064,6 +1067,42 @@ added from Free shows uses the Internet Archive's picture) and no cast or
 details, and otherwise works like any other: it resumes, appears in Continue
 Watching, and Up Next plays the next episode. Files added to the folder later
 appear on the review page again; keeping them adds them to the same show.
+
+### Tidy file names
+
+Hespera can rename your music, TV episodes and films to the layout Plex and
+Jellyfin expect, once they are matched:
+
+    Doctor Who (2005)/Season 03/Doctor Who (2005) - S03E01 - Smith and Jones.mkv
+    The Banshees of Inisherin (2022)/The Banshees of Inisherin (2022).mkv
+    The Temptations/The Ultimate Collection (2002)/02 - My Girl.mp3
+
+A film inside a folder you made that holds several films (`Monty Python/`)
+stays in that folder, in a folder of its own. Subtitles and `.edl` files
+named after a video move with it, and when everything in a folder went to one
+place, its cover art, `.nfo` files and Extras folder go too. Each file's
+history in Hespera stays with it (plays, places, matches, playlists), because
+Hespera updates its own record of the file as it moves it, and the scrub
+previews are kept. A music track whose title came from its file name
+(`09 Shake A Leg`) gets the title without the number, and the track number if
+it had none, written into its tags; a title or number the file already has is
+never changed. Files that aren't matched, extras, local shows and Free
+Resources keep their names, and nothing is ever moved over a file already
+there.
+
+To tidy a whole library from a terminal on the server:
+
+    hescli organize <library-id>            # lists what would move, moves nothing
+    hescli organize <library-id> --skipped  # also lists what stays, and why
+    hescli organize <library-id> --apply    # does it, as a job
+    hescli organize undo <job-id>           # puts that run back
+
+To do it as new files arrive, turn on **Settings → Features → Tidy the names of
+new files** (or `hescli config set organize_enabled 1`). From then on, each
+scan renames the files it added once they are matched; the files already in
+your libraries are left as they are. Hespera needs write access to the
+folders. Another program that knows your files by name (a torrent client
+seeding them, a copy job that compares names) will see them as gone.
 
 ### Free shows: college courses, the Prelinger Archives and Soundies
 

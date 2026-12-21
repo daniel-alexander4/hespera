@@ -342,6 +342,16 @@ overwrites, and runs once (marker `open_media_moved`). Derived caches keyed by
 path (HLS segments, trickplay sprites) regenerate under the new path; the old
 ones age out through their usual sweeps.
 
+**Tidy names** (`internal/web/organize.go`, v0.86.0) is the second mover that
+needs no relink: it renames a matched file (and its same-stem sidecars,
+trickplay sprites re-keyed, and a folder's leftovers when all its media went to
+one place) and **updates the row's `abs_path` in the same step**, putting the
+file back if the update fails. Row ids never change, so nothing is
+transferred. Every move is logged in `organize_moves` (batch = job id) for
+`hescli organize undo`. The music fill writes a title/track tag only where the
+file has none, then `ScanFiles` refreshes the same row (album identity —
+title, album artist, year — is never written, so no album is re-parented).
+
 **Known residual gap**: a TV move that rewrites `mtime` (`cp`, some sync tools)
 is not detected → falls back to prune-and-recreate (auto-match re-derives, but
 progress + manual state are lost). If mtime-rewriting reorganizes become common,

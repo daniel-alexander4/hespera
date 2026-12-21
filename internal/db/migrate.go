@@ -274,6 +274,21 @@ CREATE INDEX IF NOT EXISTS idx_releases_date ON releases(kind, release_date);
 -- from the index alone.
 CREATE INDEX IF NOT EXISTS idx_releases_owner_season ON releases(kind, owner_id, season_number, release_date);
 
+-- Every file or folder a tidy-names run moved, so the run can be undone:
+-- batch is the job id, tbl the media table whose row moved with it (row_id),
+-- or 'sidecar' / 'file' / 'dir' for what went along with no row of its own.
+CREATE TABLE IF NOT EXISTS organize_moves (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  batch INTEGER NOT NULL,
+  library_id INTEGER NOT NULL,
+  tbl TEXT NOT NULL,
+  row_id INTEGER NOT NULL DEFAULT 0,
+  old_path TEXT NOT NULL,
+  new_path TEXT NOT NULL,
+  moved_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_organize_moves_batch ON organize_moves(batch);
+
 CREATE TABLE IF NOT EXISTS movie_art (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   tmdb_movie_id INTEGER NOT NULL DEFAULT 0,

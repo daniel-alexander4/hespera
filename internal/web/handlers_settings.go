@@ -95,6 +95,7 @@ func (h *Handler) settings(w http.ResponseWriter, r *http.Request) {
 			"WatchEnabled":            h.effectiveWatchEnabled(ctx),
 			"JobResumeEnabled":        h.effectiveJobResumeEnabled(ctx),
 			"LyricsEnabled":           h.effectiveLyricsEnabled(ctx),
+			"OrganizeEnabled":         h.effectiveOrganizeEnabled(ctx),
 			"UpdateCheckEnabled":      h.effectiveUpdateCheckEnabled(ctx),
 			"PowerButtonEnabled":      h.effectivePowerButtonEnabled(ctx),
 			"DisplayControlEnabled":   displayCtl,
@@ -543,6 +544,12 @@ func (h *Handler) saveAPIKey(ctx context.Context, dbKey, value string) error {
 		// A different key has its own limit: ask the Park Service again.
 		defer h.clearWebcamBusy("nps")
 	}
+	if dbKey == organizeEnabledKey && value == "1" && h.appSetting(ctx, dbKey) != "1" {
+		// Switching tidy names on: only files added from now on are renamed.
+		if err := h.organizeBaseline(ctx); err != nil {
+			return err
+		}
+	}
 	if value == "" {
 		_, err := h.db.ExecContext(ctx, "DELETE FROM app_settings WHERE key=?", dbKey)
 		return err
@@ -563,6 +570,7 @@ var featureToggles = []struct{ sentinel, key string }{
 	{"watch_present", "watch_enabled"},
 	{"job_resume_present", "job_resume_enabled"},
 	{"lyrics_present", "lyrics_enabled"},
+	{"organize_present", "organize_enabled"},
 	{"update_present", "update_check_enabled"},
 	{"power_button_present", "power_button_enabled"},
 	{"display_control_present", "display_control_enabled"},
@@ -912,6 +920,8 @@ func (h *Handler) EnqueueLibraryScan(ctx context.Context, id int64, createdBy st
 				// no-change rerun near-free (new candidates still process).
 				return matcher.RunMusicMatch(ctx, mJID, mLibID, false)
 			})
+			// Tidy the names of the files this scan added, once matched.
+			h.enqueueOrganizeNew(ctx, libID)
 			// Chain the cheap container/audio integrity check (auto-repairs new/changed files).
 			repair := h.effectiveIntegrityAutoRepair(ctx)
 			_, _ = h.jobs.EnqueueUnique("integrity_check", libID, "system", func(ctx context.Context, iJID, iLibID int64) error {
@@ -941,6 +951,7 @@ func (h *Handler) EnqueueLibraryScan(ctx context.Context, id int64, createdBy st
 					return tvMatcher.RunTVMatch(ctx, mJID, mLibID)
 				})
 			}
+			h.enqueueOrganizeNew(ctx, libID)
 			// Chain the cheap container integrity check (auto-repairs new/changed files).
 			repair := h.effectiveIntegrityAutoRepair(ctx)
 			_, _ = h.jobs.EnqueueUnique("integrity_check", libID, "system", func(ctx context.Context, iJID, iLibID int64) error {
@@ -980,6 +991,7 @@ func (h *Handler) EnqueueLibraryScan(ctx context.Context, id int64, createdBy st
 					return movieMatcher.RunMovieMatch(ctx, mJID, mLibID)
 				})
 			}
+			h.enqueueOrganizeNew(ctx, libID)
 			// Chain the cheap container integrity check (auto-repairs new/changed files).
 			repair := h.effectiveIntegrityAutoRepair(ctx)
 			_, _ = h.jobs.EnqueueUnique("integrity_check", libID, "system", func(ctx context.Context, iJID, iLibID int64) error {
