@@ -11,6 +11,10 @@
 
 {{/* TV series cards, factored out so the full page and the ?grid=1 fragment
      render identical markup. `.` is the series slice. */}}
+{{/* Status pills (status_pills.go): one word each, at most two, the
+     time pill first. */}}
+{{define "status-pills"}}{{if .}}<span class="status-pills">{{range .}}<span class="status-pill status-pill--{{.Kind}}">{{.Label}}</span>{{end}}</span>{{end}}{{end}}
+
 {{define "tv-cards"}}
 {{range .}}
 <a href="/tv/series/{{.SeriesID}}" class="band-album-card band-album-card--poster">
@@ -20,6 +24,7 @@
     {{else}}
     <div class="album-art-ph">{{template "icon-tv"}}</div>
     {{end}}
+    {{template "status-pills" .Pills}}
   </div>
   <div class="band-album-meta">
     <div class="artist-card-name">{{.Name}}</div>

@@ -209,23 +209,36 @@ func decorateSeasonRows(rows []tvSeasonRow, show tmdb.TVShow, caches map[int]tmd
 		c, hasList := caches[r.SeasonNumber]
 		eps := numbered(c)
 		if !r.Missing {
-			if e, ok := earliestUpcoming(c, today); ok {
-				d, _ := parseAirDate(e.AirDate, today)
-				r.NextLabel = fmt.Sprintf("Next: Ep %d · %s", e.EpisodeNumber, capitalize(airsWhen(d, today)))
+			next, more := earliestUpcoming(c, today)
+			if more {
+				d, _ := parseAirDate(next.AirDate, today)
+				r.NextLabel = fmt.Sprintf("Next: Ep %d · %s", next.EpisodeNumber, capitalize(airsWhen(d, today)))
 			}
 			// Partial: aired episodes TMDB lists that no file covers.
-			aired, have := 0, 0
+			aired, have, latest := 0, 0, ""
 			for _, e := range eps {
 				if airStateOf(e.AirDate, today) == airAired {
 					aired++
 					if owned[r.SeasonNumber][e.EpisodeNumber] {
 						have++
 					}
+					if e.AirDate > latest {
+						latest = e.AirDate
+					}
 				}
 			}
+			var when, has pill
 			if aired > 0 && have < aired {
 				r.PartialOf = fmt.Sprintf("%d of %d episodes", have, aired)
+				has = pillPartial
 			}
+			switch {
+			case more && aired > 0:
+				when = pillAiring
+			case !more && has.Label != "" && recentlyAired(latest, today):
+				when = pillNew
+			}
+			r.Pills = pills(when, has)
 			continue
 		}
 		if hasList && len(eps) > 0 {
@@ -243,6 +256,7 @@ func decorateSeasonRows(rows []tvSeasonRow, show tmdb.TVShow, caches map[int]tmd
 				}
 				r.setComing(date, today)
 			case aired == len(eps):
+				r.Pills = pills(pillMissing)
 				// Every listed episode aired: Missing, with how many and when
 				// the latest one aired — "New" while that is within the
 				// Recently released window, so a season that just ended reads
@@ -261,11 +275,13 @@ func decorateSeasonRows(rows []tvSeasonRow, show tmdb.TVShow, caches map[int]tmd
 					if n := -daysUntil(d, today); n >= 1 && n <= releaseWindowTV {
 						r.Recent = true
 						r.AiredOf += ", latest " + releasedWhen(d, today)
+						r.Pills = pills(pillNew, pillMissing)
 					}
 				}
 			case aired < len(eps):
 				r.Airing = true
 				r.AirLabel = "Airing now"
+				r.Pills = pills(pillAiring, pillMissing)
 				r.AiredOf = fmt.Sprintf("%d of %d out", aired, len(eps))
 				if e, ok := earliestUpcoming(c, today); ok {
 					d, _ := parseAirDate(e.AirDate, today)
@@ -280,6 +296,8 @@ func decorateSeasonRows(rows []tvSeasonRow, show tmdb.TVShow, caches map[int]tmd
 		}
 		if airStateOf(seasonDate[r.SeasonNumber], today) != airAired {
 			r.setComing(seasonDate[r.SeasonNumber], today)
+		} else {
+			r.Pills = pills(pillMissing)
 		}
 	}
 }
@@ -288,10 +306,12 @@ func decorateSeasonRows(rows []tvSeasonRow, show tmdb.TVShow, caches map[int]tmd
 // or "Date not announced".
 func (r *tvSeasonRow) setComing(date string, today time.Time) {
 	r.Upcoming = true
+	r.Pills = pills(pillUpcoming)
 	d, ok := parseAirDate(date, today)
 	switch {
 	case !ok || d.Before(today):
 		r.Unscheduled = true
+		r.Pills = pills(pillTBA)
 		r.AirLabel = "Date not announced"
 	case daysUntil(d, today) <= 0:
 		r.AirLabel = "Premieres today"
@@ -549,33 +569,6 @@ ON CONFLICT(entity_key, lang) DO UPDATE SET fetched_at=excluded.fetched_at, upda
 	}
 	h.enqueueMetaFetch(ctx, fmt.Sprintf("schedule:%d", sid), "tv_schedule_refresh",
 		func(ctx context.Context, m *tmdb.Matcher) error { return h.refreshShowSchedule(ctx, m, sid) })
-}
-
-// wholeSeries reports whether a show that has finished (Ended or Canceled) is
-// all in the library: TMDB's episode list is saved for every numbered season and
-// every episode that has aired is covered by a file. A season with no saved list
-// means it can't be told, so it never says so.
-func wholeSeries(show tmdb.TVShow, caches map[int]tmdb.TVSeason, owned map[int]map[int]bool, today time.Time) bool {
-	if stillAiring(show.Status) {
-		return false
-	}
-	seasons := 0
-	for _, s := range show.Seasons {
-		if s.SeasonNumber <= 0 {
-			continue
-		}
-		eps := numbered(caches[s.SeasonNumber])
-		if len(eps) == 0 {
-			return false
-		}
-		seasons++
-		for _, e := range eps {
-			if airStateOf(e.AirDate, today) == airAired && !owned[s.SeasonNumber][e.EpisodeNumber] {
-				return false
-			}
-		}
-	}
-	return seasons > 0
 }
 
 // checkedLine says when the air dates on a page were read from TMDB: "Air dates

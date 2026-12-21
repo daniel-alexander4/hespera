@@ -400,16 +400,24 @@ func TestSeriesWholeAndPartial(t *testing.T) {
 			seedCache(t, h.db, "show:"+id+":season:2", eps, daysAgo(1))
 		}
 	}
-	whole := map[string]bool{"960": true}
-	for _, id := range []string{"960", "961", "962", "963"} {
+	header := map[string]string{
+		"960": pillMarkup("Ended", "Complete"),     // the whole series
+		"961": pillMarkup("Ended"),                 // season 2 unknown: can't tell
+		"962": pillMarkup("Canceled", "Missing"),   // a gap, nothing more coming
+		"963": pillMarkup("Returning", "Complete"), // caught up
+	}
+	for id, want := range header {
 		_, body := getBody(t, h, "/tv/series/"+id)
-		if got := strings.Contains(body, "You have the whole series"); got != whole[id] {
-			t.Errorf("%s: whole series shown = %v", id, got)
+		if !strings.Contains(body, `<h1>`) || !strings.Contains(body, want) {
+			t.Errorf("%s: header lacks %s", id, want)
+		}
+		if strings.Contains(body, "Returning Series") {
+			t.Errorf("%s: TMDB's raw status text still shows", id)
 		}
 	}
 	_, body := getBody(t, h, "/tv/series/962")
-	if !strings.Contains(body, "1 of 2 episodes") {
-		t.Error("a season missing an aired episode says how many it has")
+	if !strings.Contains(body, "1 of 2 episodes") || !strings.Contains(body, pillMarkup("Partial")) {
+		t.Error("a season missing an aired episode says how many it has, with a Partial pill")
 	}
 	if strings.Contains(body, "Air dates from TMDB") {
 		t.Error("nothing unaired → no freshness line")

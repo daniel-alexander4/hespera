@@ -2078,59 +2078,57 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   font-size: 0.9rem;
   margin: 0 0 0.75rem;
 }
-.tv-missing-badge {
-  display: inline-block;
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 0.1rem 0.4rem;
-  border: 1px solid var(--border-default);
-  border-radius: 4px;
-  color: var(--text-muted);
+/* Status pills (status_pills.go): one word each, at most two per card, the
+   time pill first. Every pill carries its word, so colour is never the only
+   signal (the TV across the room, colour-blind eyes). Upcoming is mauve and
+   Canceled peach, the two Catppuccin colours the badge palette lacks. */
+.status-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
   vertical-align: middle;
 }
-.band-album-card.band-album-card-missing {
-  opacity: 0.55;
+/* On a poster the pills stack in the top-left corner: two side by side don't
+   fit a card at the TV scale ("Returning" + "Complete" need ~184px of a
+   148px card), and a stack reads the same at every scale. */
+.band-album-art .status-pills {
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  flex-direction: column;
+  align-items: flex-start;
 }
-/* Not aired yet (tv_schedule.go): its own colour and icon, so it never reads as
-   Missing. A season card keeps its poster at full strength under a ribbon; an
-   episode row is fainter with a dashed edge and its date where Play would be. */
-.tv-airs-badge,
-.tv-airs-ribbon {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35em;
-  font-size: 0.85rem;
-  font-weight: 600;
-  padding: 0.2rem 0.55rem;
-  border-radius: 4px;
-  color: var(--badge-info-fg);
-  background: var(--badge-info-bg);
-  border: 1px solid var(--badge-info-fg);
+.status-pill {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid currentColor;
   white-space: nowrap;
 }
-.tv-airs-badge .icon,
-.tv-airs-ribbon .icon,
+.status-pill--new       { color: #94e2d5; background: #1d3331; }
+.status-pill--airing,
+.status-pill--returning { color: var(--badge-info-fg); background: var(--badge-info-bg); }
+.status-pill--upcoming  { color: #cba6f7; background: #2e2440; }
+.status-pill--tba       { color: var(--badge-neutral-fg); background: var(--badge-neutral-bg); border-style: dashed; }
+.status-pill--missing   { color: var(--badge-error-fg); background: var(--badge-error-bg); }
+.status-pill--partial   { color: var(--badge-warn-fg); background: var(--badge-warn-bg); }
+.status-pill--complete  { color: var(--badge-success-fg); background: var(--badge-success-bg); }
+.status-pill--ended     { color: var(--badge-neutral-fg); background: var(--badge-neutral-bg); }
+.status-pill--canceled  { color: #fab387; background: #3a2a20; }
+.tv-series-head .status-pills { margin-left: 0.25rem; }
+.tv-airs-when { color: var(--badge-info-fg); font-size: 0.9rem; white-space: nowrap; }
+/* A season you don't have: the poster dims, its pills stay at full strength. */
+.band-album-card.band-album-card-missing .band-album-art img {
+  opacity: 0.55;
+}
 .tv-next-line .icon,
 .tv-season-next .icon {
   width: 1.1em;
   height: 1.1em;
   flex: none;
-}
-.tv-airs-ribbon {
-  position: absolute;
-  left: 0.4rem;
-  right: 0.4rem;
-  bottom: 0.4rem;
-  justify-content: center;
-  white-space: normal;
-  text-align: center;
-}
-.tv-airs-badge.tv-airs-tbd,
-.tv-airs-ribbon.tv-airs-tbd {
-  color: var(--badge-neutral-fg);
-  background: var(--badge-neutral-bg);
-  border-style: dashed;
 }
 .band-album-card.band-album-card-upcoming .band-album-art img {
   opacity: 0.7;
@@ -2156,23 +2154,6 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   font-size: 0.85rem;
   margin-top: 0.2rem;
 }
-/* Status lines beside the schedule: "You have the whole series" (an ended
-   show, every aired episode here), when TMDB's dates were read, and an owned
-   season with aired episodes missing ("7 of 10 episodes"). */
-.tv-whole-line {
-  display: flex;
-  align-items: center;
-  gap: 0.4em;
-  color: var(--badge-success-fg);
-  font-size: 1rem;
-  font-weight: 600;
-  margin: 0 0 0.75rem;
-}
-.tv-whole-line .icon {
-  width: 1.1em;
-  height: 1.1em;
-  flex: none;
-}
 .tv-checked-line {
   color: var(--text-muted);
   font-size: 0.85rem;
@@ -2182,12 +2163,6 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   font-size: 0.85rem;
   margin-top: 0.2rem;
   color: var(--badge-warn-fg);
-}
-/* Recently released (home): a small "New" tag on the card's corner. */
-.tv-airs-ribbon.release-ribbon {
-  right: auto;
-  bottom: auto;
-  top: 0.4rem;
 }
 /* Episode screen-capture thumbnail — a fixed 16:9 box so rows stay aligned
    whether the frame grab exists yet (pending/unavailable rows and missing

@@ -42,6 +42,9 @@ type tvSeriesRow struct {
 	// season of the most-recently-watched episode), so the card can deep-link
 	// straight to that season's episode list. Zero/unused for other rows.
 	SeasonNumber int
+	// Pills: the show's status and whether you have it (seriesCardPills),
+	// set only on the TV grid.
+	Pills []pill
 	// RecencyUnix is the row's sort timestamp (unix seconds): last-watched for the
 	// watched query, file mtime for the added query. Lets the home "Continue
 	// Watching" row interleave TV with movies by recency; unused in the TV views.
@@ -70,6 +73,7 @@ type tvSeasonRow struct {
 	AiredOf     string
 	NextLabel   string
 	PartialOf   string
+	Pills       []pill // status_pills.go: at most a time pill then a have pill
 }
 
 // Completed reports whether every local episode in the season is watched.
@@ -96,6 +100,7 @@ type tvEpisodeRow struct {
 	// early synopses spoil.
 	AirLabel    string
 	Unscheduled bool
+	Pills       []pill
 }
 
 // --- TV Series List ---
@@ -117,6 +122,7 @@ func (h *Handler) tvSeriesList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nav.Query = libraryQuery(lib)
+	h.seriesCardPills(r.Context(), series)
 
 	// In-place paging (grid_pager.js) fetches just the series card grid —
 	// short-circuit before the "Recent" sub-tab queries it doesn't use.
@@ -657,6 +663,7 @@ WHERE i.series_id = ? AND i.status = 'matched'`, seriesID); exErr == nil {
 		"ShowName":     show.Name,
 		"Year":         year,
 		"Status":       show.Status,
+		"ShowPills":    pills(showStatusPill(show.Status), showHavePill(factsFromCaches(show, caches, owned, today), today)),
 		"Overview":     show.Overview,
 		"Genres":       show.Genres,
 		"BackdropPath": show.BackdropPath,
@@ -664,7 +671,6 @@ WHERE i.series_id = ? AND i.status = 'matched'`, seriesID); exErr == nil {
 		"SeasonsNote":  airNote(missingCount, airingCount, comingCount, "season"),
 		"NextLine":     nextLine,
 		"CheckedLine":  checked,
-		"WholeSeries":  wholeSeries(show, caches, owned, today),
 		"Cast":         cast,
 		"Similar":      similar,
 		"BackdropVer":  backdropVer,
@@ -1024,12 +1030,20 @@ func missingEpisodes(epCache map[int]tmdb.TVEpisode, present map[int]bool, today
 			AirDate:       ep.AirDate,
 			Overview:      ep.Overview,
 			Missing:       true,
+			Pills:         pills(pillMissing),
+		}
+		if recentlyAired(ep.AirDate, today) {
+			row.Pills = pills(pillNew, pillMissing)
 		}
 		if label := episodeAirLabel(ep.AirDate, today); label != "" {
 			// Not aired: the badge carries the date, and TMDB's early synopsis
 			// stays hidden.
 			row.AirLabel = label
 			row.Unscheduled = airStateOf(ep.AirDate, today) == airUnscheduled
+			row.Pills = pills(pillUpcoming)
+			if row.Unscheduled {
+				row.Pills = pills(pillTBA)
+			}
 			row.AirDate = ""
 			row.Overview = ""
 		}

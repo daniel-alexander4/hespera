@@ -157,6 +157,53 @@ func TestSeasonCardAirStates(t *testing.T) {
 	if r := rows[9]; !r.Missing || r.Recent || r.AiredOf != "1 episode" {
 		t.Fatalf("an old missing season: count only, not New: %+v", r)
 	}
+	// The pills: at most one time pill, then at most one have pill.
+	want := []string{
+		"Airing",         // owned, all aired here, one to come
+		"Airing Missing", // started, nothing here
+		"Upcoming",       // dated later
+		"TBA",            // no date
+		"Missing",        // aired, no list
+		"Upcoming",       // premieres today
+		"Partial",        // owned, an old episode missing
+		"Airing Missing", // the next one airs today
+		"New Missing",    // finished a week ago
+		"Missing",        // finished long ago
+	}
+	for i, r := range rows {
+		if got := pillLabels(r.Pills); got != want[i] {
+			t.Errorf("season %d pills %q, want %q", r.SeasonNumber, got, want[i])
+		}
+	}
+	// An owned season that finished within the window with an episode missing
+	// is New + Partial; once all of it is here it carries nothing.
+	late := []tvSeasonRow{{SeasonNumber: 9, EpisodeCount: 1}}
+	decorateSeasonRows(late, show, caches, map[int]map[int]bool{9: {1: true}}, testToday)
+	if got := pillLabels(late[0].Pills); got != "New Partial" {
+		t.Errorf("recent owned season missing an episode: %q", got)
+	}
+	full := []tvSeasonRow{{SeasonNumber: 9, EpisodeCount: 2}}
+	decorateSeasonRows(full, show, caches, map[int]map[int]bool{9: {1: true, 2: true}}, testToday)
+	if got := pillLabels(full[0].Pills); got != "" {
+		t.Errorf("a complete finished season carries no pill: %q", got)
+	}
+}
+
+func pillLabels(ps []pill) string {
+	var out []string
+	for _, p := range ps {
+		out = append(out, p.Label)
+	}
+	return strings.Join(out, " ")
+}
+
+// pillMarkup is the exact HTML the status-pills define renders for labels.
+func pillMarkup(labels ...string) string {
+	s := `<span class="status-pills">`
+	for _, l := range labels {
+		s += `<span class="status-pill status-pill--` + strings.ToLower(l) + `">` + l + `</span>`
+	}
+	return s + `</span>`
 }
 
 func TestSeriesNextLine(t *testing.T) {
@@ -275,7 +322,9 @@ func TestSeriesAndSeasonPagesShowAirStates(t *testing.T) {
 		"Next episode: S02E03 “Three”, Friday",
 		"1 season airing now · 1 not aired yet",
 		"2 of 4 out · next Friday",
-		"Airing now",
+		pillMarkup("Returning", "New"), // the header: episode 2 aired a week ago
+		pillMarkup("Airing", "Missing"),
+		pillMarkup("Upcoming"),
 		"Premieres Mar 6, 2027",
 		"Air dates from TMDB, checked ",
 		"band-album-card-upcoming",
@@ -292,6 +341,7 @@ func TestSeriesAndSeasonPagesShowAirStates(t *testing.T) {
 	for _, want := range []string{
 		"2 episodes missing from your library · 2 not aired yet",
 		"Airs Friday", "Date not announced", "tv-episode-upcoming",
+		pillMarkup("New", "Missing"), pillMarkup("Upcoming"), pillMarkup("TBA"),
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("season page lacks %q", want)

@@ -270,6 +270,9 @@ CREATE TABLE IF NOT EXISTS releases (
   PRIMARY KEY(kind, owner_id, item_id, season_number, episode_number)
 );
 CREATE INDEX IF NOT EXISTS idx_releases_date ON releases(kind, release_date);
+-- The TV grid's per-season count of aired episodes (seriesCardPills), read
+-- from the index alone.
+CREATE INDEX IF NOT EXISTS idx_releases_owner_season ON releases(kind, owner_id, season_number, release_date);
 
 CREATE TABLE IF NOT EXISTS movie_art (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -135,7 +135,11 @@ type Handler struct {
 	// stops offering them; under freeAddMu, for the process's life.
 	classicRefused map[string]string
 	freeAddMu      sync.Mutex
-	freeAdds       map[string]bool
+	// showFacts: each TMDB show's status and season dates, parsed once per
+	// saved copy (keyed on its fetched_at) for the TV grid's pills.
+	showFactsMu sync.Mutex
+	showFacts   map[string]showFactsEntry
+	freeAdds    map[string]bool
 	// openMu makes finding-or-making an Open Media library one step, so two
 	// adds never make the same collection's library twice.
 	openMu sync.Mutex
