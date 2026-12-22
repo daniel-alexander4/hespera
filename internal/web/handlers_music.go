@@ -527,7 +527,7 @@ FROM music_tracks t
 JOIN music_albums al ON al.id=t.album_id
 JOIN music_artists ar ON ar.id=t.artist_id
 WHERE al.album_artist_id=? AND COALESCE(al.is_compilation,0)=0
-ORDER BY al.year, lower(al.title), t.disc_no, t.track_no, lower(t.title)
+ORDER BY al.year, lower(al.title), `+discOrder+`, t.track_no, lower(t.title)
 `, artistID)
 	if err != nil {
 		httpError(w, 500, "internal server error", "db query failed", "handler", "musicArtistAlbums", "err", err)
@@ -601,7 +601,7 @@ SELECT t.id, t.title, ar.name, ar.id, t.track_no, t.disc_no, COALESCE(NULLIF(t.m
 FROM music_tracks t
 JOIN music_artists ar ON ar.id=t.artist_id
 WHERE t.album_id=?
-ORDER BY disc_no, track_no, lower(title)
+ORDER BY `+discOrder+`, t.track_no, lower(t.title)
 `, albumID)
 	if err != nil {
 		httpError(w, 500, "internal server error", "db query failed", "handler", "musicAlbumTracks", "err", err)
@@ -1594,6 +1594,13 @@ const popularPerArtistLimit = 10
 // rather than dropping their popularity=0 (unmatched/obscure) tracks.
 const popularIncludeAllMaxTracks = 4
 
+// discOrder sorts a track's disc with "no disc tag" (stored 0) as disc 1, the
+// way the album page already groups it. Ordering on the raw column put an
+// album whose first track alone carries "disc 1" (the other tracks untagged)
+// out of order: that track last on the page and in the queue, so Play All
+// started on track 2.
+const discOrder = "MAX(t.disc_no, 1)"
+
 // playerTrackSelect is the shared column list + joins for building a player
 // queue; callers append their own WHERE/ORDER/LIMIT. Column order matches
 // queryPlayerTracks' scan.
@@ -1684,7 +1691,7 @@ func (h *Handler) buildPlayerQueue(r *http.Request) (q playerQueue, notFound boo
 		}
 		q.BackURL = fmt.Sprintf("/music/artist/%d", artistID)
 		q.Tracks, err = h.queryPlayerTracks(r.Context(),
-			playerTrackSelect+` WHERE t.artist_id=? ORDER BY al.year, lower(al.title), t.disc_no, t.track_no`, artistID)
+			playerTrackSelect+` WHERE t.artist_id=? ORDER BY al.year, lower(al.title), `+discOrder+`, t.track_no`, artistID)
 	case "track":
 		// One song on its own — hesplay's `song` verb. Its own source rather
 		// than a client-side filter over the album queue: this function stays
@@ -1712,7 +1719,7 @@ func (h *Handler) buildPlayerQueue(r *http.Request) (q playerQueue, notFound boo
 	case "all":
 		libraryID := h.resolveMusicLibraryID(r)
 		q.Tracks, err = h.queryPlayerTracks(r.Context(),
-			playerTrackSelect+` WHERE t.library_id=? ORDER BY al.year, lower(al.title), t.disc_no, t.track_no`, libraryID)
+			playerTrackSelect+` WHERE t.library_id=? ORDER BY al.year, lower(al.title), `+discOrder+`, t.track_no`, libraryID)
 		q.Title = "All Songs"
 	case "popular":
 		// Each artist's most popular songs (global ListenBrainz listen counts,
@@ -1740,7 +1747,7 @@ ORDER BY t.popularity DESC, t.id`, libraryID, popularIncludeAllMaxTracks, popula
 			return q, true, nil
 		}
 		q.Tracks, err = h.queryPlayerTracks(r.Context(),
-			playerTrackSelect+` WHERE t.library_id=? AND al.year BETWEEN ? AND ? ORDER BY al.year, lower(al.title), t.disc_no, t.track_no`, libraryID, from, to)
+			playerTrackSelect+` WHERE t.library_id=? AND al.year BETWEEN ? AND ? ORDER BY al.year, lower(al.title), `+discOrder+`, t.track_no`, libraryID, from, to)
 		q.Title = fmt.Sprintf("%d–%d", from, to)
 	default: // single album
 		albumID, perr := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("album")), 10, 64)
@@ -1753,7 +1760,7 @@ ORDER BY t.popularity DESC, t.id`, libraryID, popularIncludeAllMaxTracks, popula
 		}
 		q.BackURL = fmt.Sprintf("/music/album/%d", albumID)
 		q.Tracks, err = h.queryPlayerTracks(r.Context(),
-			playerTrackSelect+` WHERE t.album_id=? ORDER BY t.disc_no, t.track_no, lower(t.title)`, albumID)
+			playerTrackSelect+` WHERE t.album_id=? ORDER BY `+discOrder+`, t.track_no, lower(t.title)`, albumID)
 	}
 
 	// A shuffled catalog sweep plays one recording per song. A library carrying

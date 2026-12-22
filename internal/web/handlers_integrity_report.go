@@ -268,7 +268,7 @@ FROM music_tracks t
 JOIN music_artists ar ON ar.id = t.artist_id
 JOIN music_albums al ON al.id = t.album_id
 WHERE t.library_id=? AND t.integrity_status IN ('flagged','degraded')
-ORDER BY ar.name, al.title, t.disc_no, t.track_no LIMIT `+strconv.Itoa(integrityReportCap), libID)
+ORDER BY ar.name, al.title, `+discOrder+`, t.track_no LIMIT `+strconv.Itoa(integrityReportCap), libID)
 	if err != nil {
 		return nil, err
 	}
