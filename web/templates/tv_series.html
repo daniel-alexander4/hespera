@@ -19,6 +19,7 @@
     <input type="hidden" name="series_id" value="{{.ShowID}}" />
     <button type="submit" class="btn btn-sm">{{template "icon-skip-forward"}}Detect intros</button>
   </form>
+  {{if .CanFix}}<a class="btn btn-sm" href="/tv/series/fix?series={{.ShowID}}" title="Matched to the wrong show? Pick the right one on TMDB">{{template "icon-search"}}Fix match</a>{{end}}
   <form method="post" action="/tv/series/delete" class="inline-form"
         data-confirm="Delete all of {{.ShowName}}?" data-confirm-detail="Every episode's file is deleted from your library folder, with any subtitle files beside them and your place in each. This can't be undone." data-confirm-ok="Delete">
     <input type="hidden" name="series_id" value="{{.ShowID}}" />

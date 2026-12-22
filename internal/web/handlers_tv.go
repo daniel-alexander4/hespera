@@ -661,11 +661,13 @@ WHERE i.series_id = ? AND i.status = 'matched'`, seriesID); exErr == nil {
 		}
 	}
 
+	_, canFix := tmdbShowID(seriesID) // a local show has no TMDB match to fix
 	h.render(w, "tv_series.html", map[string]any{
 		"DeleteError":  r.URL.Query().Get("error"),
 		"Breadcrumb":   shelfCrumbs(h.collectionOf(r.Context(), seriesCollectionQuery, seriesID), bcTV),
 		"Title":        show.Name,
 		"ShowID":       seriesID,
+		"CanFix":       canFix,
 		"ShowName":     show.Name,
 		"Year":         year,
 		"Status":       show.Status,
@@ -1681,15 +1683,8 @@ WHERE lower(guessed_title) = lower(?) AND status = 'unmatched'
 		return
 	}
 
-	// Fetch metadata via job queue (not detached goroutine).
-	matcher := tmdb.NewMatcher(h.db, tmdbKey, h.cfg.DataDir)
-	capturedTmdbID := tmdbID
-	_, enqErr := h.jobs.Enqueue("tv_metadata_fetch", 0, "user", func(ctx context.Context, jobID, libraryID int64) error {
-		return matcher.FetchShowMetadata(ctx, capturedTmdbID)
-	})
-	if enqErr != nil {
-		slog.Warn("failed to enqueue tv metadata fetch", "tmdb_id", tmdbID, "err", enqErr)
-	}
+	// Details, seasons, art and the show's releases rows, in the background.
+	h.enqueueShowFetch(r.Context(), tmdbID)
 
 	if requestWantsJSON(r) {
 		w.Header().Set("Content-Type", "application/json")
@@ -1720,41 +1715,6 @@ WHERE lower(guessed_title) = lower(?) AND status = 'unmatched'
 `, guessedTitle)
 	if err != nil {
 		httpError(w, 500, "internal server error", "db update failed", "handler", "tvMatchSkip", "err", err)
-		return
-	}
-
-	if requestWantsJSON(r) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
-		return
-	}
-	http.Redirect(w, r, "/tv/match/review", http.StatusSeeOther)
-}
-
-func (h *Handler) tvMatchRematch(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-	if err := r.ParseForm(); err != nil {
-		httpError(w, 400, "bad request", "parse form failed", "handler", "tvMatchRematch", "err", err)
-		return
-	}
-	guessedTitle := strings.TrimSpace(r.FormValue("guessed_title"))
-	if guessedTitle == "" {
-		http.Error(w, "missing guessed_title", 400)
-		return
-	}
-
-	_, err := h.db.ExecContext(r.Context(), `
-UPDATE tv_series_identities SET
-  status='unmatched', provider='', series_id='',
-  match_confidence=0, match_method='', matched_at=''
-WHERE lower(guessed_title) = lower(?)
-  AND status IN ('matched','skipped')
-`, guessedTitle)
-	if err != nil {
-		httpError(w, 500, "internal server error", "db update failed", "handler", "tvMatchRematch", "err", err)
 		return
 	}
 

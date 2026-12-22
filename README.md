@@ -1056,6 +1056,16 @@ jumping about.
 The bar hides 3 seconds after the last key press or mouse move, playing or
 paused, and the screen is kept awake while the slideshow plays.
 
+### Fix a show matched to the wrong one
+
+When TV has matched a show to the wrong one on TMDB (the BBC's Ghosts matched to
+the American one), press **Fix match** on the show's page. It lists TMDB's shows
+of that name with their year, country and a line about each, and searches for
+another name if you type one. **Use this** moves every episode of the show onto
+the one you picked, with what you've watched and where you stopped, and fills in
+its poster, seasons and cast. A later scan keeps your choice. File names don't
+change; **Tidy file names** (below) renames them to the right show.
+
 ### Local shows: video TMDB doesn't know
 
 TV lists the shows it has matched to TMDB. Anything it couldn't match waits on

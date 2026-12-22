@@ -1,0 +1,42 @@
+{{define "content"}}
+<div class="page-header">
+  <h1>Fix match</h1>
+</div>
+{{/* Fix match (handlers_tv_fix.go): TMDB's shows for the search, each with a
+     Use this button that moves every file of this show onto it. Server-rendered
+     forms, so the remote reaches every control. */}}
+<p class="disambig-intro">Pick the right TMDB show for <strong>{{.ShowName}}</strong>. Your episodes, what you've watched and where you stopped move with it. File names don't change.</p>
+
+<form method="get" action="/tv/series/fix" class="free-search" role="search">
+  <input type="hidden" name="series" value="{{.SeriesID}}" />
+  <input type="search" name="q" class="input free-q" value="{{.Q}}" aria-label="Search TMDB" autocomplete="off" />
+  <button type="submit" class="btn">{{template "icon-search"}}Search</button>
+</form>
+
+{{if .Error}}
+<p class="form-error" role="alert">{{.Error}} <a href="/tv/series/fix?series={{.SeriesID}}&amp;q={{.Q}}" class="btn btn-sm">Retry</a></p>
+{{else if .Candidates}}
+<ul class="disambig-list">
+  {{range .Candidates}}
+  <li class="disambig-card{{if .IsCurrent}} is-current{{end}}">
+    {{if .Poster}}<img class="tv-fix-poster" src="{{.Poster}}" alt="" loading="lazy" referrerpolicy="no-referrer" />{{else}}<div class="tv-fix-poster album-art-ph">{{template "icon-tv"}}</div>{{end}}
+    <div class="disambig-info">
+      <div class="disambig-name">{{.Name}}{{if .IsCurrent}} <span class="badge">current</span>{{end}}</div>
+      <div class="disambig-meta">
+        {{if .Year}}<span>{{.Year}}</span>{{end}}
+        {{if .Country}}<span>{{.Country}}</span>{{end}}
+      </div>
+      {{if .Overview}}<div class="disambig-disambig">{{.Overview}}</div>{{end}}
+    </div>
+    <form method="post" action="/tv/series/fix" class="disambig-action">
+      <input type="hidden" name="series" value="{{$.SeriesID}}" />
+      <input type="hidden" name="tmdb_id" value="{{.ID}}" />
+      <button type="submit" class="btn btn-primary"{{if .IsCurrent}} disabled{{end}}>{{if .IsCurrent}}Current{{else}}Use this{{end}}</button>
+    </form>
+  </li>
+  {{end}}
+</ul>
+{{else}}
+<p class="disambig-empty">TMDB has no show called &ldquo;{{.Q}}&rdquo;. Try another name.</p>
+{{end}}
+{{end}}

@@ -73,6 +73,9 @@ type TVSearchResult struct {
 	Overview     string  `json:"overview"`
 	PosterPath   string  `json:"poster_path"`
 	Popularity   float64 `json:"popularity"`
+	// OriginCountry tells two shows of one name apart (Ghosts: GB 2019, US
+	// 2021) on the Fix match page.
+	OriginCountry []string `json:"origin_country"`
 }
 
 type TVShow struct {

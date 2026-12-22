@@ -3326,3 +3326,15 @@ code {
 .webcam-view .webcam-park { color: var(--text-muted); margin-top: -0.25rem; }
 .webcam-live-wrap { margin: 1rem 0; }
 .webcam-live { display: block; max-width: 100%; max-height: max(50vh, calc(100vh - 19rem)); width: auto; height: auto; border-radius: 8px; background: var(--bg-deep); }
+
+/* TV Fix match (tv_series_fix.html): the artist chooser's cards with a poster. */
+.tv-fix-poster {
+  width: 4.5rem;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 4px;
+  flex: none;
+}
+.disambig-card .disambig-info {
+  flex: 1;
+}

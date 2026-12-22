@@ -58,7 +58,7 @@ func (h *Handler) enqueueMetaFetch(ctx context.Context, dedupeKey, jobType strin
 	if claim == nil {
 		return
 	}
-	matcher := tmdb.NewMatcher(h.db, tmdbKey, h.cfg.DataDir)
+	matcher := h.newTVMatcher(tmdbKey)
 	jobID, err := h.jobs.Enqueue(jobType, 0, "system", func(jctx context.Context, jobID, libID int64) error {
 		defer h.releaseMetaFetch(dedupeKey, claim)
 		return run(jctx, matcher)

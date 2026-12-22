@@ -246,11 +246,14 @@ them.
 - `tvMatchApprove` → `status='matched', match_method='manual'` with a
   user-chosen TMDB id (`internal/web/handlers_tv.go`).
 - `tvMatchSkip` → `status='skipped'`.
+- `tvSeriesFixPOST` (Fix match on the show page) → every `matched` TMDB row of one
+  `series_id` moved to the user-chosen id, `match_method='manual'`
+  (`internal/web/handlers_tv_fix.go`); keyed on the series, never the guessed title.
 - `tvMatchKeep` ("Keep as a local show", `tvscan.KeepLocal`) → `status='matched',
   provider='local', series_id='local-<n>'`, `guessed_title` = the show's name; files
   with no parsed episode get `match_method='local_order'` and are renumbered in
   file-name order on every later keep into the same show. Rescan and relink
-  preserve it like any match; `tvMatchRematch` resets it. TV → Free shows makes
+  preserve it like any match. TV → Free shows makes
   the same rows without the review page: each downloaded lecture or film is
   `tvscan.ScanFile`d and kept under the course title or "Prelinger Archives"
   (`internal/web/handlers_tv_free.go`, `handlers_tv_courses.go`; the course

@@ -166,6 +166,7 @@ func stubAssetsFS() fs.FS {
 		// Integrity-badge wiring: render the flag fields the detail handlers pass.
 		"templates/tv_season.html": `{{define "content"}}{{range .Episodes}}<div class="ep">{{.EpisodeNumber}}` +
 			`{{if .Flagged}}<span class="badge badge-warn" title="{{.FlagDetail}}">corrupt</span>{{end}}</div>{{end}}{{end}}`,
+		"templates/tv_series_fix.html": `{{define "content"}}{{.ShowName}}{{end}}`,
 		"templates/tv_series.html": `{{define "content"}}{{range .Seasons}}<div class="season">{{.Name}}` +
 			`{{if .FlaggedCount}}<span class="badge badge-warn">{{.FlaggedCount}} corrupt</span>{{end}}</div>{{end}}{{end}}`,
 		"templates/movie_detail.html": `{{define "content"}}<h1>{{.MovieTitle}}</h1>` +

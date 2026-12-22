@@ -119,6 +119,9 @@ type Handler struct {
 	// radioSrc reaches archive.org for Podcasts → Old-time radio; nil → the
 	// real client.
 	radioSrc radioFetcher
+	// tmdbAPIBase points the TV matchers newTVMatcher builds (Fix match, the
+	// background metadata fetches) at a fake TMDB in tests; "" → TMDB itself.
+	tmdbAPIBase string
 	// concertSrc reaches archive.org for Free Resources → Concerts; nil → the
 	// real client.
 	concertSrc   concertFetcher
@@ -254,6 +257,7 @@ func New(d Deps) (*Handler, error) {
 		"settings_tags.html",
 		"tv_home.html",
 		"tv_series.html",
+		"tv_series_fix.html",
 		"tv_season.html",
 		"tv_match_review.html",
 		"tv_player.html",
