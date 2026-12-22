@@ -957,6 +957,45 @@ test('FF/RW scan: presses cycle 2×/8×/32×/128× with the indicator riding the
   assert.strictEqual(pill.hidden, true, 'play ends the scan and hides the pill');
 });
 
+// Dan, 2026-12-21: a fast scan slows down near the edge it is heading for, so it
+// can be stopped on the right spot: 5 min left → at most 32×, 2 min → 8×, 1 min → 2×.
+test('FF/RW scan: slows down near the end and near the start', async () => {
+  const env = await boot(); // duration 3661
+  const doc = env.document;
+  const video = doc.getElementById('tvVideo');
+  const speed = doc.querySelector('#mediaScanPill .media-scan-speed');
+  const ff = doc.getElementById('tvForwardBtn');
+  const rw = doc.getElementById('tvRewindBtn');
+  const stop = () => doc.getElementById('tvToggleBtn').click();
+  const press = (btn, n) => { for (let i = 0; i < n; i++) btn.click(); };
+
+  for (const [left, want] of [[400, '128×'], [290, '32×'], [100, '8×'], [50, '2×']]) {
+    video.currentTime = 3661 - left;
+    press(ff, 4); // 2× → 8× → 32× → 128×
+    assert.strictEqual(speed.textContent, want, `${left} s left`);
+    stop();
+  }
+  video.currentTime = 3661 - 250;
+  press(ff, 2); // 8× chosen where 32× is allowed
+  assert.strictEqual(speed.textContent, '8×', 'a slower choice is kept');
+  stop();
+  for (const [pos, want] of [[400, '128×'], [200, '32×'], [90, '8×'], [30, '2×']]) {
+    video.currentTime = pos;
+    press(rw, 4);
+    assert.strictEqual(speed.textContent, want, `rewinding at ${pos} s`);
+    stop();
+  }
+
+  // A 128× tick that would cross the 5-minute mark stops on it, and the
+  // speed shown drops to 32× there.
+  video.currentTime = 3661 - 310;
+  press(ff, 4);
+  await new Promise((r) => setTimeout(r, 300)); // one 200 ms tick: 25.6 s at 128×, cut to 10
+  assert.strictEqual(speed.textContent, '32×', 'slowed at the mark');
+  stop();
+  assert.ok(Math.abs(video.currentTime - (3661 - 300)) < 0.5, `stopped on the 5-minute mark: ${video.currentTime}`);
+});
+
 test('FF/RW scan: play commits the advanced position as one real seek and resumes', async () => {
   const env = await boot();
   const doc = env.document;

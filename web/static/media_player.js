@@ -1188,6 +1188,21 @@ function initMediaPlayer() {
   //     seek would reload the stream every step; the virtual playhead sidesteps
   //     both). The overlay stays pinned throughout because the video is paused.
   const SCAN_SPEEDS = [2, 8, 32, 128]; // timeline seconds per real second, per press
+  // Near the edge it is heading for, a scan slows down so it can be stopped on
+  // the right spot (Dan, 2026-12-21): within 5 min of the end (or, rewinding,
+  // of the start) at most 32×, within 2 min 8×, within 1 min 2×. It never speeds
+  // up again: the distance left only shrinks, and turning round restarts at 2×.
+  const SCAN_EASE = [[60, 0], [120, 1], [300, 2]]; // [seconds left, highest tier], nearest first
+  function scanLeft() {
+    if (scanDir < 0) return scanPos;
+    const dur = sessionDuration || video.duration || 0;
+    return dur > 1 ? dur - scanPos : Infinity; // no known end: nothing to slow for
+  }
+  function scanSpeedTier() {
+    const left = scanLeft();
+    for (const [secs, tier] of SCAN_EASE) if (left <= secs) return Math.min(scanTier, tier);
+    return scanTier;
+  }
   const scanPill = document.getElementById('mediaScanPill');
   let scanDir = 0, scanTier = 0, scanPos = 0, scanTimer = null, scanLast = 0;
   function scanActive() { return scanDir !== 0; }
@@ -1198,7 +1213,7 @@ function initMediaPlayer() {
     const speed = scanPill.querySelector('.media-scan-speed');
     if (rw) rw.hidden = scanDir >= 0;
     if (ff) ff.hidden = scanDir <= 0;
-    if (speed) speed.textContent = SCAN_SPEEDS[scanTier] + '×';
+    if (speed) speed.textContent = SCAN_SPEEDS[scanSpeedTier()] + '×';
     scanPill.hidden = !scanActive();
   }
   function scanTick() {
@@ -1206,8 +1221,15 @@ function initMediaPlayer() {
     const dt = (now - scanLast) / 1000;
     scanLast = now;
     const dur = sessionDuration || video.duration || 0;
-    scanPos = Math.max(0, scanPos + scanDir * SCAN_SPEEDS[scanTier] * dt);
+    // Move at the speed allowed where the tick starts, but never past the next
+    // slow-down mark in one tick (a 128× tick is 25 s of timeline, and a
+    // throttled tab's tick far more), so each zone is entered at its own speed.
+    const left = scanLeft();
+    let step = SCAN_SPEEDS[scanSpeedTier()] * dt;
+    for (let i = SCAN_EASE.length - 1; i >= 0; i--) { const secs = SCAN_EASE[i][0]; if (left > secs) { step = Math.min(step, left - secs); break; } }
+    scanPos = Math.max(0, scanPos + scanDir * step);
     if (dur > 1 && scanPos > dur - 1) scanPos = dur - 1; // pin at the edges; play commits
+    renderScanPill(); // the speed shown follows the slow-down
     const frac = dur > 0 ? scanPos / dur : 0;
     renderScrub(frac, scanPos);
     scanShowPreview(frac);
