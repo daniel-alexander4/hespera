@@ -273,9 +273,10 @@ func TestFreeShowsSetupCreatesTheLibraryAndContactsNothing(t *testing.T) {
 	if libs, _ := h.librariesOfType(context.Background(), "tv"); len(libs) != 0 {
 		t.Fatalf("Set up made a library of the user's own: %+v", libs)
 	}
-	// And the TV page offers the tab.
-	if _, body := getPage(t, h, "/tv"); !strings.Contains(body, `href="/tv/free"`) {
-		t.Fatal("the TV page has no Free shows tab")
+	// And the TV page, which is the household's own, never links to it:
+	// free shows are reached from Free Resources.
+	if _, body := getPage(t, h, "/tv"); strings.Contains(body, `href="/tv/free`) {
+		t.Fatal("the TV page links to Free shows")
 	}
 }
 

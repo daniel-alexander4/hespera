@@ -1,5 +1,7 @@
 {{define "content"}}
-{{template "books-tabs" ""}}
+<div class="page-header">
+  <h1>Books</h1>
+</div>
 {{template "library-tabs" .LibraryTabs}}
 {{if .Deleted}}<p class="form-help book-deleted" role="status">Deleted “{{.Deleted}}”.</p>{{end}}
 {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
@@ -7,8 +9,7 @@
 {{if .LibraryEmpty}}
 <div class="empty-state">
   <p>You don't have any books yet.</p>
-  <p><a class="btn btn-primary" href="/books/free">Get free books</a></p>
-  <p class="form-help">Over 78,000 classics, short stories and poems from Project Gutenberg, free to keep. Or add a folder of your own books under <a href="/settings?open=libraries">Settings → Libraries</a> (type: Books).</p>
+  <p>Add a folder of your own books under <a href="/settings?open=libraries">Settings → Libraries</a> (type: Books).</p>
 </div>
 {{else}}
 <div class="band-albums-grid book-grid" data-grid-pager data-page="{{.Page.Page}}" data-total-pages="{{.Page.TotalPages}}">

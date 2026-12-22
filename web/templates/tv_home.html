@@ -1,11 +1,13 @@
 {{define "content"}}
-{{template "tv-tabs" ""}}
+<div class="page-header">
+  <h1>TV</h1>
+</div>
 {{template "library-tabs" .LibraryTabs}}
 {{if .Deleted}}<p class="form-help book-deleted" role="status">Deleted “{{.Deleted}}”.</p>{{end}}
 
 {{if and (not .Series) (eq .UnmatchedCount 0)}}
 <div class="empty-state">
-  <p>No TV series found. Use <a href="/libraries">Libraries</a> to add a TV library, then scan and match, or add free ones under <a href="/tv/free">Free shows</a>.</p>
+  <p>No TV series found. Use <a href="/libraries">Libraries</a> to add a TV library, then scan and match.</p>
 </div>
 {{else}}
 

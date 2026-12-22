@@ -558,8 +558,8 @@ func TestSheetMusicRealTemplates(t *testing.T) {
 	if !strings.Contains(body, "Public Domain") || !strings.Contains(body, "https://imslp.org/wiki/File:a.pdf") || !strings.Contains(body, "Leipzig, 1890") {
 		t.Fatalf("work page: %s", body)
 	}
-	// The Free books tab bar gained the third tab.
-	if body := render("/books", "", h.booksHome); !strings.Contains(body, `href="/books/sheet"`) {
-		t.Fatal("My books has no Sheet music tab")
+	// My books is the household's own and never links to Sheet music.
+	if body := render("/books", "", h.booksHome); strings.Contains(body, `href="/books/sheet`) {
+		t.Fatal("My books links to Sheet music")
 	}
 }

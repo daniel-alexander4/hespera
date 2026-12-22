@@ -338,8 +338,10 @@ func TestRadioPage(t *testing.T) {
 	if cards := get("/podcasts/radio?view=cards"); !strings.Contains(cards, `src="https://archive.org/services/img/OTRR_Dragnet_Singles"`) {
 		t.Fatal("cards view has no cover")
 	}
-	if !strings.Contains(get("/podcasts"), `href="/podcasts/radio"`) {
-		t.Fatal("Podcasts doesn't link to old-time radio")
+	// Podcasts is the household's own and never links to it: old-time radio
+	// is reached from Free Resources.
+	if strings.Contains(get("/podcasts"), `href="/podcasts/radio"`) {
+		t.Fatal("Podcasts links to old-time radio")
 	}
 	// It is an Free Resources collection: a tile on the hub, and the Open
 	// Media tab bar on its page with itself active. (The hub test finds

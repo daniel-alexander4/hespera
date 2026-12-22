@@ -69,8 +69,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   way, and the other two open on their own sites. **Comics** searches
   Pepper&Carrot (added in one press), the Digital Comic Museum, Comic Book
   Plus and the Internet Archive. What you download from a site in your
-  browser is added by itself. Each of these has its own page under Open
-  Media, and none of them shows up in My books.
+  browser is added by itself. Each of these has its own page under Free
+  Resources, and none of them shows up in Books.
 - **Audiobooks** — chaptered m4b (and plain audio) with embedded covers,
   chapter skipping, variable speed, and resume to the second, played through
   the same transport as TV and movies, with a Delete button on the player that
@@ -687,8 +687,7 @@ up when you unfollow — which also removes every episode and your place in them
 
 #### Old-time radio
 
-**Old-time radio** (a button on the Podcasts page, and a tile under Open
-Media) lists the Old Time Radio Researchers Group's single-episode
+**Old-time radio** (a tile under Free Resources) lists the Old Time Radio Researchers Group's single-episode
 collections on the Internet Archive: about 210 radio series from the 1930s to
 the 1960s, most listened to first, searchable by name. **Follow** makes the
 series a show, listed on Old-time radio's own page, with every episode, oldest first (The Lone Ranger has
@@ -762,7 +761,9 @@ What you add is saved in a folder named `Free Resources` inside your media folde
 one folder per collection (`Free Resources/Free Books`, `Free Resources/College
 Courses`, `Free Resources/Classic Films` and so on), and Hespera makes each one the
 first time you add something. Free items are listed only on their collection's
-page, so My books, TV, Movies, Audiobooks and Home Media show only your own things. Search
+page, so Books, TV, Movies, Audiobooks, Home Media and Podcasts show only your own things
+and don't link to the free collections: those are reached from the Free Resources strip on
+the home screen. Search
 still finds both, and home's Continue watching includes a free lecture or film
 you are part way through. If you used an earlier version, the free folders it
 made inside your Books, TV, Movies and Audiobooks folders are moved into
@@ -786,7 +787,7 @@ A jump keeps your search, filter and sort.
 
 ### Free books from Project Gutenberg
 
-Books has two tabs: **My books** and **Free books**. Free books is Project
+**Free books** (a tile under Free Resources) is Project
 Gutenberg, the archive of books whose copyright has run out (Conan, Sherlock
 Holmes, Austen, the pulp science-fiction magazines and about 78,000 more).
 
@@ -802,7 +803,7 @@ gutenberg.org into
 Free books page, and turns the button into **Read**. A short list also offers **Add
 all**, which adds the books one after another.
 
-My books, Textbooks, Sheet music and Comics each have a form for adding your
+Books, Textbooks, Sheet music and Comics each have a form for adding your
 own files (on the last three they go into that collection's folder). It takes several at
 once, or a zip of them, and the button shows a spinner while they go up. A PDF
 has no cover of its own that Hespera can read, so after you add PDFs a page
@@ -882,7 +883,7 @@ marked public domain there may not be public domain where you live.
 
 The fifth Books tab, **Comics**, searches four free comic libraries at once.
 CBZ and CBR comics both open in the reader, page by page. Comics kept in one
-folder read as a series: My books shows the folder as one card, which opens
+folder read as a series: Books shows the folder as one card, which opens
 at the episode you read last (or episode 1), and turning past the last page
 of an episode opens the next one. The reader's bar zooms a comic or PDF:
 **Fit page** shows the whole page with nothing to scroll, **Fit width** fills
@@ -914,8 +915,7 @@ images is refused.
 
 ### Free audiobooks from LibriVox and Open Yale
 
-Audiobooks has two tabs, **My audiobooks** and **Free audiobooks**. Free
-audiobooks lists LibriVox's recordings, most listened to first, and searches
+**Free audiobooks** (a tile under Free Resources) lists LibriVox's recordings, most listened to first, and searches
 them by title and author. LibriVox volunteers read public-domain books aloud,
 and the recordings are public domain in the USA (not necessarily in other
 countries). Hespera reads the catalog from the Internet Archive, where LibriVox
@@ -941,7 +941,7 @@ disk is short. The lectures are Creative Commons BY-NC-SA 3.0.
 
 ### Free movies from the Blender Foundation
 
-Movies has two tabs, **My movies** and **Free movies**. Free movies lists the
+**Open movies** (a tile under Free Resources) lists the
 short films the Blender Foundation made with its free 3D software and released
 under Creative Commons Attribution: Elephants Dream, Big Buck Bunny, Sintel,
 Tears of Steel and Cosmos Laundromat. Each card shows the film's credit and
@@ -1115,8 +1115,8 @@ seeding them, a copy job that compares names) will see them as gone.
 
 ### Free shows: college courses, the Prelinger Archives and Soundies
 
-TV has two tabs, **My shows** and **Free shows**. Free shows has college
-courses, from four schools, the Prelinger Archives' films and Soundies.
+Three tiles under Free Resources hold free shows: **College courses**, from
+four schools, **Archive films** from the Prelinger Archives, and **Soundies**.
 
 **MIT OpenCourseWare** is read from the Internet Archive and searched by title
 page by page. It lists the course videos MIT itself uploaded there (under

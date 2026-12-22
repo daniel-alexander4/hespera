@@ -8,7 +8,6 @@
 {{if .LibraryEmpty}}
 <div class="empty-state">
   <p>No photos found. Use <a href="/settings?open=libraries">Libraries</a> to add a photos library, then scan.</p>
-  <p><a href="/photos/art">Museum art</a> adds public-domain pictures from two museums.</p>
 </div>
 {{else}}
 
@@ -19,7 +18,6 @@
   <a class="subtab{{if eq .Filters.Tab "date"}} active{{end}}" href="/photos?{{index .TabQ "date"}}">By Date</a>
   <a class="subtab{{if eq .Filters.Tab "folders"}} active{{end}}" href="/photos?{{index .TabQ "folders"}}">Folders</a>
   <a class="subtab{{if eq .Filters.Tab "videos"}} active{{end}}" href="/photos?{{index .TabQ "videos"}}">Videos</a>
-  <a class="subtab" href="/photos/art">Museum art</a>
 </div>
 
 {{if ne .Filters.Tab "folders"}}

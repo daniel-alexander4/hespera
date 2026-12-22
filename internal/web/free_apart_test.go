@@ -19,6 +19,31 @@ type apartItem struct {
 	shelf            string // where the item is listed, so where Back goes
 }
 
+// freeLinks is every free collection a page links to, home or catalog page.
+func freeLinks(body string) []string {
+	var out []string
+	for _, c := range freeCollections() {
+		for _, href := range []string{c.Home(), strings.SplitN(c.Href, "?", 2)[0]} {
+			if strings.Contains(body, `href="`+href) {
+				out = append(out, href+" ("+c.Name+")")
+			}
+		}
+	}
+	return out
+}
+
+// An empty media page doesn't point at Free Resources either (Dan,
+// 2026-12-21: "I still see a free shows link on the tv shows page").
+func TestEmptyMediaPagesDoNotLinkToFreeResources(t *testing.T) {
+	h := newPagesHandler(t)
+	for _, page := range []string{"/books", "/audiobooks", "/tv", "/movies", "/photos", "/podcasts"} {
+		_, body := getPage(t, h, page)
+		for _, l := range freeLinks(body) {
+			t.Errorf("empty %s links to %s", page, l)
+		}
+	}
+}
+
 // Dan, 2026-12-21: "ensure that free resource libraries and paths never mix
 // with the personal collection. If I'm in a textbook and hit back, it should
 // take me back to textbooks, etc. Check all of them." One item of the
@@ -93,9 +118,16 @@ func TestFreeResourcesNeverMixWithYourOwn(t *testing.T) {
 	}
 
 	// The household's pages list its own items and none of Free Resources.
-	ownPages := map[string][]string{"/": nil, "/books": {"books"}, "/audiobooks": {"audiobooks"}, "/tv": {"tv"}, "/movies": {"movies"}, "/photos": {"home_media"}}
+	ownPages := map[string][]string{"/": nil, "/books": {"books"}, "/audiobooks": {"audiobooks"}, "/tv": {"tv"}, "/movies": {"movies"}, "/photos": {"home_media"}, "/podcasts": nil}
 	for page, kinds := range ownPages {
 		_, body := getPage(t, h, page)
+		// Nor does any of them but Home link to a free collection: those are
+		// reached from Free Resources (Home's strip), never from a media page.
+		if page != "/" {
+			for _, l := range freeLinks(body) {
+				t.Errorf("%s links to %s", page, l)
+			}
+		}
 		for _, it := range items {
 			listed := strings.Contains(body, `href="`+it.link+`"`) || strings.Contains(body, it.name)
 			switch {

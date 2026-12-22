@@ -65,9 +65,10 @@ type freeSection struct {
 	Items []freeCollection
 }
 
-// freeSections is the whole hub, in display order. A new free collection is
-// added here as well as under its media card; TestFreeResourcesLinksEveryFreeTab
-// fails when a free tab exists that this list does not reach.
+// freeSections is the whole hub, in display order, and the only way in: no
+// media page links to a free collection. A new free collection is added here;
+// TestFreeResourcesLinksEveryFreeTab fails when a free tab exists that this
+// list does not reach.
 var freeSections = []freeSection{
 	{Title: "Education", Items: []freeCollection{
 		{Key: "textbooks", Name: "Textbooks", Source: "OpenStax and the Open Textbook Library", Href: "/books/textbooks"},
