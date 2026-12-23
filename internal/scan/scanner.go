@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
 	"hespera/internal/config"
@@ -374,212 +375,307 @@ SELECT id FROM music_albums WHERE library_id=? AND artist_id=? AND title=? AND y
 	return artistID, albumID, nil
 }
 
-// finalizeCompilations detects multi-artist albums and consolidates variant album records.
-// Runs after all files are scanned so artist diversity is computed from the full track set,
-// making results independent of filesystem walk order (BUG-02 fix).
+// finalizeCompilations finds the compilations a per-file scan cannot see and
+// makes each one a Various Artists album. It runs after every file is scanned,
+// so it sees the whole track set and its result does not depend on walk order.
+//
+// A compilation without a compilation tag reaches this pass in one of two
+// shapes. One album row holds tracks by several artists (one album-artist tag
+// across the disc), or — when every track names its own artist as album
+// artist, or names none and falls back to its track artist — the disc is split
+// into one single-artist row per artist. Both are a cluster: the
+// non-compilation albums of one title+year whose files share an album folder
+// (albumDirKey). A single multi-artist row is a cluster of one. A cluster is
+// promoted when its tracks are by two or more track artists and none holds a
+// strict majority of them: an album that is mostly one act (a credit variant
+// such as "Diana Ross & The Supremes" beside "The Supremes", or an album with a
+// stray track) stays that act's album.
 func (s *Scanner) finalizeCompilations(ctx context.Context, libraryID int64) error {
 	// Run the whole consolidation in one transaction so an interrupted run
 	// rolls back to the clean pre-finalize state rather than leaving a
-	// half-merged library (some albums marked compilation and reparented,
-	// others not). There is no file or network I/O in the loop, so the write
-	// transaction is brief.
+	// half-merged library. There is no file or network I/O in the loop, so the
+	// write transaction is brief.
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 
-	// Find albums with tracks from multiple artists that aren't already marked as compilations.
-	rows, err := tx.QueryContext(ctx, `
-SELECT al.id, al.title, al.year
-FROM music_albums al
-WHERE al.library_id = ?
-  AND al.is_compilation = 0
-  AND (SELECT COUNT(DISTINCT t.artist_id) FROM music_tracks t WHERE t.album_id = al.id) > 1
-`, libraryID)
+	clusters, err := compilationClusters(ctx, tx, libraryID)
 	if err != nil {
-		return fmt.Errorf("find multi-artist albums: %w", err)
+		return fmt.Errorf("find compilations: %w", err)
 	}
-
-	type albumInfo struct {
-		id    int64
-		title string
-		year  int
-	}
-	var candidates []albumInfo
-	for rows.Next() {
-		var a albumInfo
-		if err := rows.Scan(&a.id, &a.title, &a.year); err != nil {
-			rows.Close()
-			return err
-		}
-		candidates = append(candidates, a)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return err
-	}
-	// Close before issuing writes: the transaction holds a single connection.
-	rows.Close()
-
-	for _, a := range candidates {
+	var promoted, albums, tracks, skipped int
+	for _, c := range clusters {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		default:
 		}
-
-		// Per-artist track distribution for this album. A zero total means the album's
-		// tracks were already merged into another variant earlier in this loop. A single
-		// artist holding a strict majority means the multi-artist signal is mis-tagged or
-		// outlier tracks (e.g. an album of untagged "Unknown Artist" tracks plus one stray
-		// from another folder), not a genuine various-artists compilation -- leave it under
-		// its own artist. A true compilation has no dominant artist.
-		artistRows, err := tx.QueryContext(ctx,
-			"SELECT COUNT(*) FROM music_tracks WHERE album_id = ? GROUP BY artist_id", a.id)
-		if err != nil {
-			return err
-		}
-		total, maxByArtist := 0, 0
-		for artistRows.Next() {
-			var cnt int
-			if err := artistRows.Scan(&cnt); err != nil {
-				artistRows.Close()
-				return err
-			}
-			total += cnt
-			if cnt > maxByArtist {
-				maxByArtist = cnt
-			}
-		}
-		if err := artistRows.Err(); err != nil {
-			artistRows.Close()
-			return err
-		}
-		artistRows.Close()
-		if total == 0 || maxByArtist*2 > total {
+		if !c.noMajority() {
+			skipped++
 			continue
 		}
-
-		vaID, err := ensureArtist(ctx, tx, libraryID, "Various Artists")
+		target, err := promoteToVA(ctx, tx, libraryID, c.lead(), c.title, c.year)
 		if err != nil {
 			return err
 		}
+		if err := mergeAlbumsInto(ctx, tx, target, c.ids); err != nil {
+			return fmt.Errorf("merge album variants: %w", err)
+		}
+		promoted++
+		albums += len(c.ids)
+		tracks += c.total
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if promoted > 0 {
+		slog.Info("scan: compilations promoted", "library_id", libraryID,
+			"clusters", promoted, "albums", albums, "tracks", tracks, "skipped_majority", skipped)
+	}
+	return nil
+}
 
-		// music_albums has UNIQUE(library_id, artist_id, title, year), so at most one
-		// Various Artists album can exist for this title+year. If one already does,
-		// reparenting this candidate to VA would collide on that key. Resolve a
-		// collision-free canonical target: reuse the existing VA album when it holds
-		// tracks, or drop it when it is an empty orphan (a stale shell left by a prior
-		// promotion whose tracks later moved) so the candidate -- which carries the
-		// match/art -- is promoted in its place.
-		target := a.id
-		var existingVAID int64
-		var existingVATracks int
-		err = tx.QueryRowContext(ctx, `
+// albumCluster is one compilation candidate: albums of one title+year whose
+// files share an album folder.
+type albumCluster struct {
+	title    string
+	year     int
+	ids      []int64       // member album ids, ascending
+	count    map[int64]int // member album id -> its track count
+	byArtist map[int64]int // track artist id -> tracks across the cluster
+	total    int
+}
+
+// noMajority reports whether no single track artist holds more than half the
+// cluster's tracks — the mark of a various-artists album.
+func (c albumCluster) noMajority() bool {
+	most := 0
+	for _, n := range c.byArtist {
+		most = max(most, n)
+	}
+	return c.total > 0 && most*2 <= c.total
+}
+
+// lead is the member the cluster is promoted onto: the one holding the most
+// tracks (the likeliest to carry the release's match and art), the lowest id
+// on a tie.
+func (c albumCluster) lead() int64 {
+	lead := c.ids[0]
+	for _, id := range c.ids[1:] {
+		if c.count[id] > c.count[lead] {
+			lead = id
+		}
+	}
+	return lead
+}
+
+// compilationClusters groups a library's non-compilation albums by title+year
+// and, within a group, links the albums whose files share an album folder
+// (transitively: an artist with tracks on CD 1 and CD 2 joins both). Only
+// clusters whose tracks are by two or more artists are returned, ordered by
+// their first album id so a run is deterministic.
+//
+// Two kinds of album never join another: the "Unknown Album" placeholder
+// (loose untagged tracks that share a folder are not a compilation, though a
+// single such row holding several artists is judged on its own as before),
+// and albums already marked compilation — a VA album spanning several
+// artists' folders (a tagged "Essentials" series) would otherwise link each
+// artist's own album of that title into one cluster.
+func compilationClusters(ctx context.Context, tx *sql.Tx, libraryID int64) ([]albumCluster, error) {
+	type albumRow struct {
+		id    int64
+		title string
+		year  int
+	}
+	type groupKey struct {
+		title string
+		year  int
+		id    int64 // non-zero only for a placeholder title, which never groups
+	}
+	groups := map[groupKey][]albumRow{}
+	rows, err := tx.QueryContext(ctx, `
+SELECT id, trim(title), lower(trim(title)), year FROM music_albums
+WHERE library_id = ? AND COALESCE(is_compilation, 0) = 0
+ORDER BY id`, libraryID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var a albumRow
+		var k groupKey
+		if err := rows.Scan(&a.id, &a.title, &k.title, &a.year); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		k.year = a.year
+		if k.title == "unknown album" {
+			k.id = a.id
+		}
+		groups[k] = append(groups[k], a)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	// Track counts per album and track artist, for the whole library in one read.
+	perAlbum := map[int64]map[int64]int{}
+	rows, err = tx.QueryContext(ctx, `
+SELECT album_id, artist_id, COUNT(*) FROM music_tracks
+WHERE library_id = ? GROUP BY album_id, artist_id`, libraryID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var album, artist int64
+		var n int
+		if err := rows.Scan(&album, &artist, &n); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if perAlbum[album] == nil {
+			perAlbum[album] = map[int64]int{}
+		}
+		perAlbum[album][artist] = n
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	var out []albumCluster
+	for _, members := range groups {
+		// parent links the albums of one group that share a folder.
+		parent := make([]int, len(members))
+		for i := range parent {
+			parent[i] = i
+		}
+		var find func(int) int
+		find = func(i int) int {
+			for parent[i] != i {
+				parent[i] = parent[parent[i]]
+				i = parent[i]
+			}
+			return i
+		}
+		if len(members) > 1 {
+			byDir := map[string]int{}
+			for i, a := range members {
+				dirs, err := albumTrackDirs(ctx, tx, []int64{a.id})
+				if err != nil {
+					return nil, err
+				}
+				for d := range dirs {
+					if j, ok := byDir[d]; ok {
+						parent[find(i)] = find(j)
+					} else {
+						byDir[d] = i
+					}
+				}
+			}
+		}
+		byRoot := map[int]*albumCluster{}
+		var order []int
+		for i, a := range members {
+			r := find(i)
+			c := byRoot[r]
+			if c == nil {
+				c = &albumCluster{title: a.title, year: a.year, count: map[int64]int{}, byArtist: map[int64]int{}}
+				byRoot[r] = c
+				order = append(order, r)
+			}
+			c.ids = append(c.ids, a.id)
+			for artist, n := range perAlbum[a.id] {
+				c.byArtist[artist] += n
+				c.count[a.id] += n
+				c.total += n
+			}
+		}
+		for _, r := range order {
+			if c := byRoot[r]; len(c.byArtist) > 1 {
+				out = append(out, *c)
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ids[0] < out[j].ids[0] })
+	return out, nil
+}
+
+// promoteToVA makes album lead a Various Artists compilation and returns the
+// album the cluster now belongs to: lead itself, or the existing Various
+// Artists album of the same title+year.
+//
+// music_albums has UNIQUE(library_id, artist_id, title, year), so at most one
+// Various Artists album can exist for a title+year, and reparenting lead to VA
+// would collide with it. So: reuse the existing VA album when it holds tracks,
+// or drop it when it is an empty orphan (a stale shell left by a prior
+// promotion whose tracks later moved) so lead — which carries the match/art —
+// is promoted in its place.
+func promoteToVA(ctx context.Context, tx *sql.Tx, libraryID, lead int64, title string, year int) (int64, error) {
+	vaID, err := ensureArtist(ctx, tx, libraryID, "Various Artists")
+	if err != nil {
+		return 0, err
+	}
+	target := lead
+	var existingVAID int64
+	var existingVATracks int
+	err = tx.QueryRowContext(ctx, `
 SELECT al.id, (SELECT COUNT(*) FROM music_tracks t WHERE t.album_id = al.id)
 FROM music_albums al
 WHERE al.library_id = ? AND al.artist_id = ? AND lower(al.title) = lower(?) AND al.year = ? AND al.id <> ?
 LIMIT 1
-`, libraryID, vaID, strings.TrimSpace(a.title), a.year, a.id).Scan(&existingVAID, &existingVATracks)
-		switch {
-		case err == sql.ErrNoRows:
-			// No conflicting VA album -- promote the candidate below.
-		case err != nil:
-			return err
-		case existingVATracks > 0:
-			target = existingVAID
-		default:
-			// Empty orphan VA shell -- delete it so the candidate can be promoted.
-			if _, err := tx.ExecContext(ctx, "DELETE FROM music_albums WHERE id = ?", existingVAID); err != nil {
-				return err
-			}
-		}
-
-		if target == a.id {
-			if _, err := tx.ExecContext(ctx, `
-UPDATE music_albums SET is_compilation = 1, artist_id = ?, album_artist_id = ? WHERE id = ?
-`, vaID, vaID, a.id); err != nil {
-				return fmt.Errorf("mark compilation: %w", err)
-			}
-		} else if _, err := tx.ExecContext(ctx, `
-UPDATE music_albums SET is_compilation = 1, album_artist_id = ? WHERE id = ?
-`, vaID, target); err != nil {
-			return fmt.Errorf("mark compilation: %w", err)
-		}
-
-		// Merge other album records with the same title+year onto the target
-		// (BUG-03 fix) -- but only co-located ones. The variants this merge
-		// consolidates are per-artist fragment rows of one physical album
-		// folder (tracks whose missing album-artist tag keyed them under
-		// their own track artist), so their files live in the compilation's
-		// own directory. A genuinely distinct album that merely shares the
-		// title+year (an artist's own "Live" next to a VA "Live"
-		// compilation) lives elsewhere on disk and must not be absorbed.
-		// Safe to run now because all tracks are already inserted -- no more
-		// files will create new variants.
-		refIDs := []int64{a.id}
-		if target != a.id {
-			refIDs = append(refIDs, target)
-		}
-		refDirs, err := albumTrackDirs(ctx, tx, refIDs)
-		if err != nil {
-			return fmt.Errorf("merge album variants: %w", err)
-		}
-		sibRows, err := tx.QueryContext(ctx, `
-SELECT id FROM music_albums
-WHERE library_id = ? AND lower(title) = lower(?) AND year = ? AND id NOT IN (?, ?)
-`, libraryID, strings.TrimSpace(a.title), a.year, a.id, target)
-		if err != nil {
-			return fmt.Errorf("merge album variants: %w", err)
-		}
-		var siblings []int64
-		for sibRows.Next() {
-			var id int64
-			if err := sibRows.Scan(&id); err != nil {
-				sibRows.Close()
-				return err
-			}
-			siblings = append(siblings, id)
-		}
-		if err := sibRows.Err(); err != nil {
-			sibRows.Close()
-			return err
-		}
-		sibRows.Close()
-
-		mergeIDs := make([]int64, 0, len(siblings)+1)
-		if target != a.id {
-			// The candidate itself is definitionally part of the compilation.
-			mergeIDs = append(mergeIDs, a.id)
-		}
-		for _, sib := range siblings {
-			sibDirs, err := albumTrackDirs(ctx, tx, []int64{sib})
-			if err != nil {
-				return fmt.Errorf("merge album variants: %w", err)
-			}
-			for d := range sibDirs {
-				if refDirs[d] {
-					mergeIDs = append(mergeIDs, sib)
-					break
-				}
-			}
-		}
-		if len(mergeIDs) > 0 {
-			ph := strings.TrimSuffix(strings.Repeat("?,", len(mergeIDs)), ",")
-			args := make([]any, 0, len(mergeIDs)+1)
-			args = append(args, target)
-			for _, id := range mergeIDs {
-				args = append(args, id)
-			}
-			if _, err := tx.ExecContext(ctx,
-				"UPDATE music_tracks SET album_id = ? WHERE album_id IN ("+ph+")", args...); err != nil {
-				return fmt.Errorf("merge album variants: %w", err)
-			}
+`, libraryID, vaID, strings.TrimSpace(title), year, lead).Scan(&existingVAID, &existingVATracks)
+	switch {
+	case err == sql.ErrNoRows:
+		// No conflicting VA album -- promote lead below.
+	case err != nil:
+		return 0, err
+	case existingVATracks > 0:
+		target = existingVAID
+	default:
+		if _, err := tx.ExecContext(ctx, "DELETE FROM music_albums WHERE id = ?", existingVAID); err != nil {
+			return 0, err
 		}
 	}
 
-	return tx.Commit()
+	if target == lead {
+		if _, err := tx.ExecContext(ctx, `
+UPDATE music_albums SET is_compilation = 1, artist_id = ?, album_artist_id = ? WHERE id = ?
+`, vaID, vaID, lead); err != nil {
+			return 0, fmt.Errorf("mark compilation: %w", err)
+		}
+	} else if _, err := tx.ExecContext(ctx, `
+UPDATE music_albums SET is_compilation = 1, album_artist_id = ? WHERE id = ?
+`, vaID, target); err != nil {
+		return 0, fmt.Errorf("mark compilation: %w", err)
+	}
+	return target, nil
+}
+
+// mergeAlbumsInto moves every track of the given albums onto target, and their
+// play history with them. The emptied rows are left for cleanupEmptyAlbums, and
+// play_history.album_id is ON DELETE CASCADE: without the second UPDATE the
+// cleanup would delete every play of the merged tracks.
+func mergeAlbumsInto(ctx context.Context, tx *sql.Tx, target int64, ids []int64) error {
+	args := []any{target}
+	for _, id := range ids {
+		if id != target {
+			args = append(args, id)
+		}
+	}
+	if len(args) == 1 {
+		return nil
+	}
+	in := "(" + strings.TrimSuffix(strings.Repeat("?,", len(args)-1), ",") + ")"
+	if _, err := tx.ExecContext(ctx, "UPDATE music_tracks SET album_id = ? WHERE album_id IN "+in, args...); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE play_history SET album_id = ? WHERE album_id IN "+in, args...)
+	return err
 }
 
 // discDirPattern matches disc-split subfolders so a multi-part album's tracks
@@ -603,11 +699,18 @@ func albumDirKey(absPath string) string {
 }
 
 // albumTrackDirs returns the set of albumDirKey values across all tracks of
-// the given albums.
+// the given albums, each taken from where the file was before Hespera first
+// tidied it (the earliest organize_moves record), else where it is. Tidy names
+// files a fragment under its own artist's folder, so the current folder would
+// say a compilation's pieces were never together; Hespera's own moves must not
+// change which album a track belongs to.
 func albumTrackDirs(ctx context.Context, tx *sql.Tx, albumIDs []int64) (map[string]bool, error) {
 	dirs := make(map[string]bool)
 	for _, id := range albumIDs {
-		rows, err := tx.QueryContext(ctx, "SELECT abs_path FROM music_tracks WHERE album_id = ?", id)
+		rows, err := tx.QueryContext(ctx, `
+SELECT COALESCE((SELECT m.old_path FROM organize_moves m
+                 WHERE m.tbl = 'music_tracks' AND m.row_id = t.id ORDER BY m.id LIMIT 1), t.abs_path)
+FROM music_tracks t WHERE t.album_id = ?`, id)
 		if err != nil {
 			return nil, err
 		}

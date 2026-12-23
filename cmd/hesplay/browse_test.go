@@ -143,3 +143,54 @@ func TestBrowseIDValidation(t *testing.T) {
 		}
 	}
 }
+
+// fakeCatalog serves a two-artist catalog; list, when non-nil, is what
+// /music/browse-artists answers, and nil makes it 404 like an old server.
+func fakeCatalog(t *testing.T, list []int64) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/music/queue", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"tracks":[{"id":1,"artistId":10,"artist":"Blondie"},{"id":2,"artistId":20,"artist":"Guest Singer"}]}`))
+	})
+	if list != nil {
+		mux.HandleFunc("/music/browse-artists", func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewEncoder(w).Encode(map[string][]int64{"artistIds": list})
+		})
+	}
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func artistNames(bi *browseIndex) []string {
+	var out []string
+	for _, a := range bi.byLetter("") {
+		out = append(out, a.Name)
+	}
+	return out
+}
+
+// The server's list decides who is browsable: an artist heard only on a
+// compilation (Guest Singer) is left off, as on the web Artists tab.
+func TestBrowseKeepsOnlyListedArtists(t *testing.T) {
+	srv := fakeCatalog(t, []int64{10})
+	bi := newBrowseIndex()
+	if err := bi.build(srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	if got := artistNames(bi); len(got) != 1 || got[0] != "Blondie" {
+		t.Fatalf("artists = %v, want [Blondie]", got)
+	}
+}
+
+// A server without the list (404) keeps every artist, as before it existed.
+func TestBrowseOldServerKeepsEveryone(t *testing.T) {
+	srv := fakeCatalog(t, nil)
+	bi := newBrowseIndex()
+	if err := bi.build(srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	if got := artistNames(bi); len(got) != 2 {
+		t.Fatalf("artists = %v, want both", got)
+	}
+}

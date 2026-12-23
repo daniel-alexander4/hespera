@@ -288,6 +288,8 @@ CREATE TABLE IF NOT EXISTS organize_moves (
   moved_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_organize_moves_batch ON organize_moves(batch);
+-- The scanner reads a track's pre-tidy folder (its first move) when it groups compilation pieces.
+CREATE INDEX IF NOT EXISTS idx_organize_moves_row ON organize_moves(tbl, row_id, id);
 
 CREATE TABLE IF NOT EXISTS movie_art (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

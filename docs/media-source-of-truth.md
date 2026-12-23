@@ -125,7 +125,17 @@ they only parse filenames/tags and probe streams. Matchers
   overwrites curated album fields), then upserts the track.
 - `finalizeCompilations` infers a compilation only when **no single track-artist
   holds a strict majority** of the album's tracks (so a mis-tagged single-artist
-  album with an outlier track is *not* promoted to "Various Artists"), and is
+  album with an outlier track is *not* promoted to "Various Artists"). It judges
+  **clusters**, not single rows (v0.87.3): a compilation whose tracks each carry
+  their own album-artist tag is one album row per artist, each holding one track
+  artist, so every non-compilation row with the same title and year whose tracks
+  share a folder (`albumDirKey`, disc folders folded) is judged together and the
+  pieces are merged into one Various Artists album, `play_history.album_id`
+  re-pointed first (it cascades on delete). A track's folder is the one it sat in
+  **before Hespera's Tidy names moved it** (its first `organize_moves.old_path`),
+  so a tidy that scattered the pieces does not keep them apart. "Unknown Album"
+  never groups, and existing compilations never join a cluster. Merged-away rows
+  lose their own match and art; the files are not moved. The step is
   **collision-safe**: when a `(Various Artists, title, year)` album already
   exists it merges into it (or drops it if it's an empty orphan, preserving the
   candidate's match/art) instead of a blind reparent that would hit the

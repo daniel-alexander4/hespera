@@ -52,6 +52,7 @@ func (h *Handler) Router() http.Handler {
 	mux.HandleFunc("/music/compilations", h.musicCompilations)
 	mux.HandleFunc("/music/player", h.musicPlayer)
 	mux.HandleFunc("/music/queue", h.musicQueue)
+	mux.HandleFunc("/music/browse-artists", h.musicBrowseArtists)
 	mux.HandleFunc("/music/playlists", h.musicPlaylists)
 	mux.HandleFunc("/music/playlist", h.musicPlaylistDetail)
 	mux.HandleFunc("/music/playlist/create", h.musicPlaylistCreate)

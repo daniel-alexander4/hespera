@@ -167,6 +167,49 @@ func formatPlayTimestamp(raw string) string {
 
 // --- Music Home ---
 
+// browseArtistWhere is who the Artists tab lists: an artist who is the album
+// artist of an album that is not a compilation. An artist heard only on
+// compilations is left out of the browse list and found by search, or from the
+// compilation itself. The one owner of that rule: musicHome and
+// musicBrowseArtists (hesplay's Artists screen) both read it.
+const browseArtistWhere = `
+FROM music_artists a
+WHERE a.library_id=?
+  AND EXISTS (SELECT 1 FROM music_albums al WHERE al.album_artist_id=a.id AND COALESCE(al.is_compilation,0)=0)`
+
+// musicBrowseArtists answers the ids of the artists the Artists tab lists, for
+// the same music library (resolveMusicLibraryID): {"artistIds":[…]}. hesplay
+// builds its A-Z screen from the whole catalog's track artists and keeps only
+// these, so the remote and the web browse the same artists.
+func (h *Handler) musicBrowseArtists(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	rows, err := h.db.QueryContext(r.Context(), "SELECT a.id "+browseArtistWhere+" ORDER BY a.id", h.resolveMusicLibraryID(r))
+	if err != nil {
+		httpError(w, 500, "internal server error", "list browse artists failed", "handler", "musicBrowseArtists", "err", err)
+		return
+	}
+	defer rows.Close()
+	ids := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			httpError(w, 500, "internal server error", "list browse artists failed", "handler", "musicBrowseArtists", "err", err)
+			return
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		httpError(w, 500, "internal server error", "list browse artists failed", "handler", "musicBrowseArtists", "err", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		ArtistIDs []int64 `json:"artistIds"`
+	}{ids})
+}
+
 func (h *Handler) musicHome(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -182,12 +225,10 @@ func (h *Handler) musicHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Artists (paginated — this tab is the primary artist browse). The artist
-	// EXISTS-an-album predicate is shared by the COUNT and the page query.
-	const artistWhere = `
-FROM music_artists a
-WHERE a.library_id=?
-  AND EXISTS (SELECT 1 FROM music_albums al WHERE al.album_artist_id=a.id AND COALESCE(al.is_compilation,0)=0)`
+	// Artists (paginated — this tab is the primary artist browse). The
+	// browseArtistWhere predicate is shared by the COUNT, the page query and
+	// /music/browse-artists.
+	artistWhere := browseArtistWhere
 	artistArgs := []any{libraryID}
 
 	var artistTotal int

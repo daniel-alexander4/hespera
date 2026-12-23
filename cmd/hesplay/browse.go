@@ -1,8 +1,9 @@
 // browse.go — the remote's A-Z library browser.
 //
 // Hespera has no browse API: /music, /music/albums, /music/artist/{id} and
-// /music/album/{id} are all HTML, and the only machine-readable music surfaces
-// are /search, /music/playlists and /music/queue. /search cannot stand in for an
+// /music/album/{id} are all HTML, and the machine-readable music surfaces are
+// /search, /music/playlists, /music/queue and /music/browse-artists (which
+// artists the Artists tab lists — ids only, read to filter, never to build). /search cannot stand in for an
 // A-Z index either — it needs two characters minimum, caps at 50 rows a section,
 // and its rows carry no ids at all.
 //
@@ -19,6 +20,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -58,6 +60,8 @@ type browseIndex struct {
 	base       string    // the server the cache was built from
 	built      time.Time // zero = never
 	refreshing bool      // a background rebuild is in flight
+	// warnedOldServer: the "no artist list" warning was printed once already.
+	warnedOldServer bool
 }
 
 func newBrowseIndex() *browseIndex {
@@ -157,9 +161,13 @@ func (bi *browseIndex) build(base string) error {
 		return fmt.Errorf("reading the library: %w", err)
 	}
 
+	keep, err := bi.browseArtists(base)
+	if err != nil {
+		return err
+	}
 	seen := make(map[int64]string, 1024)
 	for _, t := range q.Tracks {
-		if t.ArtistID > 0 && t.Artist != "" {
+		if t.ArtistID > 0 && t.Artist != "" && (keep == nil || keep[t.ArtistID]) {
 			seen[t.ArtistID] = t.Artist
 		}
 	}
@@ -187,6 +195,47 @@ func (bi *browseIndex) build(base string) error {
 	bi.artists, bi.letters, bi.base, bi.built = artists, letters, base, time.Now()
 	bi.mu.Unlock()
 	return nil
+}
+
+// browseArtists reads which artists the server's own Artists tab lists
+// (/music/browse-artists): the album artists of albums that are not
+// compilations, so an artist heard only on a compilation is left off the A-Z
+// screen here too. A server older than that endpoint answers 404, and then
+// every artist is kept (nil), as before; that is said once on stderr.
+func (bi *browseIndex) browseArtists(base string) (map[int64]bool, error) {
+	resp, err := bi.http.Get(base + "/music/browse-artists")
+	if err != nil {
+		return nil, fmt.Errorf("reading the artist list: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusNotFound {
+		bi.mu.Lock()
+		warn := !bi.warnedOldServer
+		bi.warnedOldServer = true
+		bi.mu.Unlock()
+		if warn {
+			fmt.Fprintln(os.Stderr, "warn: the server has no artist list (/music/browse-artists, Hespera 0.87.3); the remote lists every artist, compilation-only ones included")
+		}
+		return nil, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("reading the artist list: server said %s", resp.Status)
+	}
+	body, err := readUpstream(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("reading the artist list: %w", err)
+	}
+	var list struct {
+		ArtistIDs []int64 `json:"artistIds"`
+	}
+	if err := json.Unmarshal(body, &list); err != nil {
+		return nil, fmt.Errorf("reading the artist list: %w", err)
+	}
+	keep := make(map[int64]bool, len(list.ArtistIDs))
+	for _, id := range list.ArtistIDs {
+		keep[id] = true
+	}
+	return keep, nil
 }
 
 func (bi *browseIndex) snapshot() ([]artistRef, []letterCount) {
