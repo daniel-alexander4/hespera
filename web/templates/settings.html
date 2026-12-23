@@ -760,6 +760,56 @@
   </div>
 </details>
 
+{{/* This screen: layout and size for this browser only (localStorage, read by
+     layout.html's boot script before the first paint; screen.js runs the
+     buttons and fills the facts). Buttons, not a select, so the remote walks
+     them. No name= anywhere: nothing here is a server setting, so the
+     settings-registry parity test has nothing to match. */}}
+<details class="settings-card" name="settings"{{if eq .Open "screen"}} open{{end}}>
+  <summary>
+    <h3>This screen</h3>
+    <p>Layout and size for this browser only</p>
+  </summary>
+  <div class="settings-card-body">
+  <div class="this-screen" id="this-screen">
+    <section class="this-screen-group">
+      <h4>Layout</h4>
+      <p class="form-help" data-screen="layout-status"></p>
+      <div class="this-screen-buttons" role="group" aria-label="Layout">
+        <button type="button" class="btn" data-screen-layout="auto" aria-pressed="false">Auto<span class="this-screen-mark"></span></button>
+        <button type="button" class="btn" data-screen-layout="desktop" aria-pressed="false">Desktop<span class="this-screen-mark"></span></button>
+        <button type="button" class="btn" data-screen-layout="large" aria-pressed="false">Large<span class="this-screen-mark"></span></button>
+        <button type="button" class="btn" data-screen-layout="tv" aria-pressed="false">TV<span class="this-screen-mark"></span></button>
+      </div>
+      <p class="form-help">Large is for a big monitor at arm's length. TV is for across the room: the remote's Back climbs to the page above, and links that leave Hespera are hidden.</p>
+    </section>
+    <section class="this-screen-group">
+      <h4>Size</h4>
+      <div class="this-screen-buttons" role="group" aria-label="Size">
+        <button type="button" class="btn" data-screen-size="-1">Smaller</button>
+        <span class="this-screen-size" data-screen="size">100%</span>
+        <button type="button" class="btn" data-screen-size="1">Bigger</button>
+        <button type="button" class="btn" data-screen-size="0">Reset</button>
+      </div>
+    </section>
+    <section class="this-screen-group">
+      <h4>What Hespera sees</h4>
+      <dl class="this-screen-facts">
+        <dt>Window</dt><dd data-screen="window"></dd>
+        <dt>Screen</dt><dd data-screen="screen"></dd>
+        <dt>Text size</dt><dd data-screen="text"></dd>
+        <dt>Detected layout</dt><dd data-screen="detected">checking…</dd>
+      </dl>
+      {{if .ScreenLocal}}
+      <h4>Screens on this computer</h4>
+      <ul class="this-screen-screens" data-screen="screens"><li>checking…</li></ul>
+      {{end}}
+      <p class="form-help">A kiosk browser that forgets its settings when it restarts can carry them in its start address, for example <code>?scale=tv&amp;size=120</code>.</p>
+    </section>
+  </div>
+  </div>
+</details>
+
 <details class="settings-card" name="settings"{{if eq .Open "about"}} open{{end}}>
   <summary>
     <h3>About</h3>

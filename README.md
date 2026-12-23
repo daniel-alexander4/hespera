@@ -254,9 +254,11 @@ the unit file, so run `sudo systemctl daemon-reload` before restarting. Not
 installing from the `.deb`? Copy `build/hespera@.service` to
 `/etc/systemd/system/` yourself — it's the same file.
 
-Devices then browse `http://<hostname>:8080`. Phones and laptops get the
-right UI scale automatically; a TV browser can pin the 10-foot scale once
-with `?scale=tv` (it persists per browser). On the server's own screen,
+Devices then browse `http://<hostname>:8080`. Each browser picks its own
+layout (Desktop, Large or TV) and text size under **Settings → This screen**,
+and remembers it. A kiosk browser that forgets its settings when it restarts
+can carry them in its start address instead, as in `?scale=tv&size=120`.
+On the server's own screen,
 **just launch Hespera from the app menu as usual** — when a running instance
 is detected (the service), the launcher *attaches*: it opens the same
 chromeless app window onto it instead of starting a second copy, and exits.

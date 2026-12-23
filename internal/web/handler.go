@@ -83,6 +83,9 @@ type Handler struct {
 	// lookup.
 	appMode        bool
 	displayClassAt func(ctx context.Context, x, y int) string
+	// displayList is the This screen card's list of connected screens
+	// (display.Displays), a field for the same reason.
+	displayList func(ctx context.Context) ([]display.Display, error)
 	// podcasts is the outbound fetcher for feeds and episode audio. A field so
 	// tests can stub it: this is the only subsystem that contacts a host the
 	// user supplied, so a test that reached the real one would make a live
@@ -379,6 +382,7 @@ func New(d Deps) (*Handler, error) {
 			return tmdb.NewClient(key).ValidateKey(ctx)
 		},
 		displayClassAt:   display.ClassAt,
+		displayList:      display.Displays,
 		powerOff:         systemctlPowerOff,
 		displayAvailable: display.Available,
 		displayOutputs:   display.Outputs,

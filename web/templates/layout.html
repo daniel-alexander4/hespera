@@ -19,12 +19,15 @@
   <script>
     (() => {
       try {
-        // Display scale: one UI, sized to the physical display the window sits
-        // on (html[data-scale] → root font-size; the whole UI is rem-based).
-        // The cached class applies instantly here (no scale flash); the
-        // auto-detect fetch below refreshes it. ?scale=desktop|large|tv pins a
-        // manual override, ?scale=auto returns to detection. ?couch=1/0 is the
-        // legacy alias for ?scale=tv / ?scale=auto.
+        // Display scale and size, per browser (Settings → This screen writes
+        // the same keys; screen.js detects in app mode). Applied here, before
+        // the first paint, so a page never flashes at the wrong size.
+        // html[data-scale] picks the layout (root font-size; the UI is
+        // rem-based) and --ui-size multiplies it. ?scale=desktop|large|tv pins
+        // the layout, ?scale=auto returns to detection (?couch=1/0 is the
+        // legacy alias), ?size=70…150 in steps of 10 sets the size (100
+        // resets): what a kiosk whose browser forgets its storage puts in its
+        // start address. A size outside that is ignored, never applied.
         const params = new URLSearchParams(location.search);
         let p = params.get('scale');
         const couch = params.get('couch'); // legacy alias
@@ -36,8 +39,16 @@
         } else if (p === 'auto') {
           localStorage.removeItem('iso_scale_manual');
         }
+        const okSize = (n) => Number.isInteger(n) && n >= 70 && n <= 150 && n % 10 === 0;
+        const q = params.get('size');
+        if (q !== null && okSize(Number(q))) {
+          if (Number(q) === 100) localStorage.removeItem('iso_scale_size');
+          else localStorage.setItem('iso_scale_size', String(Number(q)));
+        }
         const scale = localStorage.getItem('iso_scale');
         if (scale) document.documentElement.setAttribute('data-scale', scale);
+        const size = Number(localStorage.getItem('iso_scale_size'));
+        if (okSize(size) && size !== 100) document.documentElement.style.setProperty('--ui-size', String(size / 100));
       } catch (_) {}
     })();
   </script>
@@ -66,6 +77,7 @@
   <script src="{{staticv "/static/clock.js"}}" defer></script>
   <script src="{{staticv "/static/webcam.js"}}" defer></script>
   <script src="{{staticv "/static/about_health.js"}}" defer></script>
+  <script src="{{staticv "/static/screen.js"}}" defer></script>
   <script src="{{staticv "/static/photo_view.js"}}" defer></script>
   <script src="{{staticv "/static/photo_slideshow.js"}}" defer></script>
   <script src="{{staticv "/static/book_reader.js"}}" defer></script>
@@ -219,35 +231,6 @@
           btn.setAttribute('title', on ? 'Exit full screen' : 'Full screen');
         });
       });
-    })();
-
-    // Display-scale auto-detect: ask the server (same machine in app mode)
-    // which display this window sits on, by its physical size. Window-guarded;
-    // re-checks on turbo:load only when the window has moved to a different
-    // origin (dragged to another display). A manual ?scale= override pins the
-    // class and skips detection; server mode answers unknown and nothing
-    // changes. The boot script in <head> already applied the cached class, so
-    // this only ever *updates* — no flash on repeat loads.
-    (() => {
-      if (window.__hesperaScale) return;
-      window.__hesperaScale = true;
-      let lastOrigin = null;
-      const detect = async () => {
-        try {
-          if (localStorage.getItem('iso_scale_manual') === '1') return;
-          const key = window.screenX + ',' + window.screenY;
-          if (key === lastOrigin) return;
-          lastOrigin = key;
-          const res = await fetch('/display/scale?x=' + window.screenX + '&y=' + window.screenY);
-          if (!res.ok) return;
-          const { class: cls } = await res.json();
-          if (!cls) return; // unknown: keep whatever is cached
-          localStorage.setItem('iso_scale', cls);
-          document.documentElement.setAttribute('data-scale', cls);
-        } catch (_) {}
-      };
-      document.addEventListener('turbo:load', detect);
-      detect();
     })();
   </script>
 </body>

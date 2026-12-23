@@ -12,6 +12,7 @@ func (h *Handler) Router() http.Handler {
 	mux.HandleFunc("/shutdown", h.shutdown)
 	mux.HandleFunc("/poweroff", h.poweroff)
 	mux.HandleFunc("/display/scale", h.displayScale)
+	mux.HandleFunc("/display/screens", h.displayScreens)
 	mux.HandleFunc("/display/modes", h.displayModes)
 	mux.HandleFunc("/display/mode", h.displayModeApply)
 	mux.HandleFunc("/display/mode/confirm", h.displayModeConfirm)

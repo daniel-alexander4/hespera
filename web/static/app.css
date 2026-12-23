@@ -37,18 +37,29 @@
   --badge-warn-bg: #3a3320;    --badge-warn-fg: #f9e2af;
 }
 
+/* Display scale (html[data-scale]: desktop / large / tv, picked per browser on
+   Settings -> This screen, or detected from the physical size of the app
+   window's display — see /display/scale). One UI, rem-based throughout, so
+   the root font-size is the scale knob: desktop is 14px, large (27-45")
+   18px, tv (across the room) 31.2px, 30% over the former couch-mode 24px
+   (Dan, 2026-12-22: "way too small").
+   --ui-size is this browser's size step (0.7-1.5, set on <html> by the layout
+   boot script; 1 when unset) and multiplies every scale. --px-scale is what
+   the few sizes still written in px multiply by, as calc(Npx * var(--px-scale, 1)),
+   so card art and panels grow with the text instead of shrinking beside it:
+   the size step everywhere, and 1.3x more on the TV. A new px size that
+   matters at a distance takes the same calc, never a per-scale copy (a copy
+   would ignore the size step). */
 html {
-  font-size: 14px;
+  --px-scale: var(--ui-size, 1);
+  font-size: calc(14px * var(--ui-size, 1));
 }
-/* Auto display scale (html[data-scale], set by the layout boot script from the
-   window's display physical size — see /display/scale). One UI, rem-based
-   throughout, so the root font-size is the single scale knob: desktop <27" is
-   the 14px default above, large 27-45" reads comfortably at arm's-length-plus,
-   tv >45" is across-the-room: 31.2px, 30% over the former couch-mode 24px
-   (Dan, 2026-12-22: "way too small"). The few sizes still in px are scaled
-   to match at the end of this file (TV: everything 30% larger). */
-html[data-scale="large"] { font-size: 18px; }
-html[data-scale="tv"] { font-size: 31.2px; scroll-behavior: smooth; }
+html[data-scale="large"] { font-size: calc(18px * var(--ui-size, 1)); }
+html[data-scale="tv"] {
+  --px-scale: calc(1.3 * var(--ui-size, 1));
+  font-size: calc(31.2px * var(--ui-size, 1));
+  scroll-behavior: smooth;
+}
 /* Reset */
 *, *::before, *::after {
   box-sizing: border-box;
@@ -300,15 +311,16 @@ html.is-fullscreen [data-app-fullscreen] .fs-exit { display: flex; }
 .main {
   flex: 1;
   padding: 1.5rem;
-  max-width: 1200px;
+  max-width: calc(1200px * var(--ui-size, 1));
   width: 100%;
   margin: 0 auto;
 }
 /* Larger displays get a wider content column so carousels show more cards and
    grids more columns, instead of stranding half the width as dead space at the
-   10-foot / big-monitor scale. Capped under the viewport so it never overflows. */
-html[data-scale="large"] .main { max-width: 1600px; }
-html[data-scale="tv"] .main { max-width: 2600px; }
+   10-foot / big-monitor scale. Capped under the viewport so it never overflows.
+   The size step widens it with the text. */
+html[data-scale="large"] .main { max-width: calc(1600px * var(--ui-size, 1)); }
+html[data-scale="tv"] .main { max-width: calc(2600px * var(--ui-size, 1)); }
 
 /* Links to other sites, on the TV (couch.js's leavesHespera keeps the remote
    off them): a control that exists only to go out is hidden, a .not-tv block
@@ -392,7 +404,7 @@ html[data-scale="tv"] .breadcrumb { display: none; }
 /* Cards */
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(calc(220px * var(--px-scale, 1)), 1fr));
   gap: 1rem;
 }
 /* Home's Free Resources strip (home.html): set apart from the media cards by
@@ -615,7 +627,7 @@ html[data-scale="tv"] .breadcrumb { display: none; }
   border: 1px solid var(--border-default);
   border-radius: 10px;
   padding: 1.5rem;
-  max-width: 500px;
+  max-width: calc(500px * var(--px-scale, 1));
 }
 .form-group {
   margin-bottom: 1rem;
@@ -886,7 +898,7 @@ html.using-mouse .grid-pager-btn,
 /* Artist / album grids */
 .band-albums-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(calc(130px * var(--px-scale, 1)), 1fr));
   gap: 0.75rem;
 }
 .band-album-card {
@@ -913,7 +925,7 @@ html.using-mouse .grid-pager-btn,
      crops nothing) at a sane height (~405px), instead of a thin full-bleed
      strip that cropped most of the image away. */
   width: 100%;
-  max-width: 720px;
+  max-width: calc(720px * var(--px-scale, 1));
   aspect-ratio: 16 / 9;
   background-size: cover;
   background-position: center;
@@ -1034,8 +1046,8 @@ html.using-mouse .grid-pager-btn,
   font-weight: 700;
 }
 .artist-thumb-ph.big {
-  width: 120px;
-  height: 120px;
+  width: calc(120px * var(--px-scale, 1));
+  height: calc(120px * var(--px-scale, 1));
   font-size: 3rem;
   border-radius: 8px;
 }
@@ -1087,8 +1099,8 @@ html.using-mouse .grid-pager-btn,
 .home-carousel-row::-webkit-scrollbar { display: none; }
 .home-carousel-row > .band-album-card {
   scroll-snap-align: start;
-  min-width: 130px;
-  max-width: 160px;
+  min-width: calc(130px * var(--px-scale, 1));
+  max-width: calc(160px * var(--px-scale, 1));
   flex-shrink: 0;
 }
 
@@ -1134,8 +1146,8 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   flex-shrink: 0;
 }
 .artist-header-img {
-  width: 160px;
-  height: 160px;
+  width: calc(160px * var(--px-scale, 1));
+  height: calc(160px * var(--px-scale, 1));
   object-fit: cover;
   border-radius: 8px;
 }
@@ -1238,13 +1250,13 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
 /* Album detail */
 .album {
   display: grid;
-  grid-template-columns: 280px 1fr;
+  grid-template-columns: calc(280px * var(--px-scale, 1)) 1fr;
   gap: 1.5rem;
   margin-bottom: 2rem;
 }
 .album-art-wrap { text-align: center; }
 .album-art-img {
-  width: 280px;
+  width: calc(280px * var(--px-scale, 1));
   border-radius: 8px;
   display: block;
 }
@@ -1578,7 +1590,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
 .media-scrubber {
   position: relative;
   flex: 1;
-  height: 14px;
+  height: calc(14px * var(--px-scale, 1));
   display: flex;
   align-items: center;
   cursor: pointer;
@@ -1588,7 +1600,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   content: "";
   position: absolute;
   left: 0; right: 0;
-  height: 5px;
+  height: calc(5px * var(--px-scale, 1));
   border-radius: 3px;
   background: var(--surface-card);
 }
@@ -1596,7 +1608,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   position: absolute;
   left: 0;
   width: 0;
-  height: 5px;
+  height: calc(5px * var(--px-scale, 1));
   border-radius: 3px;
   background: var(--accent);
   pointer-events: none;
@@ -1608,8 +1620,8 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  width: 2px;
-  height: 9px;
+  width: calc(2px * var(--px-scale, 1));
+  height: calc(9px * var(--px-scale, 1));
   background: var(--text-soft);
   border-radius: 1px;
 }
@@ -1617,7 +1629,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  height: 5px;
+  height: calc(5px * var(--px-scale, 1));
   background: var(--badge-warn-fg);
   opacity: 0.55;
   border-radius: 3px;
@@ -1676,9 +1688,9 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
 .media-scrubber-thumb {
   position: absolute;
   left: 0;
-  width: 13px;
-  height: 13px;
-  margin-left: -6px;
+  width: calc(13px * var(--px-scale, 1));
+  height: calc(13px * var(--px-scale, 1));
+  margin-left: calc(-6px * var(--px-scale, 1));
   border-radius: 50%;
   background: var(--accent);
   pointer-events: none;
@@ -1697,7 +1709,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
 }
 /* Volume slider in the transport row (native <video controls> is dropped). */
 .tv-volume {
-  width: 80px;
+  width: calc(80px * var(--px-scale, 1));
   accent-color: var(--accent);
   cursor: pointer;
   vertical-align: middle;
@@ -1708,7 +1720,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
      window, sitting on a themed card so it reads cleanly over any cover art. */
   min-height: 7rem;
   width: 100%;
-  max-width: 900px;
+  max-width: calc(900px * var(--px-scale, 1));
   margin: 0 auto;
   text-align: center;
   padding: 1.75rem 1.5rem;
@@ -1991,7 +2003,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   border: 1px solid var(--border-default);
   border-radius: 10px;
   padding: 1.25rem;
-  max-width: 600px;
+  max-width: calc(600px * var(--px-scale, 1));
   width: 90%;
   max-height: 80vh;
   overflow-y: auto;
@@ -2000,7 +2012,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
 /* Global search palette — the "/" jump-to (search.js). Rides the
    playlist-modal overlay; panel pinned near the top so results grow down. */
 .search-modal { align-items: flex-start; padding-top: 10vh; }
-.search-panel { max-width: 560px; }
+.search-panel { max-width: calc(560px * var(--px-scale, 1)); }
 .search-head { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 0.5rem; }
 #search-input {
   flex: 1;
@@ -2244,10 +2256,10 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
 }
 .tv-episode-progress {
   margin-top: 0.35rem;
-  height: 4px;
+  height: calc(4px * var(--px-scale, 1));
   background: var(--surface-panel);
   border-radius: 2px;
-  max-width: 200px;
+  max-width: calc(200px * var(--px-scale, 1));
 }
 .tv-episode-progress-bar {
   height: 100%;
@@ -2297,7 +2309,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
 .extras-resume {
   display: inline-block;
   width: 4rem;
-  height: 4px;
+  height: calc(4px * var(--px-scale, 1));
   background: var(--surface-panel);
   border-radius: 2px;
   overflow: hidden;
@@ -2610,7 +2622,7 @@ html.is-fullscreen .tv-player-video-wrap .tv-video.aspect-fix {
 }
 .tv-match-tmdb-input {
   width: 100%;
-  min-width: 200px;
+  min-width: calc(200px * var(--px-scale, 1));
 }
 .tv-match-search-results {
   display: none;
@@ -2743,7 +2755,7 @@ code {
   margin-top: 0.6rem;
 }
 .movie-art-poster-preview {
-  width: 110px;
+  width: calc(110px * var(--px-scale, 1));
   height: auto;
   border-radius: 6px;
   flex-shrink: 0;
@@ -2798,7 +2810,7 @@ code {
    a non-existent var(--text) and was invisible outright.) */
 .era-tick--minor { height: 5px; }
 .era-tick--mid { height: 7px; }
-.era-tick--major { height: 10px; }
+.era-tick--major { height: calc(10px * var(--px-scale, 1)); }
 .era-tick-label {
   position: absolute; bottom: 4px; transform: translateX(-50%); z-index: 3;
   font-size: 0.76rem; font-weight: 700; color: var(--page-fg); font-variant-numeric: tabular-nums;
@@ -3018,8 +3030,8 @@ code {
    these boxes size the image rather than a known-dimension thumbnail. */
 .podcast-subscribe { margin-bottom: 1.5rem; }
 .podcast-header { display: flex; gap: 1.25rem; align-items: flex-start; flex-wrap: wrap; margin-bottom: 1.5rem; }
-.podcast-cover { width: 180px; height: 180px; object-fit: cover; border-radius: 10px; background: var(--surface-1); }
-.podcast-headmeta { flex: 1 1 320px; min-width: 0; }
+.podcast-cover { width: calc(180px * var(--px-scale, 1)); height: calc(180px * var(--px-scale, 1)); object-fit: cover; border-radius: 10px; background: var(--surface-1); }
+.podcast-headmeta { flex: 1 1 calc(320px * var(--px-scale, 1)); min-width: 0; }
 .podcast-author { color: var(--text-muted); margin: 0 0 0.5rem; }
 .podcast-desc { color: var(--text-muted); margin: 0 0 0.9rem; max-width: 70ch; }
 .podcast-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
@@ -3051,8 +3063,8 @@ code {
    these boxes size the image themselves rather than a known-dimension thumb. */
 .podcast-subscribe { margin-bottom: 1.5rem; }
 .podcast-header { display: flex; gap: 1.25rem; align-items: flex-start; flex-wrap: wrap; margin-bottom: 1.5rem; }
-.podcast-cover { width: 180px; height: 180px; object-fit: cover; border-radius: 10px; background: var(--surface-raised); }
-.podcast-headmeta { flex: 1 1 320px; min-width: 0; }
+.podcast-cover { width: calc(180px * var(--px-scale, 1)); height: calc(180px * var(--px-scale, 1)); object-fit: cover; border-radius: 10px; background: var(--surface-raised); }
+.podcast-headmeta { flex: 1 1 calc(320px * var(--px-scale, 1)); min-width: 0; }
 .podcast-author { color: var(--text-muted); margin: 0 0 0.5rem; }
 .podcast-desc { color: var(--text-muted); margin: 0 0 0.9rem; max-width: 70ch; }
 .podcast-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
@@ -3342,36 +3354,6 @@ code {
   flex: 1;
 }
 
-/* TV: everything 30% larger (Dan, 2026-12-22). The root font-size above scales
-   every rem; these are the sizes still written in px, each 1.3x its rule
-   above, so card art and panels grow with the text rather than shrinking
-   beside it. A new px size that matters on the TV belongs here too. */
-html[data-scale="tv"] .card-grid { grid-template-columns: repeat(auto-fill, minmax(286px, 1fr)); }
-html[data-scale="tv"] .band-albums-grid { grid-template-columns: repeat(auto-fill, minmax(169px, 1fr)); }
-html[data-scale="tv"] .home-carousel-row > .band-album-card { min-width: 169px; max-width: 208px; }
-html[data-scale="tv"] .form-card { max-width: 650px; }
-html[data-scale="tv"] .tv-backdrop { max-width: 936px; }
-html[data-scale="tv"] .artist-thumb-ph.big { width: 156px; height: 156px; }
-html[data-scale="tv"] .artist-header-img { width: 208px; height: 208px; }
-html[data-scale="tv"] .album { grid-template-columns: 364px 1fr; }
-html[data-scale="tv"] .album-art-img { width: 364px; }
-html[data-scale="tv"] .media-scrubber { height: 18px; }
-html[data-scale="tv"] .media-scrubber::before,
-html[data-scale="tv"] .media-scrubber-fill,
-html[data-scale="tv"] .media-scrub-seg { height: 6.5px; }
-html[data-scale="tv"] .media-scrub-tick { width: 2.6px; height: 12px; }
-html[data-scale="tv"] .media-scrubber-thumb { width: 17px; height: 17px; }
-html[data-scale="tv"] .tv-volume { width: 104px; }
-html[data-scale="tv"] .player-shell-karaoke { max-width: 1170px; }
-html[data-scale="tv"] .playlist-panel { max-width: 780px; }
-html[data-scale="tv"] .search-panel { max-width: 728px; }
-html[data-scale="tv"] .tv-episode-progress { height: 5px; max-width: 260px; }
-html[data-scale="tv"] .extras-resume { height: 5px; }
-html[data-scale="tv"] .tv-match-tmdb-input { min-width: 260px; }
-html[data-scale="tv"] .movie-art-poster-preview { width: 143px; }
-html[data-scale="tv"] .era-tick--major { height: 13px; }
-html[data-scale="tv"] .podcast-cover { width: 234px; height: 234px; }
-html[data-scale="tv"] .podcast-headmeta { flex: 1 1 416px; }
 /* A TV under 1600 CSS px wide (a 720p set, or 4K at 3x) has no room for the
    players' button rows at that size: at 1280 wide the music transport ran off
    the right edge and the TV player's Next episode button sat under the clock.
@@ -3381,3 +3363,18 @@ html[data-scale="tv"] .podcast-headmeta { flex: 1 1 416px; }
   html[data-scale="tv"] .media-overlay { zoom: 1; }
   html[data-scale="tv"] .player-controls .btn { padding-left: 0.75rem; padding-right: 0.75rem; }
 }
+
+/* Settings -> This screen: per-browser layout and size. Plain buttons in rows,
+   so the remote walks them like any other button; the pressed one is lit. */
+.this-screen-group { margin-top: 1rem; }
+.this-screen-group:first-child { margin-top: 0; }
+.this-screen-group h4 { margin: 0 0 0.4rem; }
+.this-screen-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.4rem 0; }
+.this-screen-buttons .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.this-screen-mark { margin-left: 0.4rem; font-size: 0.8em; opacity: 0.85; }
+.this-screen-mark:empty { display: none; }
+.this-screen-size { min-width: 4rem; text-align: center; font-variant-numeric: tabular-nums; }
+.this-screen-facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; margin: 0.4rem 0; }
+.this-screen-facts dt { color: var(--text-muted); }
+.this-screen-facts dd { margin: 0; }
+.this-screen-screens { margin: 0.4rem 0 0.4rem 1.2rem; }

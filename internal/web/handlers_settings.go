@@ -115,6 +115,7 @@ func (h *Handler) settings(w http.ResponseWriter, r *http.Request) {
 			"Degraded":                h.integrityStatusCounts(ctx, "degraded"),
 			"Jobs":                    jobList,
 			"Open":                    r.URL.Query().Get("open"),
+			"ScreenLocal":             isLoopbackRequest(r),
 			"Saved":                   r.URL.Query().Get("saved"),
 			"Valid":                   r.URL.Query().Get("valid"),
 		})

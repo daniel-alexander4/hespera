@@ -3,7 +3,9 @@ package web
 import (
 	"context"
 	"log/slog"
+	"math"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -11,12 +13,15 @@ import (
 	"hespera/internal/display"
 )
 
-// displayScale answers the client boot script's "which scale class is the
-// display this window sits on?" — the auto display-scale read. x/y are the
-// window's screenX/screenY on the virtual desktop; the answer comes from the
-// physical size xrandr reports for the display containing that point (see
-// internal/display). Empty class = unknown (server mode, no xrandr, headless)
-// and the client keeps its current scale.
+// displayScale answers screen.js's "which scale class is the display this
+// window sits on?" — the auto display-scale read. x/y are the window's
+// screenX/screenY on the virtual desktop; the answer comes from the physical
+// size xrandr reports for the display containing that point (see
+// internal/display). detects says whether this server can answer at all: false
+// in server mode, where an Auto browser then takes the desktop layout rather
+// than keeping a stale cached one. An empty class with detects true is a
+// momentary unknown (no xrandr answer, a window mid-drag), and the client
+// keeps its current scale.
 func (h *Handler) displayScale(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -31,7 +36,53 @@ func (h *Handler) displayScale(w http.ResponseWriter, r *http.Request) {
 		y, _ := strconv.Atoi(r.URL.Query().Get("y"))
 		class = h.displayClassAt(r.Context(), x, y)
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"class": class})
+	writeJSON(w, http.StatusOK, map[string]any{"class": class, "detects": h.appMode})
+}
+
+// screenInfo is one connected screen as Settings → This screen lists it.
+// Width/Height are 0 when the size came from the EDID fallback, which has no
+// geometry.
+type screenInfo struct {
+	Name   string  `json:"name"`
+	Inches float64 `json:"inches"`
+	Width  int     `json:"width"`
+	Height int     `json:"height"`
+}
+
+// cardPrefix is the "card1-" a sysfs connector directory carries before the
+// connector's own name (card1-HDMI-A-1).
+var cardPrefix = regexp.MustCompile(`^card\d+-`)
+
+// displayScreens lists the screens connected to the machine Hespera runs on,
+// for a browser on that same machine (the kiosk on the TV box). Information
+// only: it never changes the layout. Loopback-only, like the display-mode
+// picker: to a phone across the room the server's screens are someone else's,
+// and the settings page renders the list only for loopback too.
+func (h *Handler) displayScreens(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if !isLoopbackRequest(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only a browser on this computer can list its screens"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	ds, err := h.displayList(ctx)
+	if err != nil {
+		slog.Debug("display screens", "err", err)
+	}
+	out := []screenInfo{}
+	for _, d := range ds {
+		out = append(out, screenInfo{
+			Name:   cardPrefix.ReplaceAllString(d.Name, ""),
+			Inches: math.Round(d.DiagonalInches()*10) / 10,
+			Width:  d.W,
+			Height: d.H,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"screens": out})
 }
 
 // Runtime display-mode control (Settings → Features).
