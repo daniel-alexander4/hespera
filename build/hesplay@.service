@@ -43,6 +43,11 @@ EnvironmentFile=-/etc/default/hesplay
 ExecStart=/usr/bin/hesplay --listen ${HESPLAY_LISTEN}
 Restart=on-failure
 RestartSec=5
+# Exit 3 means the port is already taken, so another hesplay is serving it.
+# Retrying every 5 s only hides that: stay failed, where `systemctl --failed`
+# shows it. hesplay claims the port before it does anything else, so the one
+# failed start touched neither the server nor the speakers.
+RestartPreventExitStatus=3
 
 [Install]
 WantedBy=multi-user.target

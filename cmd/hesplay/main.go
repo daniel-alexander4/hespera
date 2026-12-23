@@ -94,7 +94,7 @@ func main() {
 	if addr := strings.TrimSpace(*listen); addr != "" {
 		if err := serveControl(ctx, c, addr, args, shuffleFor(verb, *shuffle, *ordered)); err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
-			os.Exit(1)
+			os.Exit(exitCodeFor(err))
 		}
 		return
 	}
@@ -103,6 +103,21 @@ func main() {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
+}
+
+// exitPortBusy is the remote's exit status when its port is already taken. It is
+// distinct so build/hesplay@.service can name it in RestartPreventExitStatus: a
+// busy port means another copy is serving, and retrying every 5 s only hides
+// that (a duplicate unit on danlap restarted 27,855 times before anyone saw it).
+// TestExitCodeFor pins the unit file to this value.
+const exitPortBusy = 3
+
+// exitCodeFor maps a --listen failure to the process exit status.
+func exitCodeFor(err error) int {
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return exitPortBusy
+	}
+	return 1
 }
 
 func usage() {

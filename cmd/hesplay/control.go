@@ -44,6 +44,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -515,9 +516,24 @@ type playRequest struct {
 // serveControl runs the remote until ctx ends. When args names a queue it is
 // started immediately, so `hesplay --listen :8090 playlist road trip` both
 // serves the phone and begins playing.
+//
+// ⚠️ The port is claimed FIRST, before anything talks to the server or the
+// speakers. A second copy on the same port (two units on one box) used to probe
+// the server, start reading the whole library, run its verb and reconcile the
+// noise schedule, and only then fail to bind; under Restart=on-failure it did
+// all of that every 5 s, and the server logged each dropped library read as an
+// error. Now a copy that cannot have the port has done nothing at all.
 func serveControl(ctx context.Context, c *client, addr string, args []string, shuffle bool) error {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		if errors.Is(err, syscall.EADDRINUSE) {
+			return fmt.Errorf("%s is already in use — another hesplay is probably serving it (systemctl list-units 'hesplay*'): %w", addr, err)
+		}
+		return err
+	}
 	eng, err := findEngine()
 	if err != nil {
+		ln.Close()
 		return err
 	}
 	if _, err := c.probe(); err != nil {
@@ -571,7 +587,8 @@ func serveControl(ctx context.Context, c *client, addr string, args []string, sh
 
 	fmt.Printf("remote on http://%s — open it on your phone and Add to Home Screen\n", addr)
 	announcePassphrase(a, persisted)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		ct.stop()
 		return err
 	}
 	ct.stop()

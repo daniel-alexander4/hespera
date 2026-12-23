@@ -381,6 +381,10 @@ Enabling it is also what gives the box a **noise schedule** — the reconciler
 lives inside the `--listen` process, so a box with no long-running hesplay has
 presets but no windows.
 
+One remote per port: a second copy started on a port that is already taken
+exits at once with status 3, before it contacts the server or the speakers, and
+the unit leaves it failed rather than retrying. `systemctl --failed` shows it.
+
 **A box running Hespera gets hesplay too.** The hespera package *recommends* it,
 which apt installs by default, because hesplay is what plays or generates audio
 on that machine's own speakers — and it is what Hespera's home-screen **Noise**
