@@ -1444,3 +1444,110 @@ for (const ev of ['turbo:before-cache', 'turbo:before-render']) {
     assert.strictEqual(plays, 0, 'nothing plays off-page');
   });
 }
+
+// --- skip segments on a progressive (remux) stream (pending #127) ---
+// The server starts a remux at the keyframe at or before the asked-for second
+// (video.SeekLanding → stream_start_seconds), so a skip to seg.end can land a few
+// seconds INSIDE the segment. Every progressive seek is a session reload, which
+// used to clear the once-only guard: the landing re-skipped, forever.
+const landingSession = (landing, segs, extra) => (url) => {
+  const m = /[?&]start=([\d.]+)/.exec(url);
+  const start = m ? parseFloat(m[1]) : 0;
+  return remux(Object.assign({ skip_segments: segs, stream_start_seconds: landing(start), duration_seconds: 1800 }, extra || {}));
+};
+const intro40 = [{ start: 10, end: 40, kind: 'intro' }];
+const shortOf40 = (s) => (s >= 40 && s < 41 ? 37 : s); // keyframe 3s before the intro's end
+const sessionURLs = (env) => env.fetch.calls.map((c) => c.url).filter((u) => u.indexOf('/tv/playback-session') >= 0);
+const tick = (env, video, t) => { video.currentTime = t; video.dispatchEvent(new env.window.Event('timeupdate')); };
+
+test('remux auto-skip that lands short of the intro end reloads once and shows no button', async () => {
+  const env = await boot({ storage: { skip_auto: '1' }, sessionData: landingSession(shortOf40, intro40) });
+  const video = env.document.getElementById('tvVideo');
+  const skipBtn = env.document.querySelector('.media-skip-btn');
+  tick(env, video, 12);
+  await flush();
+  assert.ok(/[?&]start=40\b/.test(sessionURLs(env).pop()), 'skipped to the intro end');
+  // The new stream starts at 37 (abs) and plays through the last of the intro.
+  for (const t of [0.25, 1, 2, 2.75]) { tick(env, video, t); await flush(); }
+  assert.strictEqual(sessionURLs(env).length, 2, `one boot + one skip, no re-skip loop: ${JSON.stringify(sessionURLs(env))}`);
+  assert.strictEqual(skipBtn.hidden, true, 'no Skip button in the landing window');
+  tick(env, video, 3.5); // abs 40.5 — past the intro
+  assert.strictEqual(skipBtn.hidden, true, 'still hidden past the intro');
+});
+
+test('remux manual skip that lands short hides the button and reloads once', async () => {
+  const env = await boot({ sessionData: landingSession(shortOf40, intro40) });
+  const video = env.document.getElementById('tvVideo');
+  const skipBtn = env.document.querySelector('.media-skip-btn');
+  tick(env, video, 12);
+  assert.strictEqual(skipBtn.hidden, false, 'offered inside the intro');
+  skipBtn.click();
+  await flush();
+  for (const t of [0.25, 1, 2]) { tick(env, video, t); await flush(); }
+  assert.strictEqual(skipBtn.hidden, true, 'the button does not come back at the short landing');
+  assert.strictEqual(sessionURLs(env).length, 2, 'one reload for one press');
+});
+
+test('remux: a rewind into an auto-skipped intro is not skipped again', async () => {
+  const env = await boot({ storage: { skip_auto: '1' }, sessionData: landingSession((s) => s, intro40) });
+  const video = env.document.getElementById('tvVideo');
+  const skipBtn = env.document.querySelector('.media-skip-btn');
+  tick(env, video, 12); await flush();
+  tick(env, video, 5); await flush(); // abs 45, past the intro
+  const scrubber = env.document.getElementById('mediaScrubber');
+  scrubber.setAttribute('data-couch-engaged', '');
+  for (let i = 0; i < 3; i++) arrowKey(env, scrubber, 'ArrowLeft'); // 45 → 15
+  await new Promise((r) => setTimeout(r, 350)); await flush();
+  assert.ok(/[?&]start=15\b/.test(sessionURLs(env).pop()), 'rewound into the intro');
+  const before = sessionURLs(env).length;
+  tick(env, video, 0.25); await flush(); // abs 15.25
+  assert.strictEqual(sessionURLs(env).length, before, 'the rewind is not fought');
+  assert.strictEqual(skipBtn.hidden, false, 'the button is offered instead');
+  assert.strictEqual(skipBtn.textContent, 'Skip intro');
+});
+
+test('remux: |< restart re-arms auto-skip', async () => {
+  const env = await boot({ storage: { skip_auto: '1' }, sessionData: landingSession((s) => s, intro40) });
+  const video = env.document.getElementById('tvVideo');
+  tick(env, video, 12); await flush();
+  tick(env, video, 5); await flush(); // abs 45
+  env.document.getElementById('tvPrevEpBtn').dispatchEvent(new env.window.Event('click'));
+  await flush();
+  assert.ok(/[?&]start=0\b/.test(sessionURLs(env).pop()), 'restarted at 0');
+  tick(env, video, 12); await flush();
+  assert.ok(/[?&]start=40\b/.test(sessionURLs(env).pop()), 'the intro is auto-skipped again after a restart');
+});
+
+test('remux: a mid-ad unmute survives a seek inside the ad', async () => {
+  const ad = [{ start: 100, end: 200, kind: 'commercial' }];
+  const env = await boot({ storage: { mute_ads: '1' }, sessionData: landingSession((s) => s, ad) });
+  const video = env.document.getElementById('tvVideo');
+  tick(env, video, 110);
+  assert.strictEqual(video.muted, true, 'muted inside the ad');
+  video.muted = false; // the viewer unmutes
+  tick(env, video, 111);
+  const scrubber = env.document.getElementById('mediaScrubber');
+  scrubber.setAttribute('data-couch-engaged', '');
+  arrowKey(env, scrubber, 'ArrowRight'); // 111 → 121, still in the ad
+  await new Promise((r) => setTimeout(r, 350)); await flush();
+  assert.ok(/[?&]start=121\b/.test(sessionURLs(env).pop()), 'seeked inside the ad');
+  tick(env, video, 0.25); // abs 121.25
+  assert.strictEqual(video.muted, false, 'the unmute is kept across the reload');
+});
+
+test('remux: a rewind from a short landing offers the button again', async () => {
+  const env = await boot({ sessionData: landingSession(shortOf40, intro40) });
+  const video = env.document.getElementById('tvVideo');
+  const skipBtn = env.document.querySelector('.media-skip-btn');
+  tick(env, video, 12);
+  skipBtn.click();
+  await flush();
+  tick(env, video, 0.25); await flush(); // abs 37.25, the short landing
+  const scrubber = env.document.getElementById('mediaScrubber');
+  scrubber.setAttribute('data-couch-engaged', '');
+  for (let i = 0; i < 2; i++) arrowKey(env, scrubber, 'ArrowLeft'); // 37.25 → 17.25
+  await new Promise((r) => setTimeout(r, 350)); await flush();
+  assert.ok(/[?&]start=17\.25\b/.test(sessionURLs(env).pop()), 'rewound into the intro');
+  tick(env, video, 0.25); // abs 17.5
+  assert.strictEqual(skipBtn.hidden, false, 'a deliberate seek drops the landing mark');
+});

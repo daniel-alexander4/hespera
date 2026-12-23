@@ -582,7 +582,10 @@ function initMediaPlayer() {
     // A chaptered audiobook gets its >| (next chapter) revealed once the marks
     // arrive; a chapterless one keeps it hidden (nothing to step to).
     if (isAudiobook && nextEpBtn && chapterList.length) nextEpBtn.hidden = false;
-    resetSkip();
+    // A skip that asked for this landing keeps its mark; any other target (a seek,
+    // a rewind, a reload at the playhead) is a new place, so the mark goes.
+    if (skipLanding && (seekTo == null || Math.abs(seekTo - skipLanding.end) > 0.5)) skipLanding = null;
+    refreshSkipUI(); // never rearmSkip: every progressive seek lands here
     renderScrubMarks();
     // #playbackMode is the error surface only — the normal decision (direct/remux/
     // transcode) isn't shown (no viewer value, and it cluttered the control row).
@@ -780,8 +783,8 @@ function initMediaPlayer() {
     const resume = endScan(false) || video.ended;
     hideUpNext(); // the progressive path swaps the source and fires no `seeking`, so the
                   // card's 8s countdown would survive the restart and advance us anyway.
-    resetSkip();  // the progressive arm gets this via loadFromSession; do it for both, so
-                  // auto-skip re-arms identically on a restart whatever the playback path.
+    rearmSkip();  // the one place auto-skip re-arms in place (a new file is a new page);
+                  // loadFromSession only refreshes the buttons, on every path.
     completedReported = false; // a restart is a fresh playthrough, so re-arm the once-per-
                   // load 90%-watched completion report. gotoFile re-arms via its full page
                   // reload; this in-place restart is the one path that must do it by hand.
@@ -878,9 +881,13 @@ function initMediaPlayer() {
   // --- skip segments (intro / recap / commercial) --- ranges come from the
   //     playback session (embedded chapters + an EDL sidecar). A "Skip …" button
   //     shows while inside a segment; the #skipAutoBtn toggle (localStorage,
-  //     per-device) makes it automatic — auto-skipping each segment once, so a
-  //     deliberate manual rewind back into it isn't fought. Skipping reuses the
-  //     seekable/progressive seek and runs on the absolute episode timeline.
+  //     per-device) makes it automatic — auto-skipping each segment once per page
+  //     (|< re-arms), so a deliberate manual rewind back into it isn't fought.
+  //     Skipping reuses the seekable/progressive seek and runs on the absolute
+  //     episode timeline. A progressive (remux) stream restarts at the keyframe
+  //     at or before the asked-for second, so a skip to seg.end can land up to a
+  //     GOP inside the segment: skipLanding marks that landing so it neither
+  //     re-skips nor offers the button again until playback leaves the segment.
   const skipBtn = (() => {
     const w = video.closest('.tv-player-video-wrap');
     if (!w) return null;
@@ -889,7 +896,8 @@ function initMediaPlayer() {
     return el;
   })();
   const skipAutoBtn = document.getElementById('skipAutoBtn');
-  const skippedAuto = new Set(); // segment ids already auto-skipped this session
+  const skippedAuto = new Set(); // segment ids already auto-skipped on this page
+  let skipLanding = null; // {id, end} of the segment a skip just jumped past
   let activeSkip = null;
   let skipAuto = false;
   try { skipAuto = localStorage.getItem('skip_auto') === '1'; } catch (e) {}
@@ -907,20 +915,34 @@ function initMediaPlayer() {
   const skipLabel = (k) => (k === 'commercial' ? 'Skip commercial' : k === 'recap' ? 'Skip recap' : 'Skip intro');
   function segmentAt(t) { for (const s of skipSegments) { if (t >= s.start && t < s.end) return s; } return null; }
   function reflectSkipAuto() { if (skipAutoBtn) { skipAutoBtn.classList.toggle('is-on', skipAuto); skipAutoBtn.setAttribute('aria-pressed', skipAuto ? 'true' : 'false'); } }
-  function resetSkip() {
-    skippedAuto.clear();
+  // refreshSkipUI runs on every session load (seeks included on a progressive
+  // stream); it must never forget what was skipped or unmuted, or a remux skip
+  // that lands short of seg.end re-skips forever. rearmSkip is the |< restart.
+  function refreshSkipUI() {
     activeSkip = null;
     endAdMute(true); // a session reload mid-ad must not strand the player muted
-    adMuteOverridden.clear();
     if (skipBtn) skipBtn.hidden = true;
     if (skipAutoBtn) skipAutoBtn.hidden = skipSegments.length === 0;
     if (muteAdsBtn) muteAdsBtn.hidden = !skipSegments.some((s) => s.kind === 'commercial');
   }
-  function doSkip(seg) { seekToAbs(seg.end); if (skipBtn) skipBtn.hidden = true; activeSkip = null; }
+  function rearmSkip() {
+    skippedAuto.clear();
+    adMuteOverridden.clear();
+    skipLanding = null;
+    refreshSkipUI();
+  }
+  function doSkip(seg) {
+    skipLanding = { id: segId(seg), end: seg.end }; // before the seek: a progressive one reloads at once
+    seekToAbs(seg.end);
+    if (skipBtn) skipBtn.hidden = true;
+    activeSkip = null;
+  }
   function updateSkip() {
     if (!skipBtn) return;
     const seg = segmentAt(currentAbsTime());
+    if (skipLanding && (!seg || segId(seg) !== skipLanding.id)) skipLanding = null;
     if (!seg) { if (!skipBtn.hidden) skipBtn.hidden = true; activeSkip = null; return; }
+    if (skipLanding) { if (!skipBtn.hidden) skipBtn.hidden = true; activeSkip = null; return; } // landed short of seg.end
     if (skipAuto && !skippedAuto.has(segId(seg))) { skippedAuto.add(segId(seg)); doSkip(seg); return; }
     if (activeSkip !== seg) { activeSkip = seg; skipBtn.textContent = skipLabel(seg.kind); skipBtn.hidden = false; }
   }
