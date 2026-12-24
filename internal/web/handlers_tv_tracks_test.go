@@ -134,6 +134,46 @@ func TestTVTrackChoiceUntitledStaysUntitled(t *testing.T) {
 	}
 }
 
+// A track named differently by another release is found by its kind: a saved
+// "SDH" takes "English (SDH)" over the default "English (forced)", and a saved
+// plain track takes the plain one over SDH and forced.
+func TestTVTrackChoiceMatchesKindAcrossReleases(t *testing.T) {
+	h, db := newTestHandler(t)
+	ep1 := seedEpisode(t, db, "100", false, aud("eng", "", true), txt("eng", "GalaxyTV", true), txt("eng", "SDH", false))
+	ep2 := seedEpisode(t, db, "100", false, aud("eng", "", true), txt("eng", "English (forced)", true), txt("eng", "English (SDH)", false), txt("eng", "English", false))
+	pick(t, h, ep1, "sub", 2)
+	if r := getSession(t, h, ep2, tracksUA, ""); r.AppliedSubtitle != 2 {
+		t.Errorf("saved SDH: subtitle = %d, want 2 (English (SDH))", r.AppliedSubtitle)
+	}
+	pick(t, h, ep1, "sub", 1)
+	if r := getSession(t, h, ep2, tracksUA, ""); r.AppliedSubtitle != 3 {
+		t.Errorf("saved plain: subtitle = %d, want 3 (English, not forced or SDH)", r.AppliedSubtitle)
+	}
+	// The exact name beats another track of the same kind.
+	ep3 := seedEpisode(t, db, "100", false, aud("eng", "", true), txt("eng", "", true), txt("eng", "GalaxyTV", false))
+	if r := getSession(t, h, ep3, tracksUA, ""); r.AppliedSubtitle != 2 {
+		t.Errorf("exact name: subtitle = %d, want 2 (GalaxyTV over the untitled plain track)", r.AppliedSubtitle)
+	}
+	// No track of the saved kind: the language's default, not its first.
+	pick(t, h, ep1, "sub", 2) // SDH
+	ep4 := seedEpisode(t, db, "100", false, aud("eng", "", true), txt("eng", "Forced", false), txt("eng", "English", true))
+	if r := getSession(t, h, ep4, tracksUA, ""); r.AppliedSubtitle != 2 {
+		t.Errorf("no kind match: subtitle = %d, want 2 (the default eng)", r.AppliedSubtitle)
+	}
+}
+
+func TestTrackKind(t *testing.T) {
+	for title, want := range map[string]string{
+		"": "", "English": "", "GalaxyTV - small excellence!": "", "Picc": "",
+		"SDH": "sdh", "English (SDH)": "sdh", "English CC": "sdh", "Hearing Impaired": "sdh",
+		"English (forced)": "forced", "Forced": "forced", "Director's Commentary": "commentary",
+	} {
+		if got := trackKind(title); got != want {
+			t.Errorf("trackKind(%q) = %q, want %q", title, got, want)
+		}
+	}
+}
+
 // Off for the show beats the subtitles-on setting, which applies until then.
 func TestTVTrackChoiceOffBeatsSubtitlesOnSetting(t *testing.T) {
 	h, db := newTestHandler(t)

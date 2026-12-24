@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -81,13 +82,18 @@ func (c showTrackChoice) subTrack(p *video.ProbeResult) int {
 // chosenTrack finds the saved track among p's streams of codecType that keep
 // admits: the same language and track name first (so English SDH stays SDH
 // beside a plain English track, and a saved untitled track takes the untitled
-// one), then the same language (its disposition-default first). A track saved
-// with no language tag is matched by position, and only to an untagged track.
+// one), then the same language and kind of track (trackKind: one release names
+// it "SDH", the next "English (SDH)" — measured on plex 2026-12-24, the names
+// differ between episodes in 91 of 175 show+language groups with two or more
+// tracks), then the same language (its disposition-default first). A track
+// saved with no language tag is matched by position, and only to an untagged
+// track.
 func chosenTrack(p *video.ProbeResult, codecType, lang, title string, ord int, keep func(video.ProbeStream) bool) int {
 	if p == nil {
 		return 0
 	}
-	byLang, byDefault, idx := 0, 0, 0
+	kind := trackKind(title)
+	byKind, byLang, byDefault, idx := 0, 0, 0, 0
 	for _, s := range p.Streams {
 		if !strings.EqualFold(s.CodecType, codecType) {
 			continue
@@ -108,6 +114,9 @@ func chosenTrack(p *video.ProbeResult, codecType, lang, title string, ord int, k
 		if strings.EqualFold(strings.TrimSpace(s.Title), strings.TrimSpace(title)) {
 			return idx
 		}
+		if byKind == 0 && trackKind(s.Title) == kind {
+			byKind = idx
+		}
 		if byLang == 0 {
 			byLang = idx
 		}
@@ -115,11 +124,33 @@ func chosenTrack(p *video.ProbeResult, codecType, lang, title string, ord int, k
 			byDefault = idx
 		}
 	}
+	if byKind > 0 {
+		return byKind
+	}
 	if byDefault > 0 {
 		return byDefault
 	}
 	return byLang
 }
+
+// trackKind reads what kind of track a name says it is, ignoring the rest of
+// the name (language, release group): "forced" (only foreign-language lines),
+// "sdh" (for the deaf and hard of hearing, closed captions), "commentary", or ""
+// for a plain track.
+func trackKind(title string) string {
+	t := strings.ToLower(title)
+	switch {
+	case strings.Contains(t, "forced"):
+		return "forced"
+	case strings.Contains(t, "sdh") || strings.Contains(t, "hearing") || ccWord.MatchString(t):
+		return "sdh"
+	case strings.Contains(t, "commentary"):
+		return "commentary"
+	}
+	return ""
+}
+
+var ccWord = regexp.MustCompile(`\bcc\b`)
 
 // nthStream returns the ord-th (1-based) stream of codecType.
 func nthStream(p *video.ProbeResult, codecType string, ord int) (video.ProbeStream, bool) {
