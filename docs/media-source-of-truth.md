@@ -42,7 +42,7 @@ Config: `internal/config/config.go` — `DataDir` (DB + all derived artifacts) a
 | Artwork rows | `art_path` on album/artist | `tv_series_art` | `movie_art` |
 | Cast / people | — | `people` + `credits` (global TMDB cache; `credits.media_type` discriminates tv/movie) | reuses `people` + `credits` |
 | Playback/resume | — | `tv_playback_progress` (PK `file_id`) | `movie_playback_progress` (PK `file_id`) |
-| Other user state | `play_history`, `playlist_tracks` (FK `track_id`) | — | — |
+| Other user state | `play_history`, `playlist_tracks` (FK `track_id`) | `tv_series_track_prefs` (PK `series_id`: the show's audio/subtitle choice) | — |
 | Scanner | `internal/scan` (`ScanMusic`) | `internal/tvscan` (`ScanTV`) | `internal/moviescan` (`ScanMovies`) |
 | Matcher | `internal/match` (`RunMusicMatch`) | `internal/tmdb` (`RunTVMatch`) | `internal/tmdb` (`RunMovieMatch`) |
 | Move-relink | `relinkMovedTracks` | `relinkMovedFiles` | `relinkMovedFiles` (moviescan) |
@@ -285,6 +285,12 @@ them.
   preserves — copies the `matched`/`skipped` identity + `tv_playback_progress`
   to the new row before prune. An `unmatched` identity is left to re-derive. An
   mtime-rewriting move (`cp`, some sync tools) falls back to prune-and-recreate.
+- **Per-show audio/subtitle choice** (`tv_series_track_prefs`, v0.87.5) is keyed
+  by **series id**, not by file, so it survives a move, a rescan and a file
+  being replaced; the language and track name are copied from the probe when
+  the viewer picks, and matched against each episode's own tracks when it
+  starts. It does **not** follow a Fix match (the files move to another series
+  id; the old row stays) and is not removed when a show is deleted.
 
 ### Derived artifacts
 - `tv_series_art` (`art_path`) keyed by

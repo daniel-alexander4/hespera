@@ -69,6 +69,7 @@ function mediaPlayerConfig(kind) {
     progressiveRe: /\/stream\/tv-(remux|burnin)\//,
     subtitleSearchURL: '/tv/subtitles/search',
     subtitleFetchURL: '/tv/subtitles/fetch',
+    trackChoiceURL: '/tv/track-choice',
   };
 }
 
@@ -611,9 +612,22 @@ function initMediaPlayer() {
   // focusable on the page — the title back-link — so the ring escapes the player
   // mid-episode. The remote keeps its ring on the picker; the overlay staying up
   // while a control is keyboard-focused is exactly what hideControls already wants.
+  // A pick in the TV player is saved for the show (handlers_tv_tracks.go), and
+  // the server applies it when a later episode starts. Fire and forget: a failed
+  // save only means the next episode starts from the defaults. Sent before the
+  // session re-fetch, which stays the last request a change makes.
+  function saveTrackChoice(fields) {
+    if (!cfg.trackChoiceURL) return;
+    fetch(cfg.trackChoiceURL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(Object.assign({ file: String(fileID) }, fields)),
+    }).then((r) => { if (!r.ok) console.warn('hespera: track choice not saved', r.status); },
+      (e) => console.warn('hespera: track choice not saved', e));
+  }
   const usingMouse = () => document.documentElement.classList.contains('using-mouse'); // couch.js owns the class
   const blurIfMouse = (el) => { if (usingMouse()) el.blur(); };
-  if (audioSelect) audioSelect.addEventListener('change', () => { loadFromSession(parseInt(audioSelect.value, 10) || 0, currentSub, currentAbsTime()); blurIfMouse(audioSelect); });
+  if (audioSelect) audioSelect.addEventListener('change', () => { saveTrackChoice({ kind: 'audio', ord: String(parseInt(audioSelect.value, 10) || 0) }); loadFromSession(parseInt(audioSelect.value, 10) || 0, currentSub, currentAbsTime()); blurIfMouse(audioSelect); });
   if (subSelect) subSelect.addEventListener('change', () => {
     // The "Search subtitles…" action option: restore the previous selection
     // (picking an action must not switch subtitles off) and open the search
@@ -631,6 +645,7 @@ function initMediaPlayer() {
     // Reload the video stream only when burn-in is involved (entering or leaving a
     // bitmap sub changes the stream); a text/off↔text/off change is a sidecar swap.
     const reload = subBurnIn.has(newSub) || subBurnIn.has(currentSub);
+    saveTrackChoice({ kind: 'sub', ord: String(newSub) });
     // Picking Off sends -1 (explicit off): a plain 0 reads as "unpinned" to the
     // server, which would re-apply the subtitles-on default against the user.
     loadFromSession(currentAud, newSub === 0 ? -1 : newSub, currentAbsTime(), !reload);
@@ -1815,6 +1830,7 @@ function initMediaPlayer() {
       return;
     }
     attachExternalSubtitle(data.url);
+    saveTrackChoice({ kind: 'sub', external: '1', lang: rsub.language || 'en' });
     closeSubsModal();
   }
 

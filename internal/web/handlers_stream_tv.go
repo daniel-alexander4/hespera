@@ -109,10 +109,15 @@ type playbackSessionResponse struct {
 	// The track ordinals the server actually applied, echoing back any
 	// defaults it resolved (language-preference audio, subtitles-on) so the
 	// client's pickers stay in sync with the served stream. 0 = none/unpinned.
-	AppliedAudio    int           `json:"applied_audio"`
-	AppliedSubtitle int           `json:"applied_subtitle"`
-	SkipSegments    []skipSegment `json:"skip_segments,omitempty"`
-	Chapters        []chapterMark `json:"chapters,omitempty"`
+	AppliedAudio    int `json:"applied_audio"`
+	AppliedSubtitle int `json:"applied_subtitle"`
+	// Where each applied track came from: "request" (pinned by the client),
+	// "show" (the show's saved choice), "settings" (a playback default) or
+	// "file" (the file's own default). TV only; empty on the other players.
+	AppliedAudioFrom    string        `json:"applied_audio_from,omitempty"`
+	AppliedSubtitleFrom string        `json:"applied_subtitle_from,omitempty"`
+	SkipSegments        []skipSegment `json:"skip_segments,omitempty"`
+	Chapters            []chapterMark `json:"chapters,omitempty"`
 	// VideoDAR is the source's intended display aspect ratio (width/height as a
 	// float, 0 = unknown). The player compares it to the browser's rendered
 	// aspect and corrects anamorphic video whose flag was lost in the pipeline.
@@ -163,19 +168,40 @@ func (h *Handler) tvPlaybackSession(w http.ResponseWriter, r *http.Request) {
 	// on the default's codec while ffmpeg copies a different, incompatible index-0
 	// track. A default that IS index 0 (ordinal 1) already agrees, so leave aud==0
 	// (URL unchanged).
+	//
+	// The show's saved choice (handlers_tv_tracks.go) comes before the Settings
+	// defaults; it is looked up only when a track is unpinned. audFrom/subFrom
+	// say where the applied track came from: request, show, settings or file.
+	audFrom, subFrom := "request", "request"
+	subUnpinned := sub == 0 && !subExplicitOff
+	var choice showTrackChoice
+	if aud == 0 || subUnpinned {
+		choice, _ = h.loadShowTrackChoice(r.Context(), fileID)
+	}
 	if aud == 0 {
-		if n := preferredAudioOrdinal(&probe, h.effectiveDefaultAudioLang(r.Context())); n > 0 {
-			aud = n
+		audFrom = "file"
+		if n := choice.audioTrack(&probe); n > 0 {
+			aud, audFrom = n, "show"
+		} else if n := preferredAudioOrdinal(&probe, h.effectiveDefaultAudioLang(r.Context())); n > 0 {
+			aud, audFrom = n, "settings"
 		} else if n := defaultAudioOrdinal(&probe); n > 1 {
 			aud = n
 		}
 	}
-	// Subtitles-on default: auto-enable a text subtitle on an unpinned load.
+	// Subtitles: the show's on (its track) or off, else the subtitles-on default
+	// auto-enables a text subtitle on an unpinned load.
 	autoSub := false
-	if sub == 0 && !subExplicitOff && h.effectiveSubtitlesDefaultOn(r.Context()) {
-		if n := preferredTextSubOrdinal(&probe, h.effectiveDefaultSubtitleLang(r.Context())); n > 0 {
-			sub = n
-			autoSub = true
+	if subUnpinned {
+		subFrom = "file"
+		if choice.SubState == "off" {
+			subFrom = "show"
+		} else if n := choice.subTrack(&probe); n > 0 {
+			sub, subFrom = n, "show"
+		} else if h.effectiveSubtitlesDefaultOn(r.Context()) {
+			if n := preferredTextSubOrdinal(&probe, h.effectiveDefaultSubtitleLang(r.Context())); n > 0 {
+				sub, subFrom = n, "settings"
+				autoSub = true
+			}
 		}
 	}
 
@@ -218,6 +244,9 @@ func (h *Handler) tvPlaybackSession(w http.ResponseWriter, r *http.Request) {
 		AppliedAudio:    aud,
 		AppliedSubtitle: sub,
 		VideoDAR:        probe.VideoDisplayAspect(),
+
+		AppliedAudioFrom:    audFrom,
+		AppliedSubtitleFrom: subFrom,
 	}
 	cleanPath, perr := h.resolveTVPath(src.absPath)
 	if perr != nil {

@@ -103,6 +103,7 @@ func (h *Handler) Router() http.Handler {
 	mux.HandleFunc("/tv/playback-progress", h.tvPlaybackProgress)
 	mux.HandleFunc("/tv/mark-watched", h.tvMarkWatched)
 	mux.HandleFunc("/tv/playback-session", h.tvPlaybackSession)
+	mux.HandleFunc("/tv/track-choice", h.tvTrackChoice)
 	mux.HandleFunc("/tv/subtitles/search", h.tvSubtitlesSearch)
 	mux.HandleFunc("/tv/subtitles/fetch", h.tvSubtitlesFetch)
 	mux.HandleFunc("/tv/subtitles/get", h.subtitlesGet)

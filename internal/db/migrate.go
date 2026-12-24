@@ -220,6 +220,23 @@ CREATE TABLE IF NOT EXISTS tv_skip_segments (
 );
 CREATE INDEX IF NOT EXISTS idx_tv_skip_segments_file ON tv_skip_segments(file_id);
 
+-- Per-show audio and subtitle choice (v0.87.5): one row per series, written by
+-- POST /tv/track-choice when the viewer picks a track, read when an episode
+-- starts with no track pinned. The language and track name are copied from the
+-- file's own probe at save time; sub_state '' = never chosen, 'off', 'on'.
+CREATE TABLE IF NOT EXISTS tv_series_track_prefs (
+  series_id TEXT PRIMARY KEY,
+  audio_lang TEXT NOT NULL DEFAULT '',
+  audio_title TEXT NOT NULL DEFAULT '',
+  audio_ord INTEGER NOT NULL DEFAULT 0,
+  sub_state TEXT NOT NULL DEFAULT '' CHECK(sub_state IN ('','on','off')),
+  sub_lang TEXT NOT NULL DEFAULT '',
+  sub_title TEXT NOT NULL DEFAULT '',
+  sub_ord INTEGER NOT NULL DEFAULT 0,
+  sub_text INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS movie_files (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   library_id INTEGER NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,

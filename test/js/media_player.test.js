@@ -158,6 +158,52 @@ test('server-applied defaults select the pickers; explicit Off sends sub=-1 and 
   assert.ok(last.includes('sub=-1'), `audio change preserves explicit off (got ${last})`);
 });
 
+// A pick in the TV player is saved for the show (POST /tv/track-choice), sent
+// before the session re-fetch; the "Search subtitles…" action saves nothing,
+// and the movie player has no show to save to.
+test('a TV track pick posts the show choice; the search action and movies post none', async () => {
+  const tracks = {
+    audio_tracks: [
+      { ordinal: 1, language: 'eng', codec: 'aac', default: true },
+      { ordinal: 2, language: 'jpn', codec: 'aac' },
+    ],
+    subtitle_tracks: [{ ordinal: 1, language: 'eng', text: true }],
+  };
+  const fetchStub = makeFetch({ '/tv/playback-session': session(tracks), '/movie/playback-session': session(tracks) });
+  const env = await boot({ fixtureOpts: { osEnabled: '1' }, stubs: { fetch: fetchStub } });
+  const doc = env.document;
+  const posts = () => fetchStub.calls.filter((c) => c.url === '/tv/track-choice');
+  const body = (c) => Object.fromEntries(new URLSearchParams(String(c.opts.body)));
+
+  const audio = doc.getElementById('audioSelect');
+  audio.value = '2';
+  audio.dispatchEvent(new env.window.Event('change'));
+  await flush();
+  assert.strictEqual(posts().length, 1, 'audio change posts once');
+  assert.strictEqual(posts()[0].opts.method, 'POST');
+  assert.deepStrictEqual(body(posts()[0]), { file: '7', kind: 'audio', ord: '2' });
+  assert.ok(fetchStub.calls[fetchStub.calls.length - 1].url.includes('/tv/playback-session'), 'the session re-fetch is still the last request');
+
+  const sub = doc.getElementById('subSelect');
+  sub.value = 'search';
+  sub.dispatchEvent(new env.window.Event('change'));
+  await flush();
+  assert.strictEqual(posts().length, 1, 'the search action saves nothing');
+
+  sub.value = '0';
+  sub.dispatchEvent(new env.window.Event('change'));
+  await flush();
+  assert.deepStrictEqual(body(posts()[1]), { file: '7', kind: 'sub', ord: '0' }, 'Off is saved as ord 0');
+
+  const movieFetch = makeFetch({ '/movie/playback-session': session(tracks) });
+  const movie = await boot({ fixtureOpts: { kind: 'movie' }, stubs: { fetch: movieFetch } });
+  const mAudio = movie.document.getElementById('audioSelect');
+  mAudio.value = '2';
+  mAudio.dispatchEvent(new movie.window.Event('change'));
+  await flush();
+  assert.strictEqual(movieFetch.calls.filter((c) => c.url.indexOf('track-choice') >= 0).length, 0, 'movies post no show choice');
+});
+
 // The blur-after-pick is a MOUSE affordance: a mouse-clicked <select> matches
 // :focus-visible in Chrome, so without it the auto-hiding overlay would pin open
 // forever. Blurring a REMOTE user's pick instead drops focus to <body>, from
