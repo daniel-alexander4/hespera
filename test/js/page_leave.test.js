@@ -7,7 +7,7 @@
 // and the page-local <script>s lifted out of their templates — and leave with
 // before-render alone.
 
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
@@ -32,7 +32,11 @@ function fakeTimers() {
 }
 
 // The page-local <script> in a template that contains marker, written to a temp
-// dir so the harness can load it like a static controller.
+// dir so the harness can load it like a static controller. Every dir made here
+// is removed when the file's tests finish.
+const tempDirs = [];
+after(() => { tempDirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true })); });
+
 function templateScript(file, marker) {
   const src = fs.readFileSync(path.join(TEMPLATES, file), 'utf8');
   const scripts = [...src.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
@@ -40,6 +44,7 @@ function templateScript(file, marker) {
   assert.ok(body, `no <script> in ${file} contains ${marker}`);
   assert.ok(body.indexOf('{{') < 0, 'the script carries no template actions');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hespera-leave-'));
+  tempDirs.push(dir);
   fs.writeFileSync(path.join(dir, 'page.js'), body);
   return dir;
 }
