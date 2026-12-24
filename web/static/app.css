@@ -2357,7 +2357,12 @@ html[data-scale="tv"] .tv-player-page { max-width: none; }
 .tv-video {
   width: 100%;
   display: block;
-  max-height: 80vh;
+  /* The windowed player fits the screen under the page's header. Everything
+     above the video is rem-sized (the page padding and the title rows), so it
+     starts about 7.7rem down at every scale; 9rem leaves a margin below it.
+     80vh did not count the header: at the TV scale (31.2px root, 1920x1080)
+     the video ran 23px past the bottom of the screen. */
+  max-height: calc(100vh - 9rem);
 }
 
 /* Subtitles are painted by media_player.js into this overlay (the sidecar track is
@@ -2470,11 +2475,14 @@ html[data-scale="tv"] .tv-player-page { max-width: none; }
   background: linear-gradient(to top, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.42) 55%, rgba(0, 0, 0, 0) 100%);
   transition: opacity 0.25s ease;
 }
-/* On the TV the control pane is 10% larger than the scale alone makes it (Dan,
-   2026-12-21; the monitor is unchanged). zoom, not transform: it lays the pane
-   out larger. media_player.js places the scrub preview from the bar's
-   offsetWidth (layout px), since its on-screen rect is zoomed. */
-html[data-scale="tv"] .media-overlay { zoom: 1.1; }
+/* On the TV the control pane is drawn at 0.75 of the scale's size. At the full
+   TV scale (31.2px root, plus the 1.1 it had before) it covered 49% of the
+   picture at 1920x1080 (Dan, 2026-12-24: "the controls covered half the
+   screen"); at 0.75 it is the size it was before the TV scale grew 30%, with
+   a shorter fade above it. zoom, not transform: it lays the pane out at that
+   size. media_player.js places the scrub preview from the bar's offsetWidth
+   (layout px), since its on-screen rect is zoomed. */
+html[data-scale="tv"] .media-overlay { zoom: 0.75; padding-top: 1.5rem; }
 .media-overlay .media-seek { margin: 0; }
 .media-overlay .tv-transport { margin: 0; }
 .media-overlay .tv-player-controls { margin-top: 0.25rem; }
@@ -2528,12 +2536,12 @@ html.is-fullscreen .tv-player-video-wrap .tv-video {
    browser's rendered aspect disagrees with the source's flagged display
    aspect): the element box takes the TRUE aspect and the frame is stretched
    into it — object-fit: fill is correct whether or not the browser had already
-   applied the flag. max-width mirrors the height cap (80vh windowed, 100vh
+   applied the flag. max-width mirrors the height cap (100vh - 9rem windowed, 100vh
    fullscreen) so the box keeps its shape when the cap bites. */
 .tv-video.aspect-fix {
   aspect-ratio: var(--dar);
   object-fit: fill;
-  max-width: calc(80vh * var(--dar));
+  max-width: calc((100vh - 9rem) * var(--dar));
   margin-inline: auto;
 }
 html.is-fullscreen .tv-player-video-wrap .tv-video.aspect-fix {
@@ -3358,9 +3366,10 @@ code {
    players' button rows at that size: at 1280 wide the music transport ran off
    the right edge and the TV player's Next episode button sat under the clock.
    There the control pane gives up its extra 10% and the transport buttons
-   their side padding. 1080p and wider are untouched. */
+   their side padding. 1080p and wider are untouched. The video players' pane
+   keeps its 0.75 here too (at zoom 1 it covered 63% of the picture at
+   1366x768). */
 @media (max-width: 1599px) {
-  html[data-scale="tv"] .media-overlay { zoom: 1; }
   html[data-scale="tv"] .player-controls .btn { padding-left: 0.75rem; padding-right: 0.75rem; }
 }
 
