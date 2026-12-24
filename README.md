@@ -258,6 +258,9 @@ Devices then browse `http://<hostname>:8080`. Each browser picks its own
 layout (Desktop, Large or TV) and text size under **Settings → This screen**,
 and remembers it. A kiosk browser that forgets its settings when it restarts
 can carry them in its start address instead, as in `?scale=tv&size=120`.
+The Large and TV layouts are drawn for a 1080p screen and keep the same
+proportions on any other, so a 4K or 720p set shows the same page at its own
+resolution.
 On the server's own screen,
 **just launch Hespera from the app menu as usual** — when a running instance
 is detected (the service), the launcher *attaches*: it opens the same

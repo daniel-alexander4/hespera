@@ -18,13 +18,37 @@ const BOOT = (() => {
   return m[1];
 })();
 
-function boot(url, storage = {}) {
+function boot(url, storage = {}, screen = null) {
   const dom = new JSDOM('<!DOCTYPE html><html><head></head><body></body></html>', { url, runScripts: 'outside-only' });
   for (const k of Object.keys(storage)) dom.window.localStorage.setItem(k, storage[k]);
+  if (screen) Object.defineProperty(dom.window, 'screen', { configurable: true, get: () => screen });
   dom.window.eval(BOOT);
   const html = dom.window.document.documentElement;
-  return { ls: dom.window.localStorage, scale: html.getAttribute('data-scale'), size: html.style.getPropertyValue('--ui-size') };
+  return { ls: dom.window.localStorage, scale: html.getAttribute('data-scale'), size: html.style.getPropertyValue('--ui-size'),
+    fit: () => html.style.getPropertyValue('--fit'), win: dom.window };
 }
+
+test('boot: --fit is this screen against 1920x1080, the smaller ratio, clamped 0.6-4', () => {
+  const cases = [
+    [{ width: 1920, height: 1080 }, '1'],
+    [{ width: 3840, height: 2160 }, '2'],
+    [{ width: 1280, height: 720 }, '0.667'],
+    [{ width: 2560, height: 1080 }, '1'],      // ultrawide: the height decides
+    [{ width: 1366, height: 768 }, '0.711'],
+    [{ width: 400, height: 800 }, '0.6'],      // a phone that picked the TV layout
+    [{ width: 15360, height: 8640 }, '4'],
+  ];
+  for (const [s, want] of cases) assert.strictEqual(boot('http://localhost/', {}, s).fit(), want, s.width + 'x' + s.height);
+  assert.strictEqual(boot('http://localhost/', {}, { width: 0, height: 0 }).fit(), '', 'an unknown screen leaves --fit unset (CSS falls back to 1)');
+});
+
+test('boot: --fit follows the screen when the window moves', () => {
+  const s = { width: 1920, height: 1080 };
+  const r = boot('http://localhost/', {}, s);
+  s.width = 3840; s.height = 2160;
+  r.win.dispatchEvent(new r.win.Event('resize'));
+  assert.strictEqual(r.fit(), '2');
+});
 
 test('boot: ?size= sets and stores the size step', () => {
   const r = boot('http://localhost/?size=120');

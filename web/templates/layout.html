@@ -49,6 +49,23 @@
         if (scale) document.documentElement.setAttribute('data-scale', scale);
         const size = Number(localStorage.getItem('iso_scale_size'));
         if (okSize(size) && size !== 100) document.documentElement.style.setProperty('--ui-size', String(size / 100));
+        // --fit: this screen against the 1920x1080 the large and tv layouts are
+        // drawn for, so every element keeps its share of the screen at any
+        // resolution (a 4K set at 1x draws them twice as many px, a 720p one
+        // two thirds). The screen, not the window: a smaller window shows less,
+        // it does not shrink the text. Clamped so a layout picked by hand on a
+        // phone stays readable. The desktop layout ignores it (a monitor is read
+        // from arm's length at any size; the system's pixel ratio keeps px
+        // physical there).
+        const fit = () => {
+          const sw = window.screen ? window.screen.width : 0;
+          const sh = window.screen ? window.screen.height : 0;
+          if (!(sw > 0 && sh > 0)) return;
+          const f = Math.min(4, Math.max(0.6, Math.min(sw / 1920, sh / 1080)));
+          document.documentElement.style.setProperty('--fit', String(Math.round(f * 1000) / 1000));
+        };
+        fit();
+        window.addEventListener('resize', fit);
       } catch (_) {}
     })();
   </script>
