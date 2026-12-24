@@ -10,12 +10,17 @@ import (
 	"strings"
 	"time"
 
-	"hespera/internal/ratelimit"
 	"hespera/internal/thumbgc"
 )
 
 // Matcher orchestrates the music metadata matching pipeline.
 type Matcher struct {
+	// mbRefusals counts consecutive items MusicBrainz gave no answer for, after
+	// the client's own retries; at mbGiveUpAfter a run's MusicBrainz phases
+	// stop and leave the rest for the next run. A Matcher serves one job or
+	// request, so a plain int.
+	mbRefusals int
+
 	db      *sql.DB
 	dataDir string
 	mb      *MBClient
@@ -31,10 +36,11 @@ type Matcher struct {
 // play counts as a secondary popularity source (filling tracks ListenBrainz
 // missed).
 func New(db *sql.DB, dataDir, fanartKey, audiodbKey, lastfmKey string) *Matcher {
-	// One shared limiter so MusicBrainz and Cover Art Archive requests stay
-	// within a single 1 req/sec MetaBrainz-family budget. The backfill providers
-	// are separate hosts with their own limiters (built inside their clients).
-	limiter := ratelimit.New(time.Second)
+	// One process-wide limiter (metaBrainzLimiter) so MusicBrainz and Cover Art
+	// Archive requests from every Matcher stay within a single 1 req/sec
+	// MetaBrainz-family budget. The backfill providers are separate hosts with
+	// their own limiters (built inside their clients).
+	limiter := metaBrainzLimiter
 	return &Matcher{
 		db:      db,
 		dataDir: dataDir,
@@ -157,6 +163,9 @@ func (m *Matcher) ArtistImageCandidates(ctx context.Context, artistMBID string) 
 // which would otherwise re-fan-out the full network cost for every
 // permanently-incomplete artist and unmatchable album on every run, daily.
 func (m *Matcher) RunMusicMatch(ctx context.Context, jobID, libraryID int64, force bool) error {
+	// A background run may wait out a long MusicBrainz refusal (see get).
+	ctx = withPatience(ctx)
+
 	// --- Phase 1: Artist enrichment ---
 	if err := m.enrichArtists(ctx, jobID, libraryID, force); err != nil {
 		return err
@@ -236,6 +245,31 @@ func stampNow() string {
 	return time.Now().UTC().Format(time.RFC3339)
 }
 
+// mbGiveUpAfter is how many items in a row MusicBrainz may refuse (each after
+// the client's retries) before a run stops asking it: past that the address is
+// being turned away, and working down the list only parks or burns every
+// remaining item. What is left keeps its stamp and goes on the next run.
+const mbGiveUpAfter = 3
+
+// noteMB records one item's MusicBrainz outcome for the give-up count.
+func (m *Matcher) noteMB(err error) {
+	if errors.Is(err, ErrMBUnavailable) {
+		m.mbRefusals++
+		return
+	}
+	m.mbRefusals = 0
+}
+
+// mbGaveUp reports whether this run has stopped asking MusicBrainz, logging
+// the phase that stopped.
+func (m *Matcher) mbGaveUp(phase string, left int) bool {
+	if m.mbRefusals < mbGiveUpAfter {
+		return false
+	}
+	slog.Warn("musicbrainz keeps refusing; stopping this phase, the rest retry next run", "phase", phase, "left", left)
+	return true
+}
+
 // forceCutoff sorts after every real RFC3339 stamp, so a force run's TTL
 // predicate (`checked_at < cutoff`) admits every candidate.
 const forceCutoff = "9999-12-31T23:59:59Z"
@@ -298,10 +332,20 @@ func (m *Matcher) refetchMissingArt(ctx context.Context, jobID, libraryID int64)
 			return ctx.Err()
 		default:
 		}
+		if m.mbGaveUp("cover art", len(albums)-i) {
+			return nil
+		}
 
 		candidates, err := m.mb.SearchReleaseGroups(ctx, a.artist, a.title)
+		m.noteMB(err)
 		if err != nil {
 			slog.Warn("refetch art search failed", "album_id", a.id, "title", a.title, "err", err)
+			if errors.Is(err, ErrMBUnavailable) {
+				// No answer about this album: leave it unstamped so the next
+				// run asks again instead of parking it for artRecheckTTL.
+				m.progressSet(ctx, jobID, base+i+1)
+				continue
+			}
 		} else {
 			// Anchor art to the album's STORED identity: re-search only supplies
 			// candidate breadth; the cover must come from the matched
@@ -358,8 +402,10 @@ func (m *Matcher) RefetchAlbumArt(ctx context.Context, albumID int64) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 	candidates, err := m.mb.SearchReleaseGroups(ctx, artist, title)
 	if err != nil {
-		_, _ = m.db.ExecContext(ctx,
-			"UPDATE music_albums SET art_checked_at=? WHERE id=? AND musicbrainz_id=?", now, albumID, rgID)
+		if !errors.Is(err, ErrMBUnavailable) {
+			_, _ = m.db.ExecContext(ctx,
+				"UPDATE music_albums SET art_checked_at=? WHERE id=? AND musicbrainz_id=?", now, albumID, rgID)
+		}
 		return fmt.Errorf("release-group search: %w", err)
 	}
 
@@ -422,7 +468,7 @@ func (m *Matcher) enrichArtists(ctx context.Context, jobID, libraryID int64, for
 	// with 162 tracks and no albums beside "Queensrÿche" with the albums). They
 	// were 369 of 991 artists, and 0 of them had an MBID.
 	rows, err := m.db.QueryContext(ctx, `
-		SELECT ar.id, ar.name, ar.musicbrainz_id, ar.bio, ar.art_path
+		SELECT ar.id, ar.name, ar.musicbrainz_id, ar.bio, ar.art_path, ar.enrich_checked_at
 		FROM music_artists ar
 		WHERE ar.library_id = ?
 		  AND ar.name NOT IN ('Unknown Artist', 'Various Artists')
@@ -435,17 +481,18 @@ func (m *Matcher) enrichArtists(ctx context.Context, jobID, libraryID int64, for
 	defer rows.Close()
 
 	type artistInfo struct {
-		id   int64
-		name string
-		mbid string
-		bio  string
-		art  string
+		id        int64
+		name      string
+		mbid      string
+		bio       string
+		art       string
+		checkedAt string // the stamp before this run, restored when MusicBrainz gave no answer
 	}
 	var artists []artistInfo
 	for rows.Next() {
 		var a artistInfo
 		var bio, art sql.NullString
-		if err := rows.Scan(&a.id, &a.name, &a.mbid, &bio, &art); err != nil {
+		if err := rows.Scan(&a.id, &a.name, &a.mbid, &bio, &art, &a.checkedAt); err != nil {
 			return err
 		}
 		a.bio = scanNull(bio)
@@ -471,6 +518,24 @@ func (m *Matcher) enrichArtists(ctx context.Context, jobID, libraryID int64, for
 		if hasMBID && hasBio && hasArt {
 			continue
 		}
+		if m.mbGaveUp("artists", len(artists)-i) {
+			return nil
+		}
+		// unanswered puts the attempt stamp back when MusicBrainz gave no answer
+		// (down, rate limited, or the job canceled mid-artist), so the artist is
+		// asked again next run instead of parked for enrichRecheckTTL: on plex
+		// 2026-12-05 one refused evening left 54 of 76 Christmas artists parked
+		// with no picture for a month. WithoutCancel so a canceled job still
+		// undoes its own stamp.
+		unanswered := func(err error) bool {
+			m.noteMB(err)
+			if !errors.Is(err, ErrMBUnavailable) && ctx.Err() == nil {
+				return false
+			}
+			_, _ = m.db.ExecContext(context.WithoutCancel(ctx),
+				"UPDATE music_artists SET enrich_checked_at=? WHERE id=?", a.checkedAt, a.id)
+			return true
+		}
 
 		// Stamp the attempt up front (every exit below — no MB match, enrich
 		// error, partial fill — counts as "tried"), so a still-incomplete artist
@@ -485,9 +550,11 @@ func (m *Matcher) enrichArtists(ctx context.Context, jobID, libraryID int64, for
 		if mbid == "" {
 			found, err := m.mb.SearchArtist(ctx, a.name)
 			if err != nil {
+				unanswered(err)
 				slog.Warn("artist search failed", "name", a.name, "err", err)
 				continue
 			}
+			m.noteMB(nil)
 			if found == "" {
 				slog.Info("no MB match for artist", "name", a.name)
 				continue
@@ -505,9 +572,11 @@ func (m *Matcher) enrichArtists(ctx context.Context, jobID, libraryID int64, for
 		if !hasBio || !hasArt {
 			meta, err := EnrichArtist(ctx, m.mb, m.fanart, m.audiodb, mbid, m.dataDir)
 			if err != nil {
+				unanswered(err)
 				slog.Warn("enrich artist failed", "artist_id", a.id, "name", a.name, "err", err)
 				continue
 			}
+			m.noteMB(nil)
 			if !hasBio && meta.Bio != "" {
 				_, _ = m.db.ExecContext(ctx,
 					"UPDATE music_artists SET bio=?, bio_source_name=?, bio_source_url=? WHERE id=?",
@@ -732,12 +801,18 @@ func (m *Matcher) matchAlbums(ctx context.Context, jobID, libraryID int64, force
 		default:
 		}
 
+		if m.mbGaveUp("albums", len(albums)-i) {
+			return nil
+		}
+
 		// Stamp the attempt up front — a no-match exit inside matchAlbum still
 		// counts as "tried" for the TTL.
 		_, _ = m.db.ExecContext(ctx,
 			"UPDATE music_albums SET match_checked_at=? WHERE id=?", stampNow(), a.id)
 
-		if err := m.matchAlbum(ctx, a.id, a.title, a.artist, a.year); err != nil {
+		err := m.matchAlbum(ctx, a.id, a.title, a.artist, a.year)
+		m.noteMB(err)
+		if err != nil {
 			if errors.Is(err, ErrMBUnavailable) || ctx.Err() != nil {
 				// MusicBrainz down/rate limited, or the job was canceled mid-
 				// album: no answer about this album, so put the stamp back and

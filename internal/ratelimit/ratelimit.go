@@ -52,3 +52,50 @@ func (l *Limiter) Wait(ctx context.Context) error {
 		return nil
 	}
 }
+
+// Defer holds every later Wait until at least d from now: the server said
+// "slow down" (a 503 or 429), so the next slot moves past the pause for every
+// caller sharing this limiter, not only the one that was refused. A pause that
+// ends before the already-booked next slot changes nothing.
+func (l *Limiter) Defer(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	l.mu.Lock()
+	if until := time.Now().Add(d); until.After(l.next) {
+		l.next = until
+	}
+	l.mu.Unlock()
+}
+
+// WaitAtMost is Wait for a caller that will not wait longer than max for its
+// turn — a page someone is looking at. When the next free slot is further off
+// than that (a Defer pause, or a long queue) it books nothing and returns
+// false at once; otherwise it waits like Wait and returns true unless ctx ends.
+func (l *Limiter) WaitAtMost(ctx context.Context, max time.Duration) bool {
+	l.mu.Lock()
+	now := time.Now()
+	slot := l.next
+	if slot.Before(now) {
+		slot = now
+	}
+	if slot.Sub(now) > max {
+		l.mu.Unlock()
+		return false
+	}
+	l.next = slot.Add(l.interval)
+	l.mu.Unlock()
+
+	delay := time.Until(slot)
+	if delay <= 0 {
+		return true
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}

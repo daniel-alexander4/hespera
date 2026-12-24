@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"sort"
@@ -26,6 +27,10 @@ type MBClient struct {
 	client  *http.Client
 	baseURL string
 	limiter *ratelimit.Limiter
+	// retryBase and retryMax shape the wait after a refusal (503/429): the
+	// server's Retry-After when it sends one, else retryBase doubling per
+	// attempt, never past retryMax. Zero (the test literals) retries at once.
+	retryBase, retryMax time.Duration
 	// wikiClient is used by enrichment functions for Wikipedia/Wikidata/Commons.
 	// If nil, enrichment functions create their own ad-hoc clients.
 	wikiClient      *http.Client
@@ -42,10 +47,75 @@ var ErrMBUnavailable = errors.New("musicbrainz unavailable")
 
 func NewMBClient(limiter *ratelimit.Limiter) *MBClient {
 	return &MBClient{
-		client:  &http.Client{Timeout: 15 * time.Second},
-		baseURL: mbBaseURL,
-		limiter: limiter,
+		client:    &http.Client{Timeout: 15 * time.Second},
+		baseURL:   mbBaseURL,
+		limiter:   limiter,
+		retryBase: 5 * time.Second,
+		retryMax:  2 * time.Minute,
 	}
+}
+
+// mbInterval is the gap between MusicBrainz-family requests: a little over
+// the published 1 request a second, so clock jitter and the odd request from
+// another matcher never average over it.
+const mbInterval = 1100 * time.Millisecond
+
+// metaBrainzLimiter is the ONE limiter every Matcher's MusicBrainz, Cover Art
+// Archive and ListenBrainz clients share. Matchers are built per job and per
+// request, and each used to make its own, so a match job running beside a
+// lazy similar-artists fetch sent twice the allowed rate from one address.
+var metaBrainzLimiter = ratelimit.New(mbInterval)
+
+// A refused request is retried a few times before it reports ErrMBUnavailable.
+// A match job (RunMusicMatch marks its context patient) can wait out a long
+// refusal; a lookup a page is waiting on retries once, briefly.
+const (
+	mbPatientRetries = 4
+	mbQuickRetries   = 1
+	mbQuickMaxWait   = 3 * time.Second
+	// mbQuickTurnWait is the longest a lookup a page is waiting on queues for
+	// its turn on the shared limiter.
+	mbQuickTurnWait = 10 * time.Second
+)
+
+type patientKey struct{}
+
+// withPatience marks ctx as a background match run, which may wait out a long
+// MusicBrainz refusal instead of giving up on the item.
+func withPatience(ctx context.Context) context.Context {
+	return context.WithValue(ctx, patientKey{}, true)
+}
+
+func isPatient(ctx context.Context) bool {
+	v, _ := ctx.Value(patientKey{}).(bool)
+	return v
+}
+
+// refusalWait is how long to hold off after the attempt-th refusal (0-based).
+func (c *MBClient) refusalWait(attempt int, retryAfter time.Duration, maxWait time.Duration) time.Duration {
+	w := retryAfter
+	if w <= 0 {
+		w = c.retryBase << attempt
+	}
+	if w > maxWait {
+		w = maxWait
+	}
+	return w
+}
+
+// parseRetryAfter reads a Retry-After header: delay seconds or an HTTP date.
+func parseRetryAfter(h string) time.Duration {
+	h = strings.TrimSpace(h)
+	if h == "" {
+		return 0
+	}
+	if n, err := strconv.Atoi(h); err == nil && n > 0 {
+		return time.Duration(n) * time.Second
+	}
+	if t, err := http.ParseTime(h); err == nil {
+		return time.Until(t)
+	}
+	return 0
 }
 
 func (c *MBClient) throttle(ctx context.Context) {
@@ -54,36 +124,65 @@ func (c *MBClient) throttle(ctx context.Context) {
 	_ = c.limiter.Wait(ctx)
 }
 
+// get fetches one MusicBrainz path. A refusal (503/429) holds every request
+// sharing the limiter for the wait (MusicBrainz counts refused requests too,
+// so asking again at the same pace keeps an address over the limit for good:
+// plex saw 2,208 refusals in a row at one a second on 2026-12-21), then tries
+// again, up to the context's retry allowance.
 func (c *MBClient) get(ctx context.Context, path string) ([]byte, error) {
-	c.throttle(ctx)
+	retries, maxWait := mbQuickRetries, mbQuickMaxWait
+	if isPatient(ctx) {
+		retries, maxWait = mbPatientRetries, c.retryMax
+	}
+	for attempt := 0; ; attempt++ {
+		body, retryAfter, err := c.getOnce(ctx, path)
+		if retryAfter < 0 || attempt >= retries || ctx.Err() != nil {
+			return body, err
+		}
+		wait := c.refusalWait(attempt, retryAfter, maxWait)
+		c.limiter.Defer(wait)
+		slog.Info("musicbrainz refused, waiting", "path_kind", strings.SplitN(path, "?", 2)[0], "wait", wait.String(), "attempt", attempt+1)
+	}
+}
+
+// getOnce makes one request. retryAfter is negative unless MusicBrainz refused
+// it (503/429), in which case it is the server's Retry-After (0 when absent).
+func (c *MBClient) getOnce(ctx context.Context, path string) (body []byte, retryAfter time.Duration, err error) {
+	if isPatient(ctx) {
+		c.throttle(ctx)
+	} else if !c.limiter.WaitAtMost(ctx, mbQuickTurnWait) {
+		// A page is waiting and MusicBrainz is paused (a refusal) or busy with
+		// a match job's queue: answer "unavailable" now rather than hold it.
+		return nil, -1, fmt.Errorf("%w: paused, try again shortly", ErrMBUnavailable)
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {
-		return nil, err
+		return nil, -1, err
 	}
 	req.Header.Set("User-Agent", mbUserAgent)
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrMBUnavailable, err)
+		return nil, -1, fmt.Errorf("%w: %w", ErrMBUnavailable, err)
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	body, err = io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrMBUnavailable, err)
+		return nil, -1, fmt.Errorf("%w: %w", ErrMBUnavailable, err)
 	}
 	if resp.StatusCode == http.StatusServiceUnavailable || resp.StatusCode == http.StatusTooManyRequests {
-		return nil, fmt.Errorf("%w: rate limited (HTTP %d)", ErrMBUnavailable, resp.StatusCode)
+		return nil, parseRetryAfter(resp.Header.Get("Retry-After")), fmt.Errorf("%w: rate limited (HTTP %d)", ErrMBUnavailable, resp.StatusCode)
 	}
 	if resp.StatusCode >= 500 {
-		return nil, fmt.Errorf("%w: HTTP %d", ErrMBUnavailable, resp.StatusCode)
+		return nil, -1, fmt.Errorf("%w: HTTP %d", ErrMBUnavailable, resp.StatusCode)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("musicbrainz HTTP %d: %s", resp.StatusCode, truncate(string(body), 200))
+		return nil, -1, fmt.Errorf("musicbrainz HTTP %d: %s", resp.StatusCode, truncate(string(body), 200))
 	}
-	return body, nil
+	return body, -1, nil
 }
 
 func truncate(s string, n int) string {
