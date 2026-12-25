@@ -590,6 +590,17 @@ ORDER BY al.year, lower(al.title), `+discOrder+`, t.track_no, lower(t.title)
 		return
 	}
 
+	// Similar artists outside the library get their pictures looked up in the
+	// background; one that turns up shows on the next view.
+	similar, todo := h.loadArtistSimilarCards(r.Context(), scanNullString(similarJSON))
+	if len(todo) > 0 {
+		aid := artistID
+		h.enqueueMusicFetch(r.Context(), fmt.Sprintf("similar-images:%d", aid), "similar_artist_images",
+			func(ctx context.Context, m *match.Matcher) error {
+				return h.fetchSimilarArtistImages(ctx, h.artistImageResolver(m), todo)
+			})
+	}
+
 	h.render(w, "music_artist.html", map[string]any{
 		"Breadcrumb":   []crumb{bcHome, musicCrumb(libraryID)},
 		"Title":        artistName,
@@ -602,7 +613,7 @@ ORDER BY al.year, lower(al.title), `+discOrder+`, t.track_no, lower(t.title)
 		"Compilations": comps,
 		"Tracks":       tracks,
 		"LibraryID":    libraryID,
-		"Similar":      h.loadArtistSimilarCards(r.Context(), scanNullString(similarJSON)),
+		"Similar":      similar,
 	})
 }
 

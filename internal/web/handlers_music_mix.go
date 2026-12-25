@@ -59,7 +59,8 @@ func (h *Handler) buildMixQueue(ctx context.Context, artistID, seedTrackID int64
 		local := h.localArtistIDsByMBID(ctx, similar)
 		maxScore := mixDefaultWeight
 		for _, a := range similar {
-			id, ok := local[a.MBID]
+			la, ok := local[a.MBID]
+			id := la.ID
 			if !ok || id == artistID {
 				continue
 			}

@@ -24,6 +24,7 @@ import (
 	"hespera/internal/gutenberg"
 	"hespera/internal/incoming"
 	"hespera/internal/jobs"
+	"hespera/internal/match"
 	"hespera/internal/museums"
 	"hespera/internal/safego"
 	"hespera/internal/sheetmusic"
@@ -207,6 +208,10 @@ type Handler struct {
 	// detection; nil means video.Fingerprint. A field so a test can fail or
 	// fake it without ffmpeg.
 	introFingerprint func(ctx context.Context, path string, startSec, durSec float64) ([]uint32, float64, error)
+	// artistImage looks up a picture for a Similar Artists card outside the
+	// library; nil means Matcher.ResolveArtistImageURL. A field so a test can
+	// fake it without reaching fanart.tv or MusicBrainz.
+	artistImage func(ctx context.Context, m *match.Matcher, mbid string) (string, error)
 	// displayBootDone closes when New's boot-time applySavedDisplayMode has
 	// returned. Tests wait on it before installing display stubs, so the boot
 	// goroutine can never read a stub or a seeded mode meant for the test.

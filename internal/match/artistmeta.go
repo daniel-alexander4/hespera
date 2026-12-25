@@ -49,22 +49,7 @@ func enrichArtist(ctx context.Context, mb *MBClient, fanart *FanartClient, audio
 		return nil, fmt.Errorf("lookup artist: %w", err)
 	}
 
-	var wikiURL, wikidataURL string
-	for _, rel := range artist.Relations {
-		res := rel.URL.Resource
-		switch {
-		case strings.Contains(res, "wikipedia.org/wiki/"):
-			wikiURL = res
-		case mb.wikiBaseURL != "" && rel.Type == "wikipedia":
-			wikiURL = res
-		}
-		switch {
-		case strings.Contains(res, "wikidata.org/"):
-			wikidataURL = res
-		case mb.wikidataBaseURL != "" && rel.Type == "wikidata":
-			wikidataURL = res
-		}
-	}
+	wikiURL, wikidataURL := wikiLinks(mb, artist)
 
 	meta := &ArtistMeta{Name: artist.Name}
 
@@ -117,12 +102,7 @@ func enrichArtist(ctx context.Context, mb *MBClient, fanart *FanartClient, audio
 		filename := extractP18(wikidataEntity, wikidataQID)
 		if filename != "" {
 			slog.Info("P18 image found", "qid", wikidataQID, "filename", filename)
-			commonsBase := "https://commons.wikimedia.org"
-			if mb.commonsBaseURL != "" {
-				commonsBase = mb.commonsBaseURL
-			}
-			meta.ImageURL = fmt.Sprintf("%s/wiki/Special:FilePath/%s?width=500",
-				commonsBase, url.PathEscape(filename))
+			meta.ImageURL = commonsImageURL(mb, filename)
 			imgClient = mb.wikiClient
 		} else {
 			slog.Info("no P18 image claim", "qid", wikidataQID)
@@ -163,6 +143,69 @@ func enrichArtist(ctx context.Context, mb *MBClient, fanart *FanartClient, audio
 	}
 
 	return meta, nil
+}
+
+// wikiLinks picks an artist's Wikipedia and Wikidata pages out of its
+// MusicBrainz URL relations ("" when it has none).
+func wikiLinks(mb *MBClient, artist *MBArtistFull) (wikiURL, wikidataURL string) {
+	for _, rel := range artist.Relations {
+		res := rel.URL.Resource
+		switch {
+		case strings.Contains(res, "wikipedia.org/wiki/"):
+			wikiURL = res
+		case mb.wikiBaseURL != "" && rel.Type == "wikipedia":
+			wikiURL = res
+		}
+		switch {
+		case strings.Contains(res, "wikidata.org/"):
+			wikidataURL = res
+		case mb.wikidataBaseURL != "" && rel.Type == "wikidata":
+			wikidataURL = res
+		}
+	}
+	return wikiURL, wikidataURL
+}
+
+// commonsImageURL is the 500px-wide Wikimedia Commons address of a Wikidata
+// P18 file name.
+func commonsImageURL(mb *MBClient, filename string) string {
+	base := "https://commons.wikimedia.org"
+	if mb.commonsBaseURL != "" {
+		base = mb.commonsBaseURL
+	}
+	return fmt.Sprintf("%s/wiki/Special:FilePath/%s?width=500", base, url.PathEscape(filename))
+}
+
+// ResolveArtistImageURL finds a picture for an artist outside the library, for
+// its Similar Artists card. fanart.tv and TheAudioDB come first because they go
+// by the MBID and cost no MusicBrainz request; only then MusicBrainz's Wikidata
+// link and its P18 image. A nil error with "" means no source has a picture.
+// Any error means a source gave no answer (ErrMBUnavailable: MusicBrainz
+// refused), so the caller must not record the artist as checked.
+func (m *Matcher) ResolveArtistImageURL(ctx context.Context, artistMBID string) (string, error) {
+	if u := m.fanart.ArtistImageURL(ctx, artistMBID); u != "" {
+		return u, nil
+	}
+	if u := m.audiodb.ArtistImageURL(ctx, artistMBID); u != "" {
+		return u, nil
+	}
+	artist, err := m.mb.LookupArtist(ctx, artistMBID)
+	if err != nil {
+		return "", fmt.Errorf("lookup artist: %w", err)
+	}
+	_, wikidataURL := wikiLinks(m.mb, artist)
+	qid := extractQID(wikidataURL)
+	if qid == "" {
+		return "", nil
+	}
+	body, err := fetchWikidataEntity(ctx, qid, m.mb.wikiClient, m.mb.wikidataBaseURL)
+	if err != nil {
+		return "", fmt.Errorf("wikidata entity: %w", err)
+	}
+	if filename := extractP18(body, qid); filename != "" {
+		return commonsImageURL(m.mb, filename), nil
+	}
+	return "", nil
 }
 
 func fetchWikipediaSummary(ctx context.Context, wikiURL string, optClient *http.Client, baseOverride string) (string, error) {

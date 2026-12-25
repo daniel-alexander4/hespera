@@ -642,6 +642,12 @@ func Migrate(db *sql.DB) error {
 	if err := ensureColumn(db, "music_albums", "match_checked_at", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
+	// external_artists: when a Similar Artists card's picture was last looked
+	// for (datetime('now') format, like fetched_at), so an artist no source has a
+	// picture for isn't asked again on every artist-page view.
+	if err := ensureColumn(db, "external_artists", "image_checked_at", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
 	// movie_files: the scanner parses guessed_title/year from the path (the matcher
 	// reads them); tmdb_id is the matched identity linking to movie_art and the
 	// metadata cache. Added here for DBs that created movie_files before these
