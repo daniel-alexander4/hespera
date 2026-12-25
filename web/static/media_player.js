@@ -1495,6 +1495,36 @@ function initMediaPlayer() {
     bump(); // start visible, then fade
   }
 
+  // --- Layout measured from the page, not assumed. Two sizes vary with the
+  //     text in them, so app.css reads them from custom properties on the wrap
+  //     (falling back to the old fixed rems when unset):
+  //     --pane-h: how far the control pane reaches up the picture. Captions,
+  //       the skip button and Up Next sit just above it; a fixed 6rem let the
+  //       pane (taller when its row of pickers wraps, smaller on the TV's 0.75
+  //       zoom) cover the captions. Measured from the pane's first row, since
+  //       its padding above is only the fade, in on-screen pixels (the wrap
+  //       itself is not zoomed).
+  //     --video-top: where the wrap starts on the page, so the windowed
+  //       video's height cap counts the title above it, which can wrap.
+  //     A zero (jsdom, a hidden page, fullscreen's fixed wrap) leaves the
+  //     property as it was.
+  if (wrap && overlay && typeof ResizeObserver === 'function') {
+    const firstRow = overlay.firstElementChild || overlay;
+    const measure = () => {
+      const w = wrap.getBoundingClientRect();
+      const pane = Math.round(w.bottom - firstRow.getBoundingClientRect().top);
+      if (pane > 0) wrap.style.setProperty('--pane-h', pane + 'px');
+      if (!document.documentElement.classList.contains('is-fullscreen')) {
+        const top = Math.round(w.top + window.scrollY);
+        if (top > 0) wrap.style.setProperty('--video-top', top + 'px');
+      }
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(overlay);
+    ro.observe(document.body); // a title or breadcrumb re-wrapping moves the wrap
+    onLeave(() => ro.disconnect());
+  }
+
   // --- "Even loudness": client-side dynamic-range compression via Web Audio.
   //     Compresses the decoded audio in the browser, so it evens the loud
   //     music/quiet dialogue gap on every playback path (direct/remux/HLS) with

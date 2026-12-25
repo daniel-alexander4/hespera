@@ -2362,6 +2362,7 @@ html[data-scale="tv"] .tv-player-page { max-width: none; }
   margin-bottom: 1rem;
 }
 .tv-player-video-wrap {
+  --video-cap: calc(100vh - var(--video-top, 7.7rem) - 1.3rem);
   position: relative;
   width: 100%;
   background: var(--media-bg);
@@ -2371,12 +2372,13 @@ html[data-scale="tv"] .tv-player-page { max-width: none; }
 .tv-video {
   width: 100%;
   display: block;
-  /* The windowed player fits the screen under the page's header. Everything
-     above the video is rem-sized (the page padding and the title rows), so it
-     starts about 7.7rem down at every scale; 9rem leaves a margin below it.
-     80vh did not count the header: at the TV scale (31.2px root, 1920x1080)
-     the video ran 23px past the bottom of the screen. */
-  max-height: calc(100vh - 9rem);
+  /* The windowed player fits the screen under the page's header, with 1.3rem
+     to spare. --video-top is where the wrap starts on the page, measured by
+     media_player.js, so a title that wraps to a second line still fits; the
+     7.7rem fallback is that start with one title line (rem-sized at every
+     scale). 80vh did not count the header: at the TV scale (31.2px root,
+     1920x1080) the video ran 23px past the bottom of the screen. */
+  max-height: var(--video-cap);
 }
 
 /* Subtitles are painted by media_player.js into this overlay (the sidecar track is
@@ -2385,12 +2387,14 @@ html[data-scale="tv"] .tv-player-page { max-width: none; }
    --cap-* custom properties are the Settings → Playback appearance knobs,
    inlined by the player templates on .tv-player-video-wrap; the var() fallbacks
    are the pre-settings look, so absent values render identically. The position
-   raise composes with both the normal and controls-hidden offsets. */
+   raise composes with both the normal and controls-hidden offsets. --pane-h is
+   how far the control pane reaches up the picture (media_player.js measures
+   it: the pane grows when its row of pickers wraps); 6rem in all without it. */
 .media-captions {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(6rem + var(--cap-raise, 0rem));
+  bottom: calc(var(--pane-h, 5.5rem) + 0.5rem + var(--cap-raise, 0rem));
   padding: 0 5%;
   text-align: center;
   pointer-events: none;
@@ -2438,7 +2442,7 @@ html[data-scale="tv"] .tv-player-page { max-width: none; }
 .media-skip-btn {
   position: absolute;
   right: 1.5rem;
-  bottom: 6rem;
+  bottom: calc(var(--pane-h, 5.5rem) + 0.5rem);
   z-index: 3;
   padding: 0.55rem 1.1rem;
   font-size: 1rem;
@@ -2460,7 +2464,7 @@ html[data-scale="tv"] .tv-player-page { max-width: none; }
 .media-upnext {
   position: absolute;
   right: 1.5rem;
-  bottom: 6rem;
+  bottom: calc(var(--pane-h, 5.5rem) + 0.5rem);
   z-index: 3;
   display: flex;
   align-items: center;
@@ -2550,12 +2554,12 @@ html.is-fullscreen .tv-player-video-wrap .tv-video {
    browser's rendered aspect disagrees with the source's flagged display
    aspect): the element box takes the TRUE aspect and the frame is stretched
    into it — object-fit: fill is correct whether or not the browser had already
-   applied the flag. max-width mirrors the height cap (100vh - 9rem windowed, 100vh
+   applied the flag. max-width mirrors the height cap (--video-cap windowed, 100vh
    fullscreen) so the box keeps its shape when the cap bites. */
 .tv-video.aspect-fix {
   aspect-ratio: var(--dar);
   object-fit: fill;
-  max-width: calc((100vh - 9rem) * var(--dar));
+  max-width: calc(var(--video-cap) * var(--dar));
   margin-inline: auto;
 }
 html.is-fullscreen .tv-player-video-wrap .tv-video.aspect-fix {

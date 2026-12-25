@@ -82,18 +82,20 @@ func (c showTrackChoice) subTrack(p *video.ProbeResult) int {
 // chosenTrack finds the saved track among p's streams of codecType that keep
 // admits: the same language and track name first (so English SDH stays SDH
 // beside a plain English track, and a saved untitled track takes the untitled
-// one), then the same language and kind of track (trackKind: one release names
-// it "SDH", the next "English (SDH)" — measured on plex 2026-12-24, the names
-// differ between episodes in 91 of 175 show+language groups with two or more
-// tracks), then the same language (its disposition-default first). A track
-// saved with no language tag is matched by position, and only to an untagged
-// track.
+// one), then the same language, kind and variant of track, then the same kind
+// (trackKind, trackVariant: one release names it "SDH", the next "English
+// (SDH)"; one says "Latin American", the next "Spanish (Latin America)" —
+// measured on plex 2026-12-24, the names differ between episodes in 91 of 175
+// show+language groups with two or more tracks, and in 49 of the 90 groups
+// that name a region or a script), then the same language (its
+// disposition-default first). A track saved with no language tag is matched
+// by position, and only to an untagged track.
 func chosenTrack(p *video.ProbeResult, codecType, lang, title string, ord int, keep func(video.ProbeStream) bool) int {
 	if p == nil {
 		return 0
 	}
-	kind := trackKind(title)
-	byKind, byLang, byDefault, idx := 0, 0, 0, 0
+	kind, variant := trackKind(title), trackVariant(title)
+	byVariant, byKind, byLang, byDefault, idx := 0, 0, 0, 0, 0
 	for _, s := range p.Streams {
 		if !strings.EqualFold(s.CodecType, codecType) {
 			continue
@@ -114,8 +116,13 @@ func chosenTrack(p *video.ProbeResult, codecType, lang, title string, ord int, k
 		if strings.EqualFold(strings.TrimSpace(s.Title), strings.TrimSpace(title)) {
 			return idx
 		}
-		if byKind == 0 && trackKind(s.Title) == kind {
-			byKind = idx
+		if trackKind(s.Title) == kind {
+			if byVariant == 0 && trackVariant(s.Title) == variant {
+				byVariant = idx
+			}
+			if byKind == 0 {
+				byKind = idx
+			}
 		}
 		if byLang == 0 {
 			byLang = idx
@@ -123,6 +130,9 @@ func chosenTrack(p *video.ProbeResult, codecType, lang, title string, ord int, k
 		if s.IsDefault && byDefault == 0 {
 			byDefault = idx
 		}
+	}
+	if byVariant > 0 {
+		return byVariant
 	}
 	if byKind > 0 {
 		return byKind
@@ -151,6 +161,38 @@ func trackKind(title string) string {
 }
 
 var ccWord = regexp.MustCompile(`\bcc\b`)
+
+// trackVariant reads which regional variety or script a name says a track is,
+// within its language: "europe" (Spain, Portugal, France), "latam", "brazil",
+// "canada", "yue" (Cantonese), "trad" or "simp" (Chinese script), or "" when
+// the name says none. Only ever compared between tracks of one language, so
+// "European" means European Spanish beside Spanish tracks and European
+// Portuguese beside Portuguese ones. Cantonese is read before the script: a
+// Cantonese track stays Cantonese whether or not its name adds the script.
+func trackVariant(title string) string {
+	t := strings.ToLower(title)
+	for _, v := range trackVariants {
+		for _, w := range v.words {
+			if strings.Contains(t, w) {
+				return v.name
+			}
+		}
+	}
+	return ""
+}
+
+var trackVariants = []struct {
+	name  string
+	words []string
+}{
+	{"latam", []string{"latin"}},
+	{"brazil", []string{"brazil", "brasil"}},
+	{"canada", []string{"canad", "québec", "quebec"}},
+	{"europe", []string{"europe", "spain", "españa", "castil", "portugal", "france"}},
+	{"yue", []string{"cantonese"}},
+	{"trad", []string{"traditional"}},
+	{"simp", []string{"simplified"}},
+}
 
 // nthStream returns the ord-th (1-based) stream of codecType.
 func nthStream(p *video.ProbeResult, codecType string, ord int) (video.ProbeStream, bool) {

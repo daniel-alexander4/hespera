@@ -289,8 +289,10 @@ them.
   by **series id**, not by file, so it survives a move, a rescan and a file
   being replaced; the language and track name are copied from the probe when
   the viewer picks, and matched against each episode's own tracks when it
-  starts. It does **not** follow a Fix match (the files move to another series
-  id; the old row stays) and is not removed when a show is deleted.
+  starts. **Fix match moves it** with the files, in the same transaction (a
+  show that already has its own choice keeps it). Deleting a show, or its last
+  episode, in Hespera **removes it**; a file that vanishes from disk does not, so
+  a re-downloaded or upgraded show starts with the choice again.
 
 ### Derived artifacts
 - `tv_series_art` (`art_path`) keyed by

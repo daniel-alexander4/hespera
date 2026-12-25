@@ -204,6 +204,45 @@ test('a TV track pick posts the show choice; the search action and movies post n
   assert.strictEqual(movieFetch.calls.filter((c) => c.url.indexOf('track-choice') >= 0).length, 0, 'movies post no show choice');
 });
 
+// Captions, the skip button and Up Next sit above the control pane, and the
+// windowed video's cap counts the title above it — both measured, since the
+// pane grows when its pickers wrap and a long title takes two lines. A zero
+// measurement (a hidden page) and fullscreen's fixed wrap leave the last
+// value; leaving the page disconnects the observer.
+test('the control pane height and the video top are measured into the wrap', async () => {
+  const ro = { targets: [], disconnected: false };
+  class FakeRO {
+    constructor(cb) { ro.fire = cb; }
+    observe(el) { ro.targets.push(el); }
+    disconnect() { ro.disconnected = true; }
+  }
+  const env = await boot({ stubs: { ResizeObserver: FakeRO } });
+  const doc = env.document;
+  const wrap = doc.querySelector('.tv-player-video-wrap');
+  const overlay = doc.getElementById('mediaOverlay');
+  assert.ok(ro.targets.includes(overlay) && ro.targets.includes(doc.body), 'observes the pane and the page');
+  const rect = (top, bottom) => () => ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top });
+  wrap.getBoundingClientRect = rect(150, 850);
+  overlay.firstElementChild.getBoundingClientRect = rect(700, 850);
+  ro.fire();
+  assert.strictEqual(wrap.style.getPropertyValue('--pane-h'), '150px');
+  assert.strictEqual(wrap.style.getPropertyValue('--video-top'), '150px');
+
+  overlay.firstElementChild.getBoundingClientRect = rect(850, 850); // nothing laid out
+  ro.fire();
+  assert.strictEqual(wrap.style.getPropertyValue('--pane-h'), '150px', 'a zero pane keeps the last height');
+
+  doc.documentElement.classList.add('is-fullscreen');
+  wrap.getBoundingClientRect = rect(40, 1080);
+  overlay.firstElementChild.getBoundingClientRect = rect(900, 1080);
+  ro.fire();
+  assert.strictEqual(wrap.style.getPropertyValue('--video-top'), '150px', 'fullscreen keeps the windowed top');
+  assert.strictEqual(wrap.style.getPropertyValue('--pane-h'), '180px', 'the pane is measured in fullscreen too');
+
+  doc.dispatchEvent(new env.window.Event('turbo:before-render'));
+  assert.ok(ro.disconnected, 'leaving the page disconnects the observer');
+});
+
 // The blur-after-pick is a MOUSE affordance: a mouse-clicked <select> matches
 // :focus-visible in Chrome, so without it the auto-hiding overlay would pin open
 // forever. Blurring a REMOTE user's pick instead drops focus to <body>, from

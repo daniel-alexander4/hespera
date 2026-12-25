@@ -162,6 +162,46 @@ func TestTVTrackChoiceMatchesKindAcrossReleases(t *testing.T) {
 	}
 }
 
+// A regional variety or script named differently by another release is found
+// too (49 of plex's 90 show+language groups that name one differ between
+// episodes): a saved "Latin American" takes "Spanish (Latin America)" over the
+// default "Spanish (Spain)". The kind still comes first: a plain Latin American
+// pick takes the plain one, not the Latin American SDH.
+func TestTVTrackChoiceMatchesVariantAcrossReleases(t *testing.T) {
+	h, db := newTestHandler(t)
+	ep1 := seedEpisode(t, db, "100", false, aud("spa", "", true), txt("spa", "European Spanish", true), txt("spa", "Latin American", false))
+	ep2 := seedEpisode(t, db, "100", false, aud("spa", "", true), txt("spa", "Spanish (Spain)", true), txt("spa", "Spanish (Latin America)", false))
+	ep3 := seedEpisode(t, db, "100", false, aud("spa", "", true), txt("spa", "Spanish (Latin America) (SDH)", false), txt("spa", "Spanish (Spain)", true), txt("spa", "Español (Latinoamérica)", false))
+	pick(t, h, ep1, "sub", 2)
+	if r := getSession(t, h, ep2, tracksUA, ""); r.AppliedSubtitle != 2 {
+		t.Errorf("saved Latin American: subtitle = %d, want 2 (Spanish (Latin America))", r.AppliedSubtitle)
+	}
+	if r := getSession(t, h, ep3, tracksUA, ""); r.AppliedSubtitle != 3 {
+		t.Errorf("saved Latin American: subtitle = %d, want 3 (plain Latin American, not its SDH or Spain)", r.AppliedSubtitle)
+	}
+	pick(t, h, ep1, "sub", 1)
+	if r := getSession(t, h, ep3, tracksUA, ""); r.AppliedSubtitle != 2 {
+		t.Errorf("saved European: subtitle = %d, want 2 (Spanish (Spain))", r.AppliedSubtitle)
+	}
+}
+
+func TestTrackVariant(t *testing.T) {
+	for title, want := range map[string]string{
+		"": "", "Spanish": "", "English (SDH)": "", "Portuguese": "",
+		"Latin American": "latam", "Español (Latinoamérica)": "latam", "Spanish (Latin America) (SDH)": "latam",
+		"European Spanish": "europe", "Spanish (Spain)": "europe", "Español (España)": "europe", "Castilian": "europe",
+		"Portuguese (Portugal)": "europe", "French (France)": "europe", "Français (France)": "europe",
+		"Brazilian": "brazil", "Português (Brasil)": "brazil",
+		"French (Canada)": "canada", "French Canadian": "canada", "Français (Canada)": "canada",
+		"Cantonese": "yue", "Cantonese (Traditional)": "yue",
+		"Chinese (Traditional)": "trad", "Mandarin (Traditional)": "trad", "Simplified": "simp", "Chinese Simplified": "simp",
+	} {
+		if got := trackVariant(title); got != want {
+			t.Errorf("trackVariant(%q) = %q, want %q", title, got, want)
+		}
+	}
+}
+
 func TestTrackKind(t *testing.T) {
 	for title, want := range map[string]string{
 		"": "", "English": "", "GalaxyTV - small excellence!": "", "Picc": "",

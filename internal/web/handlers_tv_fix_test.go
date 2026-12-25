@@ -135,9 +135,27 @@ VALUES (?, 'matched', ?, ?, 'Ghosts', ?, ?, 'auto')`, id, provider, series, seas
 		t.Fatalf("a refused POST moved the show to %s", s)
 	}
 
+	// The audio/subtitle choice made while watching the files goes with them;
+	// another show's stays.
+	for series, lang := range map[string]string{"126027": "jpn", "87240": "fre"} {
+		if _, err := h.db.Exec("INSERT INTO tv_series_track_prefs(series_id, audio_lang, audio_ord) VALUES(?, ?, 2)", series, lang); err != nil {
+			t.Fatal(err)
+		}
+	}
+	choiceOf := func(series string) string {
+		t.Helper()
+		var lang string
+		_ = h.db.QueryRow("SELECT audio_lang FROM tv_series_track_prefs WHERE series_id=?", series).Scan(&lang)
+		return lang
+	}
+
 	rec := post("series=126027&tmdb_id=17174")
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/tv/series/17174" {
 		t.Fatalf("POST = %d → %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if choiceOf("17174") != "jpn" || choiceOf("126027") != "" || choiceOf("87240") != "fre" {
+		t.Errorf("choices after Fix match: 17174=%q 126027=%q 87240=%q, want jpn, none, fre",
+			choiceOf("17174"), choiceOf("126027"), choiceOf("87240"))
 	}
 	for _, id := range []int64{a, b} {
 		if s, m := seriesOf(id); s != "17174" || m != "manual" {
@@ -205,4 +223,35 @@ func insertTVLibrary(t *testing.T, h *Handler, root string) int64 {
 	}
 	id, _ := res.LastInsertId()
 	return id
+}
+
+// Files moved onto a show that already has a choice of its own: that show
+// keeps its choice, and the moved files' old show is left with none. Nothing
+// to move touches no choice.
+func TestMoveShowFilesKeepsTheTargetsChoice(t *testing.T) {
+	h, db := newTestHandler(t)
+	seedEpisode(t, db, "1", false)
+	seedEpisode(t, db, "2", false)
+	for series, lang := range map[string]string{"1": "jpn", "2": "eng", "3": "fre"} {
+		if _, err := db.Exec("INSERT INTO tv_series_track_prefs(series_id, audio_lang) VALUES(?, ?)", series, lang); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := h.moveShowFiles(context.Background(), "1", "2"); err != nil || n != 1 {
+		t.Fatalf("move = %d, %v", n, err)
+	}
+	if n, err := h.moveShowFiles(context.Background(), "3", "2"); err != nil || n != 0 {
+		t.Fatalf("move with no files = %d, %v", n, err)
+	}
+	rows, _ := db.Query("SELECT series_id || '=' || audio_lang FROM tv_series_track_prefs ORDER BY series_id")
+	var got []string
+	for rows.Next() {
+		var s string
+		_ = rows.Scan(&s)
+		got = append(got, s)
+	}
+	rows.Close()
+	if strings.Join(got, " ") != "2=eng 3=fre" {
+		t.Errorf("choices = %v, want [2=eng 3=fre]", got)
+	}
 }

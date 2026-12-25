@@ -237,6 +237,16 @@ func (h *Handler) deleteTVRow(ctx context.Context) func(int64) error {
 	}
 }
 
+// dropShowChoice forgets a deleted show's audio/subtitle choice: called once
+// the show, or its last episode, is deleted here. (A file that vanishes from
+// disk leaves the choice: the show coming back — a re-download, an upgraded
+// file — starts with it again.)
+func (h *Handler) dropShowChoice(ctx context.Context, seriesID string) {
+	if _, err := h.db.ExecContext(ctx, "DELETE FROM tv_series_track_prefs WHERE series_id=?", seriesID); err != nil {
+		slog.Warn("tv track choice: drop failed", "series", seriesID, "err", err)
+	}
+}
+
 // tvSeriesDelete deletes a whole show: every file matched to it, extras
 // included.
 func (h *Handler) tvSeriesDelete(w http.ResponseWriter, r *http.Request) {
@@ -261,6 +271,7 @@ func (h *Handler) tvSeriesDelete(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, withQuery("/tv/series/"+url.PathEscape(seriesID), "error", msg), http.StatusSeeOther)
 		return
 	}
+	h.dropShowChoice(ctx, seriesID)
 	http.Redirect(w, r, withQuery(landing, "deleted", name), http.StatusSeeOther)
 }
 
@@ -298,6 +309,7 @@ func (h *Handler) tvEpisodeDelete(w http.ResponseWriter, r *http.Request) {
 	_ = h.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM tv_series_identities WHERE series_id=? AND status='matched'", seriesID).Scan(&left)
 	if left == 0 {
 		page = landing // the show's last episode: its pages are gone too
+		h.dropShowChoice(ctx, seriesID)
 	}
 	http.Redirect(w, r, withQuery(page, "deleted", strings.TrimSpace(r.FormValue("name"))), http.StatusSeeOther)
 }

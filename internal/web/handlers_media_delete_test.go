@@ -127,6 +127,11 @@ func TestTVSeriesAndEpisodeDelete(t *testing.T) {
 		_, _ = db.Exec("INSERT INTO tv_series_identities(file_id,status,provider,series_id,season_number,episode_numbers_csv) VALUES(?, 'matched', 'local', ?, ?, ?)", id, series, season, fmt.Sprint(ep))
 		return id, thumb
 	}
+	for _, series := range []string{"local-1", "local-2", "local-3"} {
+		if _, err := db.Exec("INSERT INTO tv_series_track_prefs(series_id, sub_state) VALUES(?, 'off')", series); err != nil {
+			t.Fatal(err)
+		}
+	}
 	a1, thumbA := add("local-1", 1, 1, filepath.Join(root, "Course", "Lecture 1.mp4"))
 	add("local-1", 1, 2, filepath.Join(root, "Course", "Lecture 2.mp4"))
 	b1, _ := add("local-2", 1, 1, filepath.Join(root, "Films", "A.mp4"))
@@ -138,6 +143,12 @@ func TestTVSeriesAndEpisodeDelete(t *testing.T) {
 	}
 	if exists(filepath.Join(root, "Films", "A.mp4")) || !exists(filepath.Join(root, "Films", "B.mp4")) {
 		t.Fatal("the episode delete took the wrong files")
+	}
+	choice := func(series string) int {
+		return rowCount(t, db, "SELECT COUNT(*) FROM tv_series_track_prefs WHERE series_id=?", series)
+	}
+	if choice("local-2") != 1 {
+		t.Fatal("deleting one of a show's episodes dropped its audio/subtitle choice")
 	}
 	rec = postMediaDelete(t, h, "/tv/series/delete", url.Values{"series_id": {"local-1"}, "name": {"Course"}})
 	if loc := rec.Header().Get("Location"); loc != "/tv?deleted=Course" {
@@ -156,6 +167,11 @@ func TestTVSeriesAndEpisodeDelete(t *testing.T) {
 	}
 	if exists(filepath.Join(root, "Films")) {
 		t.Fatal("the emptied folder stayed")
+	}
+	// A deleted show's choice goes with it, whether the show or its last
+	// episode was deleted; a show with no files deleted here keeps its own.
+	if choice("local-1") != 0 || choice("local-2") != 0 || choice("local-3") != 1 {
+		t.Fatalf("choices left: local-1=%d local-2=%d local-3=%d, want 0 0 1", choice("local-1"), choice("local-2"), choice("local-3"))
 	}
 	if !exists(root) {
 		t.Fatal("the library root went")

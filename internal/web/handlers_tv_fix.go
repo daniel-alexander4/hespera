@@ -169,16 +169,11 @@ func (h *Handler) tvSeriesFixPOST(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "TMDB API key not configured", 400)
 		return
 	}
-	res, err := h.db.ExecContext(r.Context(), `
-UPDATE tv_series_identities SET
-  series_id=?, match_confidence=1.0, match_method='manual', matched_at=?
-WHERE provider='tmdb' AND series_id=? AND status='matched'`,
-		strconv.Itoa(to), time.Now().UTC().Format(time.RFC3339), strconv.Itoa(from))
+	n, err := h.moveShowFiles(r.Context(), strconv.Itoa(from), strconv.Itoa(to))
 	if err != nil {
 		httpError(w, 500, "internal server error", "db update failed", "handler", "tvSeriesFix", "err", err)
 		return
 	}
-	n, _ := res.RowsAffected()
 	slog.Info("tv series rematched", "from", from, "to", to, "files", n)
 	if n == 0 {
 		// Nothing was matched to from: a second press of the same button, or a
@@ -191,6 +186,37 @@ WHERE provider='tmdb' AND series_id=? AND status='matched'`,
 		h.enqueueShowFetch(r.Context(), to)
 	}
 	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+// moveShowFiles re-points every file matched to from onto to, and the
+// audio/subtitle choice made while watching them goes with them (a show that
+// already has its own choice keeps it). One transaction: a choice is never left
+// on a show that no longer has the files it was made on. Returns the files moved.
+func (h *Handler) moveShowFiles(ctx context.Context, from, to string) (int64, error) {
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `
+UPDATE tv_series_identities SET
+  series_id=?, match_confidence=1.0, match_method='manual', matched_at=?
+WHERE provider='tmdb' AND series_id=? AND status='matched'`,
+		to, time.Now().UTC().Format(time.RFC3339), from)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return 0, nil
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE OR IGNORE tv_series_track_prefs SET series_id=? WHERE series_id=?", to, from); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM tv_series_track_prefs WHERE series_id=?", from); err != nil {
+		return 0, err
+	}
+	return n, tx.Commit()
 }
 
 // enqueueShowFetch fetches a just-matched show's details, seasons and artwork,
