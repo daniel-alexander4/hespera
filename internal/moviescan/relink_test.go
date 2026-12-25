@@ -53,6 +53,9 @@ func TestRelinkMovedMovieFiles(t *testing.T) {
 		if _, err := db.Exec(`INSERT INTO movie_playback_progress (file_id, position_seconds, duration_seconds, completed) VALUES (?, 123, 456, 0)`, oldID); err != nil {
 			t.Fatalf("seed progress: %v", err)
 		}
+		if _, err := db.Exec(`INSERT INTO movie_track_prefs (file_id, audio_lang, audio_ord, sub_state) VALUES (?, 'jpn', 2, 'off')`, oldID); err != nil {
+			t.Fatalf("seed track choice: %v", err)
+		}
 
 		if err := s.relinkMovedFiles(ctx, libID, root); err != nil {
 			t.Fatalf("relinkMovedFiles: %v", err)
@@ -74,6 +77,13 @@ func TestRelinkMovedMovieFiles(t *testing.T) {
 		if pos != 123 {
 			t.Fatalf("progress not transferred: pos=%v", pos)
 		}
+		var lang, state string
+		if err := db.QueryRow(`SELECT audio_lang, sub_state FROM movie_track_prefs WHERE file_id=?`, newID).Scan(&lang, &state); err != nil {
+			t.Fatalf("track choice not transferred: %v", err)
+		}
+		if lang != "jpn" || state != "off" {
+			t.Fatalf("track choice = %q/%q, want jpn/off", lang, state)
+		}
 
 		// Prune then confirm the orphan is gone and the survivor keeps the match.
 		if err := s.pruneMissingFiles(ctx, libID, root); err != nil {
@@ -91,6 +101,38 @@ func TestRelinkMovedMovieFiles(t *testing.T) {
 		}
 		if status != "matched" {
 			t.Fatalf("survivor lost match after prune: %q", status)
+		}
+		// The pruned orphan's choice went with it (cascade); the survivor's stays.
+		var prefs int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM movie_track_prefs`).Scan(&prefs); err != nil {
+			t.Fatalf("count prefs: %v", err)
+		}
+		if prefs != 1 {
+			t.Fatalf("track choice rows after prune = %d, want 1 (the survivor's)", prefs)
+		}
+	})
+
+	t.Run("a moved file keeps a choice its new row already has", func(t *testing.T) {
+		db := openTestDB(t)
+		root := t.TempDir()
+		libID := seedLibrary(t, db, "movies", "movies", root)
+		s := &Scanner{DB: db}
+		oldID := insertMovieFileSig(t, db, libID, filepath.Join(root, "old.mkv"), 777, 888, false)
+		newID := insertMovieFileSig(t, db, libID, filepath.Join(root, "new.mkv"), 777, 888, true)
+		for id, lang := range map[int64]string{oldID: "jpn", newID: "eng"} {
+			if _, err := db.Exec(`INSERT INTO movie_track_prefs (file_id, audio_lang, audio_ord) VALUES (?, ?, 1)`, id, lang); err != nil {
+				t.Fatalf("seed track choice: %v", err)
+			}
+		}
+		if err := s.relinkMovedFiles(ctx, libID, root); err != nil {
+			t.Fatalf("relinkMovedFiles: %v", err)
+		}
+		var lang string
+		if err := db.QueryRow(`SELECT audio_lang FROM movie_track_prefs WHERE file_id=?`, newID).Scan(&lang); err != nil {
+			t.Fatalf("read new choice: %v", err)
+		}
+		if lang != "eng" {
+			t.Fatalf("new row's choice = %q, want its own eng", lang)
 		}
 	})
 

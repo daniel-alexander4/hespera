@@ -328,6 +328,23 @@ CREATE TABLE IF NOT EXISTS movie_playback_progress (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Per-film audio and subtitle choice (v0.88.6): the movie twin of
+-- tv_series_track_prefs, one row per file, written by POST /movie/track-choice
+-- and read when the film starts with no track pinned. Goes with its file
+-- (cascade); a moved file's row follows it in moviescan's relink.
+CREATE TABLE IF NOT EXISTS movie_track_prefs (
+  file_id INTEGER PRIMARY KEY REFERENCES movie_files(id) ON DELETE CASCADE,
+  audio_lang TEXT NOT NULL DEFAULT '',
+  audio_title TEXT NOT NULL DEFAULT '',
+  audio_ord INTEGER NOT NULL DEFAULT 0,
+  sub_state TEXT NOT NULL DEFAULT '' CHECK(sub_state IN ('','on','off')),
+  sub_lang TEXT NOT NULL DEFAULT '',
+  sub_title TEXT NOT NULL DEFAULT '',
+  sub_ord INTEGER NOT NULL DEFAULT 0,
+  sub_text INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- Photos libraries: mixed still images + home-video clips, one row per file.
 -- No matching/identity — photos have no metadata provider; taken_at is the
 -- capture timestamp (EXIF > container creation_time > file mtime, per

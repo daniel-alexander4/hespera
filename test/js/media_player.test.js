@@ -160,8 +160,8 @@ test('server-applied defaults select the pickers; explicit Off sends sub=-1 and 
 
 // A pick in the TV player is saved for the show (POST /tv/track-choice), sent
 // before the session re-fetch; the "Search subtitles…" action saves nothing,
-// and the movie player has no show to save to.
-test('a TV track pick posts the show choice; the search action and movies post none', async () => {
+// and a pick in the movie player is saved for the film (POST /movie/track-choice).
+test('a track pick posts the show or film choice; the search action posts none', async () => {
   const tracks = {
     audio_tracks: [
       { ordinal: 1, language: 'eng', codec: 'aac', default: true },
@@ -201,7 +201,9 @@ test('a TV track pick posts the show choice; the search action and movies post n
   mAudio.value = '2';
   mAudio.dispatchEvent(new movie.window.Event('change'));
   await flush();
-  assert.strictEqual(movieFetch.calls.filter((c) => c.url.indexOf('track-choice') >= 0).length, 0, 'movies post no show choice');
+  const mPosts = movieFetch.calls.filter((c) => c.url.indexOf('track-choice') >= 0);
+  assert.deepStrictEqual(mPosts.map((c) => c.url), ['/movie/track-choice'], 'a movie pick posts the film choice, never the show one');
+  assert.deepStrictEqual(body(mPosts[0]), { file: '7', kind: 'audio', ord: '2' });
 });
 
 // Captions, the skip button and Up Next sit above the control pane, and the

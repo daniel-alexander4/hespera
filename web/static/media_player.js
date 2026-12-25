@@ -60,6 +60,7 @@ function mediaPlayerConfig(kind) {
       // are unused but defined so the dialog code never sees undefined URLs.
       subtitleSearchURL: '/movie/subtitles/search',
       subtitleFetchURL: '/movie/subtitles/fetch',
+      trackChoiceURL: '/movie/track-choice',
     };
   }
   return {
@@ -612,9 +613,10 @@ function initMediaPlayer() {
   // focusable on the page — the title back-link — so the ring escapes the player
   // mid-episode. The remote keeps its ring on the picker; the overlay staying up
   // while a control is keyboard-focused is exactly what hideControls already wants.
-  // A pick in the TV player is saved for the show (handlers_tv_tracks.go), and
-  // the server applies it when a later episode starts. Fire and forget: a failed
-  // save only means the next episode starts from the defaults. Sent before the
+  // A pick in the TV player is saved for the show, in the movie player for the
+  // film (handlers_tv_tracks.go), and the server applies it when a later episode
+  // or the film starts again. Fire and forget: a failed save only means the next
+  // start uses the defaults. Sent before the
   // session re-fetch, which stays the last request a change makes.
   function saveTrackChoice(fields) {
     if (!cfg.trackChoiceURL) return;

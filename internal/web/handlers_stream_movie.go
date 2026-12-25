@@ -78,24 +78,12 @@ func (h *Handler) moviePlaybackSession(w http.ResponseWriter, r *http.Request) {
 	var probe video.ProbeResult
 	_ = json.Unmarshal([]byte(src.streamJSON), &probe)
 
-	// Language-preference audio first, else pin aud to the disposition-default's
-	// ordinal when the client didn't choose, so the decision and the served track
-	// agree (see tvPlaybackSession).
-	if aud == 0 {
-		if n := preferredAudioOrdinal(&probe, h.effectiveDefaultAudioLang(r.Context())); n > 0 {
-			aud = n
-		} else if n := defaultAudioOrdinal(&probe); n > 1 {
-			aud = n
-		}
-	}
-	// Subtitles-on default: auto-enable a text subtitle on an unpinned load.
-	autoSub := false
-	if sub == 0 && !subExplicitOff && h.effectiveSubtitlesDefaultOn(r.Context()) {
-		if n := preferredTextSubOrdinal(&probe, h.effectiveDefaultSubtitleLang(r.Context())); n > 0 {
-			sub = n
-			autoSub = true
-		}
-	}
+	// An unpinned track takes the film's saved choice, then the Settings
+	// defaults, then the file's default audio (pickTracks, see tvPlaybackSession).
+	t := h.pickTracks(r.Context(), &probe, aud, sub, subExplicitOff, "film", func() (trackChoice, bool) {
+		return h.loadFilmTrackChoice(r.Context(), fileID)
+	})
+	aud, sub, autoSub := t.aud, t.sub, t.autoSub
 
 	mi := playback.FromProbe(&probe, src.container, src.size, aud, sub)
 	profile, clientKey := sessionProfile(r, client, "moviePlaybackSession")
@@ -130,6 +118,9 @@ func (h *Handler) moviePlaybackSession(w http.ResponseWriter, r *http.Request) {
 		AppliedAudio:    aud,
 		AppliedSubtitle: sub,
 		VideoDAR:        probe.VideoDisplayAspect(),
+
+		AppliedAudioFrom:    t.audFrom,
+		AppliedSubtitleFrom: t.subFrom,
 	}
 	cleanPath, perr := h.resolveMediaPath(src.absPath)
 	if perr != nil {

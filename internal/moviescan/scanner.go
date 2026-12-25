@@ -369,7 +369,8 @@ func (s *Scanner) relinkMovedFiles(ctx context.Context, libraryID int64, root st
 
 // transferFileState copies a moved file's preserved state from the orphan
 // (fromID) onto the new row (toID): the match identity (only when matched — an
-// unmatched row re-derives from the new filename) and playback progress.
+// unmatched row re-derives from the new filename), playback progress and the
+// saved audio/subtitle choice (a choice already on the new row is kept).
 func (s *Scanner) transferFileState(ctx context.Context, fromID, toID int64) error {
 	// One transaction so a failure on the second write doesn't leave the
 	// identity transferred while the playback progress still hangs off the
@@ -403,6 +404,13 @@ ON CONFLICT(file_id) DO UPDATE SET
   updated_at = excluded.updated_at
 `, toID, fromID); err != nil {
 		return fmt.Errorf("transfer movie playback progress: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+INSERT OR IGNORE INTO movie_track_prefs (file_id, audio_lang, audio_title, audio_ord, sub_state, sub_lang, sub_title, sub_ord, sub_text, updated_at)
+SELECT ?, audio_lang, audio_title, audio_ord, sub_state, sub_lang, sub_title, sub_ord, sub_text, updated_at
+FROM movie_track_prefs WHERE file_id = ?
+`, toID, fromID); err != nil {
+		return fmt.Errorf("transfer movie track choice: %w", err)
 	}
 	return tx.Commit()
 }

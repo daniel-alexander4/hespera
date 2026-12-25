@@ -42,7 +42,7 @@ Config: `internal/config/config.go` — `DataDir` (DB + all derived artifacts) a
 | Artwork rows | `art_path` on album/artist | `tv_series_art` | `movie_art` |
 | Cast / people | — | `people` + `credits` (global TMDB cache; `credits.media_type` discriminates tv/movie) | reuses `people` + `credits` |
 | Playback/resume | — | `tv_playback_progress` (PK `file_id`) | `movie_playback_progress` (PK `file_id`) |
-| Other user state | `play_history`, `playlist_tracks` (FK `track_id`) | `tv_series_track_prefs` (PK `series_id`: the show's audio/subtitle choice) | — |
+| Other user state | `play_history`, `playlist_tracks` (FK `track_id`) | `tv_series_track_prefs` (PK `series_id`: the show's audio/subtitle choice) | `movie_track_prefs` (PK `file_id`: the film's audio/subtitle choice) |
 | Scanner | `internal/scan` (`ScanMusic`) | `internal/tvscan` (`ScanTV`) | `internal/moviescan` (`ScanMovies`) |
 | Matcher | `internal/match` (`RunMusicMatch`) | `internal/tmdb` (`RunTVMatch`) | `internal/tmdb` (`RunMovieMatch`) |
 | Move-relink | `relinkMovedTracks` | `relinkMovedFiles` | `relinkMovedFiles` (moviescan) |
@@ -397,7 +397,9 @@ episode) shape. Owners per concern:
   `poster`/`backdrop`; files in `thumbs/movies`). **Cast** → shared
   `people`+`credits` (`credits.media_type='movie'`); actor profile images live in
   the shared `thumbs/tv` dir, not `thumbs/movies`. **Playback/resume** →
-  `movie_playback_progress` (PK `file_id`).
+  `movie_playback_progress` (PK `file_id`). **Audio/subtitle choice** →
+  `movie_track_prefs` (PK `file_id`, v0.88.6): the film's own pick, applied on
+  its next unpinned start the way a show's is.
 - **Scanner** = `internal/moviescan` (`ScanMovies`): a strict simplification of
   `tvscan` — same walk/probe/junk-skip (reuses `tvscan.IsJunkFile`/
   `IsJunkDirName`)/pathguard/relink/prune, minus the SxE cascade. Identity is a
@@ -410,11 +412,13 @@ episode) shape. Owners per concern:
 - **Move-relink** = built in from the start on the §5 pattern: signature
   `(file_size_bytes, mtime_unix)`, transfers the inline match columns +
   `movie_playback_progress` (only `matched`/`skipped`; `unmatched` re-derives from
-  the new filename), strictly 1:1.
+  the new filename) + `movie_track_prefs` (a choice the new row already has is
+  kept), strictly 1:1.
 
-What survives rescan/rematch/move/delete follows the §7 rules: the match columns
-and `movie_playback_progress` are `file_id`-keyed and lost on prune **unless** the
-relink transfers them; `movie_art` is the thumbgc reference set for `thumbs/movies`.
+What survives rescan/rematch/move/delete follows the §7 rules: the match columns,
+`movie_playback_progress` and `movie_track_prefs` are `file_id`-keyed and lost
+on prune (and on a Hespera delete, by cascade) **unless** the relink transfers
+them, so a replaced copy of a film starts from the Settings defaults; `movie_art` is the thumbgc reference set for `thumbs/movies`.
 
 ---
 

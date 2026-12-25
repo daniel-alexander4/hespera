@@ -15,16 +15,19 @@ import (
 	"hespera/internal/video"
 )
 
-// Per-show audio and subtitle choice (v0.87.5, Dan 2026-12-24: "subtitles and
-// audio settings should persist for a show once set"). A pick in the TV player
-// is saved for the file's series (POST /tv/track-choice); when a later episode
-// starts with no track pinned, tvPlaybackSession applies it before the Settings
-// defaults. Kept on the server so every device agrees and a kiosk browser that
-// forgets its storage still gets it. Extras and files with no matched series
-// neither save nor apply.
+// Per-show and per-film audio and subtitle choice (v0.87.5 shows, v0.88.6
+// films; Dan 2026-12-24: "subtitles and audio settings should persist for a
+// show once set"). A pick in the TV player is saved for the file's series
+// (POST /tv/track-choice), one in the movie player for the film's file (POST
+// /movie/track-choice); when the next episode, or the film again, starts with no
+// track pinned, the playback session applies it before the Settings defaults
+// (pickTracks). Kept on the server so every device agrees and a kiosk browser
+// that forgets its storage still gets it. TV extras and files with no matched
+// series neither save nor apply.
 
-// showTrackChoice is one tv_series_track_prefs row.
-type showTrackChoice struct {
+// trackChoice is one saved choice: a tv_series_track_prefs row (a show's) or a
+// movie_track_prefs row (a film's).
+type trackChoice struct {
 	AudioLang, AudioTitle string
 	AudioOrd              int
 	SubState              string // "" never chosen, "on", "off"
@@ -35,28 +38,90 @@ type showTrackChoice struct {
 
 // loadShowTrackChoice returns the saved choice of the series fileID belongs to.
 // false when the file has no matched series, is an extra, or nothing is saved.
-func (h *Handler) loadShowTrackChoice(ctx context.Context, fileID int64) (showTrackChoice, bool) {
-	var c showTrackChoice
-	var text int
-	err := h.db.QueryRowContext(ctx, `
+func (h *Handler) loadShowTrackChoice(ctx context.Context, fileID int64) (trackChoice, bool) {
+	return scanTrackChoice(h.db.QueryRowContext(ctx, `
 SELECT p.audio_lang, p.audio_title, p.audio_ord, p.sub_state, p.sub_lang, p.sub_title, p.sub_ord, p.sub_text
 FROM tv_series_identities i
 JOIN tv_series_files f ON f.id = i.file_id
 JOIN tv_series_track_prefs p ON p.series_id = i.series_id
-WHERE i.file_id = ? AND i.status = 'matched' AND i.series_id != '' AND f.is_extra = 0`, fileID,
-	).Scan(&c.AudioLang, &c.AudioTitle, &c.AudioOrd, &c.SubState, &c.SubLang, &c.SubTitle, &c.SubOrd, &text)
-	if err != nil {
+WHERE i.file_id = ? AND i.status = 'matched' AND i.series_id != '' AND f.is_extra = 0`, fileID), "tv", fileID)
+}
+
+// loadFilmTrackChoice returns the choice saved for the movie file fileID, one
+// primary-key read.
+func (h *Handler) loadFilmTrackChoice(ctx context.Context, fileID int64) (trackChoice, bool) {
+	return scanTrackChoice(h.db.QueryRowContext(ctx, `
+SELECT audio_lang, audio_title, audio_ord, sub_state, sub_lang, sub_title, sub_ord, sub_text
+FROM movie_track_prefs WHERE file_id = ?`, fileID), "movie", fileID)
+}
+
+func scanTrackChoice(row *sql.Row, what string, fileID int64) (trackChoice, bool) {
+	var c trackChoice
+	var text int
+	if err := row.Scan(&c.AudioLang, &c.AudioTitle, &c.AudioOrd, &c.SubState, &c.SubLang, &c.SubTitle, &c.SubOrd, &text); err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
-			slog.Debug("tv track choice: lookup failed", "file", fileID, "err", err)
+			slog.Debug("track choice: lookup failed", "media", what, "file", fileID, "err", err)
 		}
-		return showTrackChoice{}, false
+		return trackChoice{}, false
 	}
 	c.SubText = text == 1
 	return c, true
 }
 
+// trackPick is what a playback session plays: the 1-based audio and subtitle
+// ordinals (0 = none), whether the subtitle is the subtitles-on default (which
+// must never cost a transcode), and where each came from for
+// applied_audio_from / applied_subtitle_from: request, the saved choice's
+// source (show or film), settings, or file.
+type trackPick struct {
+	aud, sub         int
+	autoSub          bool
+	audFrom, subFrom string
+}
+
+// pickTracks resolves the tracks of a playback session from the request's aud
+// and sub (subOff = the client's explicit Off, sent as sub=-1). An unpinned track takes the
+// saved choice first (load, called only when a track is unpinned, so a pinned
+// start costs no lookup), then the Settings defaults; unpinned audio with
+// neither takes the file's disposition default when that is not the first
+// track, so the decision (FromProbe→pickStream) and the served track
+// (audioMap→0:a:(N-1)) agree. Shared by the TV and movie sessions.
+func (h *Handler) pickTracks(ctx context.Context, probe *video.ProbeResult, aud, sub int, subOff bool, saved string, load func() (trackChoice, bool)) trackPick {
+	t := trackPick{aud: aud, sub: sub, audFrom: "request", subFrom: "request"}
+	subUnpinned := sub == 0 && !subOff
+	var choice trackChoice
+	if t.aud == 0 || subUnpinned {
+		choice, _ = load()
+	}
+	if t.aud == 0 {
+		t.audFrom = "file"
+		if n := choice.audioTrack(probe); n > 0 {
+			t.aud, t.audFrom = n, saved
+		} else if n := preferredAudioOrdinal(probe, h.effectiveDefaultAudioLang(ctx)); n > 0 {
+			t.aud, t.audFrom = n, "settings"
+		} else if n := defaultAudioOrdinal(probe); n > 1 {
+			t.aud = n
+		}
+	}
+	// Subtitles: the saved on (its track) or off, else the subtitles-on default
+	// auto-enables a text subtitle.
+	if subUnpinned {
+		t.subFrom = "file"
+		if choice.SubState == "off" {
+			t.subFrom = saved
+		} else if n := choice.subTrack(probe); n > 0 {
+			t.sub, t.subFrom = n, saved
+		} else if h.effectiveSubtitlesDefaultOn(ctx) {
+			if n := preferredTextSubOrdinal(probe, h.effectiveDefaultSubtitleLang(ctx)); n > 0 {
+				t.sub, t.subFrom, t.autoSub = n, "settings", true
+			}
+		}
+	}
+	return t
+}
+
 // audioTrack is the 1-based audio ordinal the saved choice picks in p, 0 = none.
-func (c showTrackChoice) audioTrack(p *video.ProbeResult) int {
+func (c trackChoice) audioTrack(p *video.ProbeResult) int {
 	if c.AudioOrd <= 0 {
 		return 0
 	}
@@ -68,7 +133,7 @@ func anyStream(video.ProbeStream) bool { return true }
 // subTrack is the 1-based subtitle ordinal a saved "on" picks in p, 0 = none. A
 // text track wins over a picture track in the same language: a picture track
 // is burned in, which costs a transcode.
-func (c showTrackChoice) subTrack(p *video.ProbeResult) int {
+func (c trackChoice) subTrack(p *video.ProbeResult) int {
 	if c.SubState != "on" {
 		return 0
 	}
@@ -216,87 +281,135 @@ func nthStream(p *video.ProbeResult, codecType string, ord int) (video.ProbeStre
 // 204 when saved or when the file has nothing to save it under (an extra, no
 // matched series). POST only; csrfGuard refuses another site's form.
 func (h *Handler) tvTrackChoice(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-	fileID, err := strconv.ParseInt(strings.TrimSpace(r.FormValue("file")), 10, 64)
-	if err != nil || fileID <= 0 {
-		http.Error(w, "invalid file id", http.StatusBadRequest)
+	fileID, ok := trackChoiceFile(w, r)
+	if !ok {
 		return
 	}
 	var streamJSON, status, seriesID string
 	var isExtra int
-	err = h.db.QueryRowContext(r.Context(), `
+	err := h.db.QueryRowContext(r.Context(), `
 SELECT COALESCE(f.stream_info_json,'{}'), f.is_extra, COALESCE(i.status,''), COALESCE(i.series_id,'')
 FROM tv_series_files f LEFT JOIN tv_series_identities i ON i.file_id = f.id
 WHERE f.id = ?`, fileID).Scan(&streamJSON, &isExtra, &status, &seriesID)
-	if errors.Is(err, sql.ErrNoRows) {
-		http.NotFound(w, r)
+	if !trackChoiceFound(w, r, err) {
 		return
 	}
-	if err != nil {
-		http.Error(w, "lookup failed", http.StatusInternalServerError)
-		return
-	}
-	var probe video.ProbeResult
-	_ = json.Unmarshal([]byte(streamJSON), &probe)
-
-	kind := r.FormValue("kind")
-	ord := atoiDefault(r.FormValue("ord"), -1)
-	var set string
-	var args []any
-	switch {
-	case kind == "audio":
-		s, ok := nthStream(&probe, "audio", ord)
-		if !ok {
-			http.Error(w, "no such audio track", http.StatusBadRequest)
-			return
-		}
-		set = "audio_lang=excluded.audio_lang, audio_title=excluded.audio_title, audio_ord=excluded.audio_ord"
-		args = []any{s.Language, strings.TrimSpace(s.Title), ord, "", "", "", 0, 0}
-	case kind == "sub" && r.FormValue("external") == "1":
-		lang := sanitizeLangSetting(r.FormValue("lang"))
-		if lang == "" {
-			http.Error(w, "invalid language", http.StatusBadRequest)
-			return
-		}
-		set = subChoiceSet
-		args = []any{"", "", 0, "on", lang, "", 0, 1}
-	case kind == "sub" && ord == 0:
-		set = subChoiceSet
-		args = []any{"", "", 0, "off", "", "", 0, 0}
-	case kind == "sub":
-		s, ok := nthStream(&probe, "subtitle", ord)
-		if !ok {
-			http.Error(w, "no such subtitle track", http.StatusBadRequest)
-			return
-		}
-		text := 0
-		if playback.IsTextSubtitle(s.CodecName) {
-			text = 1
-		}
-		set = subChoiceSet
-		args = []any{"", "", 0, "on", s.Language, strings.TrimSpace(s.Title), ord, text}
-	default:
-		http.Error(w, "kind must be audio or sub", http.StatusBadRequest)
+	set, args, ok := choiceFromForm(w, r, streamJSON, true)
+	if !ok {
 		return
 	}
 	if isExtra == 1 || status != "matched" || seriesID == "" {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	_, err = h.db.ExecContext(r.Context(), `
-INSERT INTO tv_series_track_prefs(series_id, audio_lang, audio_title, audio_ord, sub_state, sub_lang, sub_title, sub_ord, sub_text)
-VALUES(?,?,?,?,?,?,?,?,?)
-ON CONFLICT(series_id) DO UPDATE SET `+set+`, updated_at=datetime('now')`, append([]any{seriesID}, args...)...)
-	if err != nil {
-		slog.Warn("tv track choice: save failed", "series", seriesID, "err", err)
-		http.Error(w, "save failed", http.StatusInternalServerError)
+	h.saveTrackChoice(w, r, "tv_series_track_prefs", "series_id", seriesID, set, args)
+}
+
+// movieTrackChoice saves a pick for the film's file: the same form as
+// tvTrackChoice, less external (films have no downloaded subtitles).
+func (h *Handler) movieTrackChoice(w http.ResponseWriter, r *http.Request) {
+	fileID, ok := trackChoiceFile(w, r)
+	if !ok {
 		return
 	}
-	slog.Debug("tv track choice saved", "series", seriesID, "kind", kind, "ord", ord)
-	w.WriteHeader(http.StatusNoContent)
+	var streamJSON string
+	err := h.db.QueryRowContext(r.Context(),
+		`SELECT COALESCE(stream_info_json,'{}') FROM movie_files WHERE id = ?`, fileID).Scan(&streamJSON)
+	if !trackChoiceFound(w, r, err) {
+		return
+	}
+	set, args, ok := choiceFromForm(w, r, streamJSON, false)
+	if !ok {
+		return
+	}
+	h.saveTrackChoice(w, r, "movie_track_prefs", "file_id", fileID, set, args)
+}
+
+// trackChoiceFile checks the method and reads the file id; false = refused.
+func trackChoiceFile(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return 0, false
+	}
+	fileID, err := strconv.ParseInt(strings.TrimSpace(r.FormValue("file")), 10, 64)
+	if err != nil || fileID <= 0 {
+		http.Error(w, "invalid file id", http.StatusBadRequest)
+		return 0, false
+	}
+	return fileID, true
+}
+
+func trackChoiceFound(w http.ResponseWriter, r *http.Request, err error) bool {
+	if errors.Is(err, sql.ErrNoRows) {
+		http.NotFound(w, r)
+		return false
+	}
+	if err != nil {
+		http.Error(w, "lookup failed", http.StatusInternalServerError)
+		return false
+	}
+	return true
+}
+
+// choiceFromForm reads the pick against the file's stored probe: the columns it
+// sets (an audio pick leaves the subtitle half alone and the reverse) and the
+// eight column values. false = refused with 400.
+func choiceFromForm(w http.ResponseWriter, r *http.Request, streamJSON string, external bool) (string, []any, bool) {
+	var probe video.ProbeResult
+	_ = json.Unmarshal([]byte(streamJSON), &probe)
+	kind := r.FormValue("kind")
+	ord := atoiDefault(r.FormValue("ord"), -1)
+	refuse := func(msg string) (string, []any, bool) {
+		http.Error(w, msg, http.StatusBadRequest)
+		return "", nil, false
+	}
+	switch {
+	case kind == "audio":
+		s, ok := nthStream(&probe, "audio", ord)
+		if !ok {
+			return refuse("no such audio track")
+		}
+		return "audio_lang=excluded.audio_lang, audio_title=excluded.audio_title, audio_ord=excluded.audio_ord",
+			[]any{s.Language, strings.TrimSpace(s.Title), ord, "", "", "", 0, 0}, true
+	case kind == "sub" && r.FormValue("external") == "1":
+		if !external {
+			return refuse("no downloaded subtitles here")
+		}
+		lang := sanitizeLangSetting(r.FormValue("lang"))
+		if lang == "" {
+			return refuse("invalid language")
+		}
+		return subChoiceSet, []any{"", "", 0, "on", lang, "", 0, 1}, true
+	case kind == "sub" && ord == 0:
+		return subChoiceSet, []any{"", "", 0, "off", "", "", 0, 0}, true
+	case kind == "sub":
+		s, ok := nthStream(&probe, "subtitle", ord)
+		if !ok {
+			return refuse("no such subtitle track")
+		}
+		text := 0
+		if playback.IsTextSubtitle(s.CodecName) {
+			text = 1
+		}
+		return subChoiceSet, []any{"", "", 0, "on", s.Language, strings.TrimSpace(s.Title), ord, text}, true
+	}
+	return refuse("kind must be audio or sub")
 }
 
 const subChoiceSet = "sub_state=excluded.sub_state, sub_lang=excluded.sub_lang, sub_title=excluded.sub_title, sub_ord=excluded.sub_ord, sub_text=excluded.sub_text"
+
+// saveTrackChoice upserts the pick under key in table (the two prefs tables,
+// fixed strings from the handlers above, never the request).
+func (h *Handler) saveTrackChoice(w http.ResponseWriter, r *http.Request, table, keyCol string, key any, set string, args []any) {
+	_, err := h.db.ExecContext(r.Context(), `
+INSERT INTO `+table+`(`+keyCol+`, audio_lang, audio_title, audio_ord, sub_state, sub_lang, sub_title, sub_ord, sub_text)
+VALUES(?,?,?,?,?,?,?,?,?)
+ON CONFLICT(`+keyCol+`) DO UPDATE SET `+set+`, updated_at=datetime('now')`, append([]any{key}, args...)...)
+	if err != nil {
+		slog.Warn("track choice: save failed", "table", table, "key", key, "err", err)
+		http.Error(w, "save failed", http.StatusInternalServerError)
+		return
+	}
+	slog.Debug("track choice saved", "table", table, "key", key, "kind", r.FormValue("kind"), "ord", r.FormValue("ord"))
+	w.WriteHeader(http.StatusNoContent)
+}

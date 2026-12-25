@@ -112,8 +112,9 @@ type playbackSessionResponse struct {
 	AppliedAudio    int `json:"applied_audio"`
 	AppliedSubtitle int `json:"applied_subtitle"`
 	// Where each applied track came from: "request" (pinned by the client),
-	// "show" (the show's saved choice), "settings" (a playback default) or
-	// "file" (the file's own default). TV only; empty on the other players.
+	// "show" / "film" (the show's or the film's saved choice), "settings" (a
+	// playback default) or "file" (the file's own default). TV and movies only;
+	// empty on the other players.
 	AppliedAudioFrom    string        `json:"applied_audio_from,omitempty"`
 	AppliedSubtitleFrom string        `json:"applied_subtitle_from,omitempty"`
 	SkipSegments        []skipSegment `json:"skip_segments,omitempty"`
@@ -169,41 +170,11 @@ func (h *Handler) tvPlaybackSession(w http.ResponseWriter, r *http.Request) {
 	// track. A default that IS index 0 (ordinal 1) already agrees, so leave aud==0
 	// (URL unchanged).
 	//
-	// The show's saved choice (handlers_tv_tracks.go) comes before the Settings
-	// defaults; it is looked up only when a track is unpinned. audFrom/subFrom
-	// say where the applied track came from: request, show, settings or file.
-	audFrom, subFrom := "request", "request"
-	subUnpinned := sub == 0 && !subExplicitOff
-	var choice showTrackChoice
-	if aud == 0 || subUnpinned {
-		choice, _ = h.loadShowTrackChoice(r.Context(), fileID)
-	}
-	if aud == 0 {
-		audFrom = "file"
-		if n := choice.audioTrack(&probe); n > 0 {
-			aud, audFrom = n, "show"
-		} else if n := preferredAudioOrdinal(&probe, h.effectiveDefaultAudioLang(r.Context())); n > 0 {
-			aud, audFrom = n, "settings"
-		} else if n := defaultAudioOrdinal(&probe); n > 1 {
-			aud = n
-		}
-	}
-	// Subtitles: the show's on (its track) or off, else the subtitles-on default
-	// auto-enables a text subtitle on an unpinned load.
-	autoSub := false
-	if subUnpinned {
-		subFrom = "file"
-		if choice.SubState == "off" {
-			subFrom = "show"
-		} else if n := choice.subTrack(&probe); n > 0 {
-			sub, subFrom = n, "show"
-		} else if h.effectiveSubtitlesDefaultOn(r.Context()) {
-			if n := preferredTextSubOrdinal(&probe, h.effectiveDefaultSubtitleLang(r.Context())); n > 0 {
-				sub, subFrom = n, "settings"
-				autoSub = true
-			}
-		}
-	}
+	// The show's saved choice comes before the Settings defaults (pickTracks).
+	t := h.pickTracks(r.Context(), &probe, aud, sub, subExplicitOff, "show", func() (trackChoice, bool) {
+		return h.loadShowTrackChoice(r.Context(), fileID)
+	})
+	aud, sub, autoSub := t.aud, t.sub, t.autoSub
 
 	mi := playback.FromProbe(&probe, src.container, src.size, aud, sub)
 	profile, clientKey := sessionProfile(r, client, "tvPlaybackSession")
@@ -245,8 +216,8 @@ func (h *Handler) tvPlaybackSession(w http.ResponseWriter, r *http.Request) {
 		AppliedSubtitle: sub,
 		VideoDAR:        probe.VideoDisplayAspect(),
 
-		AppliedAudioFrom:    audFrom,
-		AppliedSubtitleFrom: subFrom,
+		AppliedAudioFrom:    t.audFrom,
+		AppliedSubtitleFrom: t.subFrom,
 	}
 	cleanPath, perr := h.resolveTVPath(src.absPath)
 	if perr != nil {
