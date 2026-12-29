@@ -234,6 +234,7 @@ func (h *Handler) podcastPlaybackProgress(w http.ResponseWriter, r *http.Request
 	if body.Completed {
 		done = 1
 	}
+	noteProgressReset(r, "podcast", body.FileID, body.Position, h.loadPodcastProgress)
 	if _, err := h.db.ExecContext(r.Context(), `
 INSERT INTO podcast_playback_progress (episode_id, position_seconds, duration_seconds, completed, updated_at)
 VALUES (?, ?, ?, ?, datetime('now'))

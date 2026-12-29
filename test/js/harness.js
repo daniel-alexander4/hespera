@@ -49,6 +49,7 @@ function makeMockHls() {
   class MockHls {
     constructor(cfg) {
       this.cfg = cfg || {};
+      this.config = this.cfg; // hls.js reads its live config here
       this.handlers = {};
       this.loadedUrl = null;
       this.attached = null;
@@ -63,7 +64,8 @@ function makeMockHls() {
     on(evt, cb) { this.handlers[evt] = cb; }
     destroy() { this.destroyed = true; }
     startLoad() { this.startLoadCount++; }
-    recoverMediaError() { this.recoverMediaCount++; }
+    // The real one re-attaches the element, which reads 0 again.
+    recoverMediaError() { this.recoverMediaCount++; if (this.attached) this.attached.currentTime = 0; }
     swapAudioCodec() { this.swapAudioCount++; }
     // test helper: fire a registered event
     emit(evt, data) { if (this.handlers[evt]) this.handlers[evt](evt, data); }
@@ -145,6 +147,8 @@ function loadController(file, { html, url = 'http://localhost/', stubs = {}, sto
   for (const k of Object.keys(stubs)) { if (k !== 'fetch') window[k] = stubs[k]; }
 
   // Run the real controller source in the window's context.
+  // The shell loads start_param.js ahead of the players and readers.
+  if (dir === STATIC_DIR) vm.runInContext(fs.readFileSync(path.join(dir, 'start_param.js'), 'utf8'), dom.getInternalVMContext());
   const src = fs.readFileSync(path.join(dir, file), 'utf8');
   vm.runInContext(src, dom.getInternalVMContext());
 

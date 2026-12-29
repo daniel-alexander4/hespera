@@ -414,6 +414,11 @@ func (h *Handler) bookReadingProgress(w http.ResponseWriter, r *http.Request) {
 	if req.Completed {
 		completed = 1
 	}
+	if req.SpineIndex == 0 && req.ScrollFraction == 0 {
+		if spine, frac, _ := h.loadBookProgress(r.Context(), req.BookID); spine > 0 || frac > 0 {
+			logProgressReset(r, "book", req.BookID, []any{spine, frac}, []any{0, 0})
+		}
+	}
 	_, err := h.db.ExecContext(r.Context(), `
 INSERT INTO book_reading_progress (book_id, spine_index, scroll_fraction, completed, updated_at)
 VALUES (?, ?, ?, ?, datetime('now'))

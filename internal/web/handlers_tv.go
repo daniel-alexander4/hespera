@@ -2186,6 +2186,7 @@ func (h *Handler) tvPlaybackProgress(w http.ResponseWriter, r *http.Request) {
 		completedInt = 1
 	}
 
+	noteProgressReset(r, "tv", req.FileID, req.PositionSeconds, h.loadTVProgress)
 	_, err := h.db.ExecContext(r.Context(), `
 INSERT INTO tv_playback_progress (file_id, position_seconds, duration_seconds, completed, updated_at)
 VALUES (?, ?, ?, ?, datetime('now'))

@@ -63,11 +63,15 @@ function session(overrides = {}) {
 }
 
 // Boot the controller against a session and settle the async load chain.
-async function boot({ fixtureOpts, sessionData, stubs, storage, url } = {}) {
+// mediaLoads: false leaves the element where a browser has it before any media
+// arrives (nothing ready, currentTime 0).
+async function boot({ fixtureOpts, sessionData, stubs, storage, url, mediaLoads = true } = {}) {
   const routes = {
     '/tv/playback-session': sessionData || session(),
     '/movie/playback-session': sessionData || session(),
     '/audiobook/playback-session': sessionData || session(),
+    '/podcast/playback-session': sessionData || session(),
+    '/photo/playback-session': sessionData || session(),
   };
   const env = loadController('media_player.js', {
     html: fixture(fixtureOpts),
@@ -77,6 +81,8 @@ async function boot({ fixtureOpts, sessionData, stubs, storage, url } = {}) {
   });
   env.window.document.dispatchEvent(new env.window.Event('turbo:load'));
   await flush();
+  const mv = env.document.getElementById('tvVideo');
+  if (mediaLoads && mv && mv.getAttribute('src')) mv.dispatchEvent(new env.window.Event('loadedmetadata'));
   return env;
 }
 
@@ -1637,4 +1643,81 @@ test('remux: a rewind from a short landing offers the button again', async () =>
   assert.ok(/[?&]start=17\.25\b/.test(sessionURLs(env).pop()), 'rewound into the intro');
   tick(env, video, 0.25); // abs 17.5
   assert.strictEqual(skipBtn.hidden, false, 'a deliberate seek drops the landing mark');
+});
+
+// --- #135: a saved place is never overwritten by a player that doesn't know its own ---
+
+const HLS_SESSION = { protocol: 'hls', url: '/stream/tv-hls/7/index.m3u8', resume_position_seconds: 300 };
+const positions = async (env) => (await beaconBodies(env)).map((b) => JSON.parse(b).position_seconds);
+// Every way out: Turbo leaving, the window closing, and OK pressed twice (play, pause).
+const EXITS = {
+  turbo: (env) => env.document.dispatchEvent(new env.window.Event('turbo:before-render')),
+  close: (env) => env.window.dispatchEvent(new env.window.Event('beforeunload')),
+  'OK twice': (env) => { for (let i = 0; i < 2; i++) env.document.getElementById('tvToggleBtn').dispatchEvent(new env.window.Event('click')); },
+};
+
+test('leaving before the media is ready saves nothing; once ready it saves the resumed place', async () => {
+  for (const kind of ['tv', 'movie', 'photo', 'audiobook', 'podcast']) {
+    for (const [name, exit] of Object.entries(EXITS)) {
+      const opts = { fixtureOpts: { kind }, sessionData: session({ resume_position_seconds: 300 }) };
+      let env = await boot(Object.assign({ mediaLoads: false }, opts));
+      exit(env);
+      assert.deepStrictEqual(await positions(env), [], `${kind}, ${name}: nothing before the media loads`);
+      env = await boot(opts);
+      exit(env);
+      const sent = await positions(env);
+      assert.ok(sent.length > 0 && sent.every((p) => p === 300), `${kind}, ${name}: the resumed place once ready, got ${sent}`);
+    }
+  }
+});
+
+test('leaving an HLS start before its manifest saves nothing; after it, the resumed place', async () => {
+  const env = await boot({ sessionData: session(HLS_SESSION) });
+  EXITS.close(env);
+  assert.deepStrictEqual(await positions(env), [], 'before the manifest');
+  env.window.Hls.instances[0].emit('hlsManifestParsed', {});
+  EXITS.close(env);
+  assert.deepStrictEqual(await positions(env), [300], 'after it');
+});
+
+test('leaving while the session is pending, or after it failed, saves nothing', async () => {
+  for (const [name, reply] of [['pending', () => new Promise(() => {})], ['failed', async () => ({ ok: true, json: async () => ({ ok: false }) })]]) {
+    const env = await boot({ stubs: { fetch: reply } });
+    for (const exit of Object.values(EXITS)) exit(env);
+    assert.deepStrictEqual(await positions(env), [], name);
+  }
+});
+
+test('a remux saves its offset as soon as the source is attached', async () => {
+  const env = await boot({ mediaLoads: false, sessionData: remux({ resume_position_seconds: 300, stream_start_seconds: 298 }) });
+  EXITS.close(env);
+  assert.deepStrictEqual(await positions(env), [298]);
+});
+
+test('begin=1 leaves the address with the first save, not before', async () => {
+  const env = await boot({ url: 'http://localhost/tv/player?file=7&begin=1' });
+  assert.strictEqual(env.window.location.search, '?file=7&begin=1', 'kept until something is saved');
+  const video = env.document.getElementById('tvVideo');
+  video.currentTime = 1;
+  video.dispatchEvent(new env.window.Event('timeupdate'));
+  assert.strictEqual(env.window.location.search, '?file=7', 'a reload or browser Back now resumes');
+});
+
+test('an HLS media error recovers at the playhead, not the first resume point', async () => {
+  const env = await boot({ sessionData: session(HLS_SESSION) });
+  const hls = env.window.Hls.instances[0];
+  const video = env.document.getElementById('tvVideo');
+  hls.emit('hlsManifestParsed', {});
+  video.currentTime = 1500;
+  hls.emit('hlsError', { fatal: true, type: 'mediaError' });
+  assert.strictEqual(hls.config.startPosition, 1500, 'hls.js reloads from the playhead');
+  EXITS.close(env);
+  assert.deepStrictEqual(await positions(env), [1500], 'and a save during the recovery is the playhead');
+});
+
+test('an HLS media error before the manifest still recovers at the resume point', async () => {
+  const env = await boot({ sessionData: session(HLS_SESSION) });
+  const hls = env.window.Hls.instances[0];
+  hls.emit('hlsError', { fatal: true, type: 'mediaError' });
+  assert.strictEqual(hls.config.startPosition, 300);
 });

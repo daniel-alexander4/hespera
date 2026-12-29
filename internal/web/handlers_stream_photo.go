@@ -470,6 +470,7 @@ func (h *Handler) photoPlaybackProgress(w http.ResponseWriter, r *http.Request) 
 	if req.Completed {
 		completedInt = 1
 	}
+	noteProgressReset(r, "photo", req.FileID, req.PositionSeconds, h.loadPhotoProgress)
 	_, err := h.db.ExecContext(r.Context(), `
 INSERT INTO photo_playback_progress (file_id, position_seconds, duration_seconds, completed, updated_at)
 VALUES (?, ?, ?, ?, datetime('now'))

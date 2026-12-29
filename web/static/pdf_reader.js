@@ -106,6 +106,7 @@
     let loadedLength = 0; // bytes pdf.js loaded: every save is these plus an appended update
     let pageNum = Math.max(0, parseInt(root.dataset.startIndex, 10) || 0) + 1;
     let ready = false;
+    const dropStartParam = window.hesperaStartParam();
     let tool = null;
     let dirty = false;
     let saving = null;
@@ -152,6 +153,7 @@
       } else {
         fetch('/book/reading-progress', { method: 'POST', body, headers: { 'Content-Type': 'application/json' } });
       }
+      dropStartParam();
     };
 
     let zoomed = false; // a chosen level: a resize leaves it alone

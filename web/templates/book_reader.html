@@ -1,4 +1,5 @@
-{{define "headmeta"}}{{if eq .Kind "pdf"}}<link rel="stylesheet" href="{{staticv "/static/vendor/pdfjs/pdf_viewer.css"}}" />{{end}}{{end}}
+{{/* no-cache: Turbo's stored copy carries the place the book was OPENED at, so
+     browser Back reopened it there and saved that over the real place. */}}{{define "headmeta"}}<meta name="turbo-cache-control" content="no-cache">{{if eq .Kind "pdf"}}<link rel="stylesheet" href="{{staticv "/static/vendor/pdfjs/pdf_viewer.css"}}" />{{end}}{{end}}
 {{define "content"}}
 <div class="book-reader" id="bookReader"
      data-book-id="{{.ID}}"

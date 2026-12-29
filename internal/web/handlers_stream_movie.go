@@ -447,6 +447,7 @@ func (h *Handler) moviePlaybackProgress(w http.ResponseWriter, r *http.Request) 
 	if req.Completed {
 		completedInt = 1
 	}
+	noteProgressReset(r, "movie", req.FileID, req.PositionSeconds, h.loadMovieProgress)
 	_, err := h.db.ExecContext(r.Context(), `
 INSERT INTO movie_playback_progress (file_id, position_seconds, duration_seconds, completed, updated_at)
 VALUES (?, ?, ?, ?, datetime('now'))

@@ -29,10 +29,10 @@ function fixture({ kind = 'cbz', entries = ['p1.jpg', 'p2.jpg', 'p3.jpg'], start
   </main>`;
 }
 
-async function boot(opts) {
+async function boot(opts = {}) {
   const env = loadController('book_reader.js', {
     html: fixture(opts),
-    url: 'http://localhost/book/reader?id=7',
+    url: opts.url || 'http://localhost/book/reader?id=7',
     stubs: { fetch: makeFetch({}) },
   });
   env.window.document.dispatchEvent(new env.window.Event('turbo:load'));
@@ -514,4 +514,41 @@ test('EPUB: a back key pressed inside the chapter is handed on to the page (couc
     env.key(d.body, 'a');
     assert.deepStrictEqual(seen, [], 'other keys stay in the frame');
   }
+});
+
+// --- #135 ---
+
+test('begin=1 and end=1 leave the address with the first save', async () => {
+  for (const p of ['begin', 'end']) {
+    const env = await boot({ url: `http://localhost/book/reader?id=7&${p}=1`, startIndex: 1 });
+    assert.strictEqual(env.window.location.search, `?id=7&${p}=1`, 'kept until something is saved');
+    env.document.getElementById('bookNextBtn').dispatchEvent(new env.window.Event('click'));
+    assert.strictEqual(env.window.location.search, '?id=7');
+  }
+});
+
+test('EPUB: leaving before the chapter is laid out saves the stored place, not its first page', async () => {
+  const env = await bootEpub({ startIndex: 1, startFraction: 0.5 });
+  env.window.dispatchEvent(new env.window.Event('beforeunload'));
+  let [b] = await env.bodies();
+  assert.deepStrictEqual([b.spine_index, b.scroll_fraction], [1, 0.5]);
+  // Laid out and turned: the page on screen again, not the stored fraction.
+  env.load({ pages: 5 });
+  env.click('bookNextBtn');
+  env.window.dispatchEvent(new env.window.Event('beforeunload'));
+  b = (await env.bodies()).pop();
+  assert.strictEqual(b.scroll_fraction, 0.75, 'page 4 of 5');
+  // Into the next chapter and out before it arrives: that chapter's start.
+  env.click('bookNextBtn');
+  env.click('bookNextBtn');
+  env.window.dispatchEvent(new env.window.Event('beforeunload'));
+  b = (await env.bodies()).pop();
+  assert.deepStrictEqual([b.spine_index, b.scroll_fraction], [2, 0]);
+  assert.strictEqual(b.completed, false, 'the last chapter was never seen, so the book is not finished');
+  // Back into the previous chapter and out before it arrives: its last page.
+  env.load({ pages: 5 });
+  env.click('bookPrevBtn');
+  env.window.dispatchEvent(new env.window.Event('beforeunload'));
+  b = (await env.bodies()).pop();
+  assert.deepStrictEqual([b.spine_index, b.scroll_fraction], [1, 1]);
 });

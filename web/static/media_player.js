@@ -116,6 +116,10 @@ function initMediaPlayer() {
   // one thing a dying progressive stream can't fake — see endedIsGenuine. Declared up
   // here because attachSource (far above its listeners) anchors it on every load.
   let lastPlayedAbs = 0;
+  // Whether currentAbsTime() means anything yet. Until the source is attached and
+  // seeked it reads 0, and leaving in that gap saved 0 over the real place.
+  let positionReady = false;
+  const dropStartParam = window.hesperaStartParam();
 
   const nativeHLS = video.canPlayType('application/vnd.apple.mpegurl') !== '';
 
@@ -277,7 +281,13 @@ function initMediaPlayer() {
       streamStartOffset = 0;
     }
     const clientSeek = progressive ? 0 : seekTo; // only the seekable paths seek the element
-    const onReady = () => { if (clientSeek > 0) { try { video.currentTime = clientSeek; } catch (e) {} } };
+    // A progressive stream's position is its offset, known now; the others have
+    // theirs once onReady has seeked the element.
+    positionReady = progressive;
+    const onReady = () => {
+      if (clientSeek > 0) { try { video.currentTime = clientSeek; } catch (e) {} }
+      positionReady = true;
+    };
     // Anchor the continuity tracker at the true start; playback grows it from
     // here, and an 'ended' that arrives without it having grown is a dead stream.
     lastPlayedAbs = Math.max(0, progressive ? streamStartOffset : (seekTo || 0));
@@ -348,8 +358,15 @@ function initMediaPlayer() {
           return;
         }
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-          if (hlsFails === 1) hls.recoverMediaError();
-          else { hls.swapAudioCodec(); hls.recoverMediaError(); }
+          // recoverMediaError re-attaches the element, and hls.js then starts again
+          // from config.startPosition — still the FIRST resume point. Point it at the
+          // playhead, and put the element there too: it reads 0 after the re-attach
+          // until the first fragment lands, and a save in between would record that.
+          const at = positionReady ? video.currentTime : clientSeek;
+          hls.config.startPosition = at > 0 ? at : -1;
+          if (hlsFails > 1) hls.swapAudioCodec();
+          hls.recoverMediaError();
+          if (at > 0) video.currentTime = at;
           return;
         }
         teardownHLS();
@@ -1608,6 +1625,7 @@ function initMediaPlayer() {
   // saves the true position. Completion falls back to the session duration because
   // a progressive stream doesn't expose the full length via video.duration.
   function reportProgress(completed) {
+    if (!positionReady) return; // nothing true to say yet; the stored place stands
     const now = Date.now();
     if (!completed && now - lastReport < 15000) return;
     lastReport = now;
@@ -1622,6 +1640,7 @@ function initMediaPlayer() {
     } else {
       fetch(cfg.progressURL, { method: 'POST', body, headers: { 'Content-Type': 'application/json' } });
     }
+    dropStartParam();
   }
   video.addEventListener('timeupdate', () => {
     reportProgress(false);

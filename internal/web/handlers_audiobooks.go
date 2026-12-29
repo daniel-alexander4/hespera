@@ -236,6 +236,7 @@ func (h *Handler) audiobookPlaybackProgress(w http.ResponseWriter, r *http.Reque
 	if req.Completed {
 		completed = 1
 	}
+	noteProgressReset(r, "audiobook", req.FileID, req.PositionSeconds, h.loadAudiobookProgress)
 	_, err := h.db.ExecContext(r.Context(), `
 INSERT INTO audiobook_playback_progress (file_id, position_seconds, duration_seconds, completed, updated_at)
 VALUES (?, ?, ?, ?, datetime('now'))

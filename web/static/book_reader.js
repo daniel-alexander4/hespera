@@ -206,6 +206,8 @@
     let restoreFraction = parseFloat(root.dataset.startFraction) || 0;
     let lastReport = 0;
     let reachedEnd = false;
+    let laidOut = false; // the EPUB chapter in the frame is laid out at its place
+    const dropStartParam = window.hesperaStartParam();
     let reportOnLoad = false; // a chapter change reports once the new chapter is laid out
 
     // A comic's neighbours in its series (the server sends them only for
@@ -329,6 +331,7 @@ pre { white-space: pre-wrap !important; }
 
     const fraction = () => {
       if (kind !== 'epub') return 0;
+      if (!laidOut) return restoreFraction; // where it is about to open, not page 1 of nothing
       if (paged) return pages > 1 ? page / (pages - 1) : 0;
       const d = frameDoc();
       if (!d || !d.documentElement) return 0;
@@ -355,6 +358,7 @@ pre { white-space: pre-wrap !important; }
       } else {
         fetch('/book/reading-progress', { method: 'POST', body, headers: { 'Content-Type': 'application/json' } });
       }
+      dropStartParam();
     };
 
     // Prev/Next are dimmed at the ends, never `disabled`: Chrome blurs a
@@ -379,6 +383,7 @@ pre { white-space: pre-wrap !important; }
       }
       if (!load) return;
       if (kind === 'epub' && frame) {
+        laidOut = false;
         frame.src = assetBase + entries[idx];
       } else if (pageImg) {
         pageImg.src = assetBase + entries[idx];
@@ -484,6 +489,7 @@ pre { white-space: pre-wrap !important; }
         show(false);
       }
       restoreFraction = 0;
+      laidOut = true;
       d.addEventListener('scroll', onFrameScroll, { passive: true });
       d.addEventListener('keydown', onFrameKey);
       d.addEventListener('wheel', onFrameWheel, { passive: false });

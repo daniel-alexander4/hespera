@@ -122,7 +122,7 @@ function fakeObserver() {
   return IO;
 }
 
-async function boot({ pdf = {}, fetch, startIndex, fit, turbo, storage, resize } = {}) {
+async function boot({ pdf = {}, fetch, startIndex, fit, turbo, storage, resize, url } = {}) {
   const fake = fakePdfjs(pdf);
   const IO = fakeObserver();
   const stubs = {
@@ -131,7 +131,7 @@ async function boot({ pdf = {}, fetch, startIndex, fit, turbo, storage, resize }
   };
   if (turbo) stubs.Turbo = turbo;
   if (resize) stubs.ResizeObserver = class { constructor(cb) { resize.fire = cb; } observe() {} disconnect() {} };
-  const env = loadController('pdf_reader.js', { html: fixture({ startIndex, fit }), url: 'http://localhost/book/reader?id=7', stubs, storage });
+  const env = loadController('pdf_reader.js', { html: fixture({ startIndex, fit }), url: url || 'http://localhost/book/reader?id=7', stubs, storage });
   fake.log.IO = IO;
   env.window.document.dispatchEvent(new env.window.Event('turbo:load'));
   await flush(4);
@@ -489,4 +489,11 @@ test('Pages shows and hides the sidebar and the choice is remembered on this dev
   ({ $ } = await boot({ storage: { 'hespera.pdfThumbs': '0' } }));
   assert.strictEqual($('pdfThumbs').hidden, true, 'a hidden sidebar stays hidden on the next book');
   assert.strictEqual($('pdfThumbsBtn').getAttribute('aria-pressed'), 'false');
+});
+
+test('begin=1 leaves the address with the first save (#135)', async () => {
+  const { env, $ } = await boot({ url: 'http://localhost/book/reader?id=7&begin=1' });
+  assert.strictEqual(env.window.location.search, '?id=7&begin=1');
+  key(env, $('bookStage'), 'ArrowRight');
+  assert.strictEqual(env.window.location.search, '?id=7');
 });

@@ -38,7 +38,7 @@ func TestHeadMetaNoPreview(t *testing.T) {
 			t.Fatalf("ParseFiles(%s): %v", page, err)
 		}
 		var buf bytes.Buffer
-		if err := tpl.ExecuteTemplate(&buf, "headmeta", nil); err != nil {
+		if err := tpl.ExecuteTemplate(&buf, "headmeta", map[string]any{"Kind": "epub"}); err != nil {
 			t.Fatalf("ExecuteTemplate headmeta (%s): %v", page, err)
 		}
 		return buf.String()
@@ -49,6 +49,12 @@ func TestHeadMetaNoPreview(t *testing.T) {
 		if got := render(t, page); !strings.Contains(got, noPreview) {
 			t.Errorf("%s: headmeta missing the no-preview opt-out; got %q", page, got)
 		}
+	}
+
+	// The book reader is never stored at all: Turbo's copy carries the place the
+	// book was opened at, and browser Back would reopen and save it (#135).
+	if got := render(t, "book_reader.html"); !strings.Contains(got, `content="no-cache"`) {
+		t.Errorf("book_reader.html: headmeta missing no-cache; got %q", got)
 	}
 
 	// Non-media pages keep the empty default — the meta must not leak.
