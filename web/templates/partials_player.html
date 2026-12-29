@@ -85,3 +85,25 @@
   </div>
 </div>
 {{end}}
+
+{{/* The actor row, last in the control pane of the TV and film players: one line
+     ("Cast") until the remote's ring or the mouse is on it (app.css .media-cast),
+     then the show's or film's saved cast. media_player.js pauses the video while
+     the ring is in it. The link names the file (?tv= / ?movie=) so the actor
+     page's Back returns to it. Nothing is rendered without cast. */}}
+{{define "media-cast"}}
+{{if .Cast}}
+<section class="media-cast" id="mediaCast" aria-label="Cast">
+  <div class="media-cast-title">Cast</div>
+  <div class="home-carousel-row">
+    {{range .Cast}}
+    <a href="/person/{{.PersonID}}?{{$.CastKind}}={{$.FileID}}" class="media-cast-card">
+      <div class="media-cast-face">{{if .HasArt}}<img src="/art/person/{{.PersonID}}" alt="" loading="lazy" />{{else}}{{if .Name}}{{initial .Name}}{{end}}{{end}}</div>
+      <div class="artist-card-name">{{.Name}}</div>
+      {{if .Character}}<div class="artist-card-stats">{{.Character}}</div>{{end}}
+    </a>
+    {{end}}
+  </div>
+</section>
+{{end}}
+{{end}}

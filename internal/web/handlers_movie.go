@@ -401,12 +401,7 @@ func (h *Handler) movieDetail(w http.ResponseWriter, r *http.Request) {
 	// Lazy cast backfill: a film matched before cast-fetch existed (or whose
 	// match-time fetch failed) gets its cast on first view, gated by the
 	// movie:%d:cast marker so it enqueues at most once. Mirrors tvSeriesDetail.
-	cast := h.loadMovieCast(r.Context(), tmdbID)
-	if !h.movieCastFetched(r.Context(), tmdbID) {
-		id := tmdbID
-		h.enqueueMovieMetaFetch(r.Context(), fmt.Sprintf("movie-cast:%d", id), "movie_cast_fetch",
-			func(ctx context.Context, m *tmdb.Matcher) error { return m.FetchMovieCast(ctx, id) })
-	}
+	cast := h.movieCast(r.Context(), tmdbID)
 	// "More Like This" — cached related titles, lazily fetched on first view.
 	similar := h.movieSimilarRows(r.Context(), tmdbID)
 
@@ -449,6 +444,20 @@ func (h *Handler) movieDetail(w http.ResponseWriter, r *http.Request) {
 		"Collection":     collection,
 		"Extras":         extras,
 	})
+}
+
+// movieCast is the film's saved cast for its page and its player. A film whose
+// cast was never fetched gets a background fetch, so the next view has it. A
+// film with no TMDB match (0) has none.
+func (h *Handler) movieCast(ctx context.Context, tmdbID int) []castMemberRow {
+	if tmdbID <= 0 {
+		return nil
+	}
+	if !h.movieCastFetched(ctx, tmdbID) {
+		h.enqueueMovieMetaFetch(ctx, fmt.Sprintf("movie-cast:%d", tmdbID), "movie_cast_fetch",
+			func(ctx context.Context, m *tmdb.Matcher) error { return m.FetchMovieCast(ctx, tmdbID) })
+	}
+	return h.loadMovieCast(ctx, tmdbID)
 }
 
 // loadMovieCast returns a matched film's cached cast (top-billed first). Mirrors
@@ -764,6 +773,8 @@ func (h *Handler) moviePlayer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.render(w, "movie_player.html", map[string]any{
+		"Cast":       h.movieCast(r.Context(), tmdbID),
+		"CastKind":   "movie",
 		"Title":      pageTitle,
 		"MovieTitle": title,
 		"Year":       year,

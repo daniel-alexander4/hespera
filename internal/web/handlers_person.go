@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"hespera/internal/pathguard"
@@ -100,6 +101,21 @@ type castMemberRow struct {
 	Name      string
 	Character string
 	HasArt    bool
+}
+
+// seriesCast is the show's saved cast for its page and its player. A show whose
+// cast was never fetched gets a background fetch, so the next view has it. A
+// show with no TMDB match (a local series, an unmatched extra) has none.
+func (h *Handler) seriesCast(ctx context.Context, seriesID string) []castMemberRow {
+	sid, err := strconv.Atoi(seriesID)
+	if err != nil || sid <= 0 {
+		return nil
+	}
+	if !h.castFetched(ctx, sid) {
+		h.enqueueMetaFetch(ctx, fmt.Sprintf("cast:%d", sid), "tv_cast_fetch",
+			func(ctx context.Context, m *tmdb.Matcher) error { return m.FetchTVCast(ctx, sid) })
+	}
+	return h.loadSeriesCast(ctx, sid)
 }
 
 // loadSeriesCast returns a matched series' cached cast (top-billed first).
@@ -242,6 +258,27 @@ func filmographyNeedsUpgrade(filmographyJSON string) bool {
 	return fj == "" || (len(fj) > 4 && !strings.Contains(fj, "media_type"))
 }
 
+// personTrail is the actor page's breadcrumb, and so its Back. Opened from a
+// player's actor row (?tv= or ?movie= names the file) it climbs to that player,
+// which resumes where it stopped; from anywhere else, or for a file that is
+// gone, it is Home.
+func (h *Handler) personTrail(r *http.Request) []crumb {
+	for _, p := range []struct{ kind, query string }{
+		{"tv", "SELECT 1 FROM tv_series_files WHERE id=?"},
+		{"movie", "SELECT 1 FROM movie_files WHERE id=?"},
+	} {
+		id, err := strconv.ParseInt(r.URL.Query().Get(p.kind), 10, 64)
+		if err != nil {
+			continue
+		}
+		var one int
+		if h.db.QueryRowContext(r.Context(), p.query, id).Scan(&one) == nil {
+			return itemTrail([]crumb{bcHome, {Label: "Now watching", Href: fmt.Sprintf("/%s/player?file=%d", p.kind, id)}})
+		}
+	}
+	return []crumb{bcHome}
+}
+
 // personDetail renders an actor page: bio + image + their full filmography split
 // into TV Shows and Films, owned titles linking into the library. Bio/image/
 // filmography are fetched lazily in the background on first view.
@@ -279,7 +316,7 @@ func (h *Handler) personDetail(w http.ResponseWriter, r *http.Request) {
 	cleanBio, wikipediaURL := splitWikipediaBio(bio)
 
 	h.render(w, "person.html", map[string]any{
-		"Breadcrumb":   []crumb{bcHome},
+		"Breadcrumb":   h.personTrail(r),
 		"Title":        nonEmpty(name, "Actor"),
 		"PersonID":     personID,
 		"Name":         name,

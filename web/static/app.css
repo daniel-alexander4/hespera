@@ -2509,6 +2509,40 @@ html[data-scale="tv"] .media-overlay { zoom: 0.75; padding-top: 1.5rem; }
 .media-overlay .media-clock,
 .media-overlay .tv-playback-mode,
 .media-overlay .tv-track-pick { color: rgba(255, 255, 255, 0.9); }
+/* The actor row: its title line is all that shows until the ring or the mouse is
+   on it. The closed cards are clipped, not display:none, so couch.js still finds
+   them below the controls and the remote's Down lands on the first. */
+.media-cast { height: 1.6rem; overflow: hidden; }
+.media-cast:focus-within,
+html.using-mouse .media-cast:hover { height: auto; }
+.media-cast-title { font-size: 0.85rem; line-height: 1.6rem; color: rgba(255, 255, 255, 0.9); }
+.media-cast-card {
+  flex: 0 0 6.5rem;
+  min-width: 0;
+  padding: 0.25rem;
+  border-radius: 8px;
+  color: #fff;
+  text-decoration: none;
+  scroll-snap-align: start;
+}
+.media-cast-card:focus-visible { outline-offset: -2px; } /* the row clips anything outside the card */
+.media-cast-card .artist-card-stats { color: rgba(255, 255, 255, 0.75); }
+.media-cast-face {
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.6rem;
+}
+.media-cast-face img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; display: block; }
+/* The floating now-playing chip covers the row's corner, and the ring's Down
+   from the controls landed on it instead of the actors. A video has paused the
+   music anyway; the chip is back on the next page. */
+body:has(.media-cast) .chip-stack { display: none; }
 .tv-player-video-wrap.controls-hidden .media-overlay {
   opacity: 0;
   pointer-events: none;

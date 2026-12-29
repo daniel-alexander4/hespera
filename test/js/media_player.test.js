@@ -12,7 +12,7 @@ const { loadController, makeMockHls, makeFetch, flush } = require('./harness');
 
 // The player DOM the controller queries. Mirrors the ids/classes in
 // tv_player.html / movie_player.html that media_player.js reaches for.
-function fixture({ kind = 'tv', fileId = 7, prevFile = 0, nextFile = 0, nextAirs = '', osEnabled = '0' } = {}) {
+function fixture({ kind = 'tv', fileId = 7, prevFile = 0, nextFile = 0, nextAirs = '', osEnabled = '0', cast = false } = {}) {
   return `<!DOCTYPE html><html><body>
     <div class="tv-player-video-wrap">
       <video id="tvVideo" data-media-kind="${kind}" data-file-id="${fileId}" data-prev-file="${prevFile}" data-next-file="${nextFile}" data-next-airs="${nextAirs}" data-os-enabled="${osEnabled}"></video>
@@ -38,6 +38,7 @@ function fixture({ kind = 'tv', fileId = 7, prevFile = 0, nextFile = 0, nextAirs
           <div class="media-scan-pill" id="mediaScanPill" hidden><span class="media-scan-rw"></span><span class="media-scan-ff"></span><span class="media-scan-speed"></span></div>
         </div>
         <span id="mediaCur"></span><span id="mediaDur"></span>
+        ${cast ? '<section id="mediaCast"><a id="actor1" href="/person/1">A</a><a id="actor2" href="/person/2">B</a></section>' : ''}
       </div>
       <span id="playbackMode"></span>
     </div>
@@ -1720,4 +1721,75 @@ test('an HLS media error before the manifest still recovers at the resume point'
   const hls = env.window.Hls.instances[0];
   hls.emit('hlsError', { fatal: true, type: 'mediaError' });
   assert.strictEqual(hls.config.startPosition, 300);
+});
+
+test('the ring on the actor row pauses the video; back up to the controls resumes it', async () => {
+  const env = await boot({ fixtureOpts: { cast: true } });
+  const doc = env.document;
+  const video = doc.getElementById('tvVideo');
+  const speed = doc.getElementById('speedSlider');
+  assert.strictEqual(video.paused, false, 'playing before the row');
+  doc.getElementById('actor1').focus();
+  assert.strictEqual(video.paused, true, 'paused on the first actor');
+  doc.getElementById('actor2').focus();
+  assert.strictEqual(video.paused, true, 'still paused along the row');
+  speed.focus();
+  assert.strictEqual(video.paused, false, 'resumed on the controls');
+
+  // The viewer's own pause outlives a visit to the row.
+  video.pause();
+  doc.getElementById('actor1').focus();
+  speed.focus();
+  assert.strictEqual(video.paused, true, 'a pause the viewer made stays');
+});
+
+test('the actor row holds a start that lands while the ring is on it; Play leaves the row', async () => {
+  const env = await boot({ fixtureOpts: { cast: true } });
+  const doc = env.document;
+  const video = doc.getElementById('tvVideo');
+  video.pause();
+  doc.getElementById('actor1').focus();
+  video.play(); // what attachSource does when a load lands
+  assert.strictEqual(video.paused, true, 'the load did not start playing behind the row');
+  env.window.hesperaMediaControl('playpause');
+  assert.strictEqual(video.paused, false, 'Play plays');
+  assert.strictEqual(doc.activeElement, doc.getElementById('tvToggleBtn'), 'and the ring is back on play/pause');
+});
+
+test('a mouse neither pauses on the actor row nor has its click on Play undone', async () => {
+  const env = await boot({ fixtureOpts: { cast: true } });
+  const doc = env.document;
+  const video = doc.getElementById('tvVideo');
+  const toggle = doc.getElementById('tvToggleBtn');
+  doc.documentElement.classList.add('using-mouse');
+  doc.getElementById('actor1').focus();
+  assert.strictEqual(video.paused, false, 'a mouse on a card does not pause');
+
+  doc.documentElement.classList.remove('using-mouse');
+  doc.getElementById('actor2').focus();
+  assert.strictEqual(video.paused, true, 'the ring does');
+  doc.documentElement.classList.add('using-mouse');
+  toggle.focus(); toggle.click(); // a real click focuses first
+  assert.strictEqual(video.paused, false, 'the click on Play plays');
+});
+
+test('a scan started on the actor row is not cut short by leaving it', async () => {
+  const env = await boot({ fixtureOpts: { cast: true } });
+  const doc = env.document;
+  const video = doc.getElementById('tvVideo');
+  doc.getElementById('actor1').focus();
+  env.window.hesperaMediaControl('seekforward');
+  doc.getElementById('speedSlider').focus();
+  assert.strictEqual(video.paused, true, 'the scan still owns the pause');
+});
+
+test('the actor row reached while the video is still loading saves nothing', async () => {
+  const env = await boot({ mediaLoads: false, fixtureOpts: { cast: true }, sessionData: session({ resume_position_seconds: 300 }) });
+  const doc = env.document;
+  const video = doc.getElementById('tvVideo');
+  doc.getElementById('actor1').focus();
+  assert.strictEqual(video.paused, true, 'held on the row');
+  assert.deepStrictEqual(await positions(env), [], 'the pause did not save 0 over the real place');
+  doc.getElementById('speedSlider').focus();
+  assert.strictEqual(video.paused, false, 'and it starts once back on the controls');
 });

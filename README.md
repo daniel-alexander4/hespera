@@ -36,7 +36,8 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   **seekable on-demand HLS transcoding** when it can't, embedded +
   on-demand OpenSubtitles subtitles, **skip-intro detected by audio
   fingerprinting**, scrub-preview thumbnails, per-episode screen-capture
-  thumbnails, Up Next auto-advance, watched/resume tracking, status pills
+  thumbnails, Up Next auto-advance, watched/resume tracking, the cast in the
+  player (press down past the controls: the video pauses while you look), status pills
   on shows, seasons and episodes (Returning, Ended or Canceled; New, Airing,
   Upcoming or TBA; Missing, Partial or Complete) that say what they mean
   when clicked, a show's

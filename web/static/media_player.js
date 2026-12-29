@@ -775,9 +775,42 @@ function initMediaPlayer() {
   // Play (button or video-frame click) is also the scan-mode exit: it commits
   // the scanned-to position as the one real seek and resumes playback.
   const togglePlay = () => {
+    leaveCastRow(); // Play pressed on an actor (a media key): back to the picture
     if (endScan(true)) { video.play().catch(() => {}); return; }
     if (video.paused) video.play().catch(() => {}); else video.pause();
   };
+  // --- Actor row --- the cast strip under the controls (media-cast partial; CSS
+  //     opens it while the ring is in it). The remote's ring entering it pauses
+  //     the picture, and going back up to the controls resumes it, but only when
+  //     the row did the pausing: a viewer's own pause stays. Paused also keeps
+  //     the chrome up (hideControls), so the row needs no timer. A mouse only
+  //     opens it: no pause for a pointer passing over or a click on a card.
+  const castRow = document.getElementById('mediaCast');
+  let castPaused = false; // the row, not the viewer, is what paused the video
+  const inCastRow = () => !!castRow && castRow.contains(document.activeElement);
+  const holdForCastRow = () => {
+    if (!inCastRow() || usingMouse() || video.paused) return;
+    castPaused = true;
+    video.pause();
+  };
+  function leaveCastRow() {
+    castPaused = false;
+    if (inCastRow() && toggleBtn) toggleBtn.focus({ preventScroll: true });
+  }
+  if (castRow) {
+    castRow.addEventListener('focusin', holdForCastRow);
+    // A load or reload that lands while the ring is on an actor starts playback
+    // by itself; hold that too. togglePlay leaves the row first, so a press of
+    // Play is never held.
+    video.addEventListener('play', holdForCastRow);
+    castRow.parentElement.addEventListener('focusin', (e) => {
+      if (!castPaused || castRow.contains(e.target)) return;
+      castPaused = false;
+      // A mouse press lands focus before its click: resuming here would make a
+      // click on Play pause again. A scan owns the pause until it ends.
+      if (!usingMouse() && !scanActive()) video.play().catch(() => {});
+    });
+  }
   if (rewindBtn) rewindBtn.addEventListener('click', () => scanPress(-1));
   if (forwardBtn) forwardBtn.addEventListener('click', () => scanPress(1));
   if (toggleBtn) toggleBtn.addEventListener('click', togglePlay);

@@ -637,11 +637,7 @@ WHERE i.series_id = ? AND i.status = 'matched'`, seriesID); exErr == nil {
 	var similar []filmographyRow
 	var backdropVer string
 	if sid, err := strconv.Atoi(seriesID); err == nil && sid > 0 {
-		cast = h.loadSeriesCast(r.Context(), sid)
-		if !h.castFetched(r.Context(), sid) {
-			h.enqueueMetaFetch(r.Context(), fmt.Sprintf("cast:%d", sid), "tv_cast_fetch",
-				func(ctx context.Context, m *tmdb.Matcher) error { return m.FetchTVCast(ctx, sid) })
-		}
+		cast = h.seriesCast(r.Context(), seriesID)
 		// "More Like This" — cached related titles, lazily fetched on first view.
 		similar = h.tvSimilarRows(r.Context(), sid)
 		// Backfill a hi-res (w1280) backdrop for shows matched before the size
@@ -1924,6 +1920,8 @@ WHERE f.id = ?
 	}
 
 	h.render(w, "tv_player.html", map[string]any{
+		"Cast":                 h.seriesCast(r.Context(), seriesID),
+		"CastKind":             "tv",
 		"Title":                fmt.Sprintf("%s — %s", showName, epName),
 		"FileID":               fileID,
 		"SeriesID":             seriesID,
