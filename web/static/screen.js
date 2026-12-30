@@ -3,8 +3,10 @@
 // Two keys in localStorage say how this browser looks: iso_scale (the layout,
 // html[data-scale] = desktop / large / tv) with iso_scale_manual='1' when a
 // person picked it, and iso_scale_size (70…150, percent, in steps of 10; unset
-// means 100) for --ui-size, which multiplies every scale. layout.html's boot
-// script applies both before the first paint; this file changes them.
+// means 100) for --ui-size, which multiplies every scale. A third, iso_accent,
+// is the accent colour (html[data-accent], app.css; unset means mauve).
+// layout.html's boot script applies them before the first paint; this file
+// changes them.
 //
 // Detection: with no manual pick, ask the server which display this window
 // sits on (/display/scale, answered from the display's physical size only in
@@ -13,7 +15,7 @@
 // server that cannot detect (server mode) says so, and an Auto browser then
 // takes the desktop layout instead of keeping a cached one nobody chose.
 //
-// Settings → This screen (#this-screen): layout and size buttons, plus what
+// Settings → This screen (#this-screen): layout, size and colour buttons, plus what
 // Hespera sees — the window, the screen, the text size, the detected layout
 // and, for a browser on the server's own machine, its connected screens.
 // Text is set with textContent only.
@@ -96,6 +98,19 @@
     render();
   }
 
+  // Mauve is :root's own colour, so it is stored as nothing at all.
+  const accent = () => root.getAttribute('data-accent') || 'mauve';
+  function setAccent(name) {
+    if (name === 'mauve') {
+      del('iso_accent');
+      root.removeAttribute('data-accent');
+    } else {
+      set('iso_accent', name);
+      root.setAttribute('data-accent', name);
+    }
+    render();
+  }
+
   function layoutStatus() {
     const lay = layout();
     if (lay !== 'auto') return NAME[lay] + ' layout, chosen on this browser. Auto lets Hespera pick.';
@@ -128,6 +143,9 @@
       b.setAttribute('aria-pressed', String(v === lay));
       const mark = b.querySelector('.this-screen-mark');
       if (mark) mark.textContent = detected && detected.cls === v ? '(detected)' : '';
+    });
+    el.querySelectorAll('[data-screen-accent]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.screenAccent === accent()));
     });
     const n = size();
     setText(el, 'size', n + '%');
@@ -194,9 +212,10 @@
   }
 
   document.addEventListener('click', (e) => {
-    const t = e.target.closest && e.target.closest('#this-screen [data-screen-layout], #this-screen [data-screen-size]');
+    const t = e.target.closest && e.target.closest('#this-screen [data-screen-layout], #this-screen [data-screen-size], #this-screen [data-screen-accent]');
     if (!t || t.getAttribute('aria-disabled') === 'true') return;
     if (t.dataset.screenLayout) setLayout(t.dataset.screenLayout);
+    else if (t.dataset.screenAccent) setAccent(t.dataset.screenAccent);
     else setSize(Number(t.dataset.screenSize));
   });
 

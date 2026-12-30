@@ -760,7 +760,7 @@
   </div>
 </details>
 
-{{/* This screen: layout and size for this browser only (localStorage, read by
+{{/* This screen: layout, size and accent colour for this browser only (localStorage, read by
      layout.html's boot script before the first paint; screen.js runs the
      buttons and fills the facts). Buttons, not a select, so the remote walks
      them. No name= anywhere: nothing here is a server setting, so the
@@ -768,7 +768,7 @@
 <details class="settings-card" name="settings"{{if eq .Open "screen"}} open{{end}}>
   <summary>
     <h3>This screen</h3>
-    <p>Layout and size for this browser only</p>
+    <p>Layout, size and color for this browser only</p>
   </summary>
   <div class="settings-card-body">
   <div class="this-screen" id="this-screen">
@@ -792,6 +792,20 @@
         <button type="button" class="btn" data-screen-size="0">Reset</button>
       </div>
     </section>
+    {{/* The colours themselves are app.css's [data-accent] rules. */}}
+    <section class="this-screen-group">
+      <h4>Color</h4>
+      <p class="form-help">Marks what is on: the current tab, a switched-on button, how far along something is. White always marks what is selected.</p>
+      <div class="this-screen-buttons" role="group" aria-label="Color">
+        <button type="button" class="btn" data-screen-accent="mauve" aria-pressed="false"><span class="this-screen-swatch" data-accent="mauve"></span>Mauve</button>
+        <button type="button" class="btn" data-screen-accent="peach" aria-pressed="false"><span class="this-screen-swatch" data-accent="peach"></span>Peach</button>
+        <button type="button" class="btn" data-screen-accent="mint" aria-pressed="false"><span class="this-screen-swatch" data-accent="mint"></span>Mint</button>
+        <button type="button" class="btn" data-screen-accent="teal" aria-pressed="false"><span class="this-screen-swatch" data-accent="teal"></span>Teal</button>
+        <button type="button" class="btn" data-screen-accent="sky" aria-pressed="false"><span class="this-screen-swatch" data-accent="sky"></span>Sky</button>
+        <button type="button" class="btn" data-screen-accent="yellow" aria-pressed="false"><span class="this-screen-swatch" data-accent="yellow"></span>Yellow</button>
+        <button type="button" class="btn" data-screen-accent="pink" aria-pressed="false"><span class="this-screen-swatch" data-accent="pink"></span>Pink</button>
+      </div>
+    </section>
     <section class="this-screen-group">
       <h4>What Hespera sees</h4>
       <dl class="this-screen-facts">
@@ -804,7 +818,7 @@
       <h4>Screens on this computer</h4>
       <ul class="this-screen-screens" data-screen="screens"><li>checking…</li></ul>
       {{end}}
-      <p class="form-help">A kiosk browser that forgets its settings when it restarts can carry them in its start address, for example <code>?scale=tv&amp;size=120</code>.</p>
+      <p class="form-help">A kiosk browser that forgets its settings when it restarts can carry them in its start address, for example <code>?scale=tv&amp;size=120&amp;accent=peach</code>.</p>
     </section>
   </div>
   </div>

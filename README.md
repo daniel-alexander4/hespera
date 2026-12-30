@@ -256,9 +256,10 @@ installing from the `.deb`? Copy `build/hespera@.service` to
 `/etc/systemd/system/` yourself — it's the same file.
 
 Devices then browse `http://<hostname>:8080`. Each browser picks its own
-layout (Desktop, Large or TV) and text size under **Settings → This screen**,
+layout (Desktop, Large or TV), text size and color under **Settings → This screen**,
 and remembers it. A kiosk browser that forgets its settings when it restarts
-can carry them in its start address instead, as in `?scale=tv&size=120`.
+can carry them in its start address instead, as in `?scale=tv&size=120&accent=peach`.
+White marks what is selected, and the color marks what is on.
 The Large and TV layouts are drawn for a 1080p screen and keep the same
 proportions on any other, so a 4K or 720p set shows the same page at its own
 resolution.

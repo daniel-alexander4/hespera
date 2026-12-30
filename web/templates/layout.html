@@ -48,6 +48,15 @@
         const scale = localStorage.getItem('iso_scale');
         if (scale) document.documentElement.setAttribute('data-scale', scale);
         const size = Number(localStorage.getItem('iso_scale_size'));
+        // The accent colour, the same way: ?accent=<name> (mauve resets) or
+        // the stored pick. The names are app.css's [data-accent] rules; one it
+        // doesn't have leaves the default.
+        const okAccent = (a) => /^[a-z]+$/.test(a || '');
+        const a = params.get('accent');
+        if (a === 'mauve') localStorage.removeItem('iso_accent');
+        else if (okAccent(a)) localStorage.setItem('iso_accent', a);
+        const accent = localStorage.getItem('iso_accent');
+        if (okAccent(accent)) document.documentElement.setAttribute('data-accent', accent);
         if (okSize(size) && size !== 100) document.documentElement.style.setProperty('--ui-size', String(size / 100));
         // --fit: this screen against the 1920x1080 the large and tv layouts are
         // drawn for, so every element keeps its share of the screen at any

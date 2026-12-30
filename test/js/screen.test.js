@@ -24,7 +24,7 @@ function boot(url, storage = {}, screen = null) {
   if (screen) Object.defineProperty(dom.window, 'screen', { configurable: true, get: () => screen });
   dom.window.eval(BOOT);
   const html = dom.window.document.documentElement;
-  return { ls: dom.window.localStorage, scale: html.getAttribute('data-scale'), size: html.style.getPropertyValue('--ui-size'),
+  return { ls: dom.window.localStorage, scale: html.getAttribute('data-scale'), accent: html.getAttribute('data-accent'), size: html.style.getPropertyValue('--ui-size'),
     fit: () => html.style.getPropertyValue('--fit'), win: dom.window };
 }
 
@@ -87,6 +87,27 @@ test('boot: ?scale=tv pins the layout; ?scale=auto unpins it', () => {
   assert.strictEqual(r.scale, 'tv', 'the cached class stays until detection answers');
 });
 
+test('boot: ?accent= sets and stores the colour, a stored one applies, mauve resets', () => {
+  let r = boot('http://localhost/?accent=peach');
+  assert.strictEqual(r.accent, 'peach');
+  assert.strictEqual(r.ls.getItem('iso_accent'), 'peach');
+  r = boot('http://localhost/', { iso_accent: 'mint' });
+  assert.strictEqual(r.accent, 'mint');
+  r = boot('http://localhost/?accent=mauve', { iso_accent: 'mint' });
+  assert.strictEqual(r.accent, null);
+  assert.strictEqual(r.ls.getItem('iso_accent'), null);
+  assert.strictEqual(boot('http://localhost/').accent, null, 'nothing picked: the default');
+});
+
+test('boot: an accent that is not a plain word is ignored', () => {
+  for (const bad of ['', 'Peach', '%22%5D', 'a-b', '7']) {
+    const r = boot('http://localhost/?accent=' + bad, { iso_accent: 'teal' });
+    assert.strictEqual(r.ls.getItem('iso_accent'), 'teal', bad + ' left the stored colour alone');
+    assert.strictEqual(r.accent, 'teal');
+  }
+  assert.strictEqual(boot('http://localhost/', { iso_accent: '"]' }).accent, null, 'a bad stored value is not applied');
+});
+
 // ---- screen.js ----
 
 const CARD = `
@@ -102,6 +123,9 @@ const CARD = `
       <span data-screen="size"></span>
       <button type="button" data-screen-size="1">Bigger</button>
       <button type="button" data-screen-size="0">Reset</button>
+      <button type="button" data-screen-accent="mauve">Mauve</button>
+      <button type="button" data-screen-accent="peach">Peach</button>
+      <button type="button" data-screen-accent="mint"><span class="this-screen-swatch" data-accent="mint"></span>Mint</button>
       <dd data-screen="window"></dd><dd data-screen="screen"></dd>
       <dd data-screen="text"></dd><dd data-screen="detected"></dd>
       LOCAL
@@ -229,4 +253,21 @@ test('detection runs on pages without the card', async () => {
   await flush();
   assert.strictEqual(env.root.getAttribute('data-scale'), 'tv');
   assert.strictEqual(env.ls.getItem('iso_scale'), 'tv');
+});
+
+test('a colour applies at once, is remembered and lit; Mauve goes back to the default', async () => {
+  const env = load();
+  await flush();
+  const lit = () => [...env.document.querySelectorAll('[data-screen-accent]')]
+    .filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.screenAccent);
+  assert.deepStrictEqual(lit(), ['mauve']);
+  env.click('[data-screen-accent="mint"] .this-screen-swatch'); // a press on the dot counts
+  assert.strictEqual(env.root.getAttribute('data-accent'), 'mint');
+  assert.strictEqual(env.ls.getItem('iso_accent'), 'mint');
+  assert.deepStrictEqual(lit(), ['mint']);
+  assert.deepStrictEqual(pressed(env), ['auto'], 'the layout is untouched');
+  env.click('[data-screen-accent="mauve"]');
+  assert.strictEqual(env.root.getAttribute('data-accent'), null);
+  assert.strictEqual(env.ls.getItem('iso_accent'), null);
+  assert.deepStrictEqual(lit(), ['mauve']);
 });

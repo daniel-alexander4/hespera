@@ -19,14 +19,28 @@
   --text-soft: #9399b2;      /* overlay2 */
   --link-color: #89b4fa;     /* blue */
   --link-hover-color: #b4befe;/* lavender */
-  --accent: #cba6f7;         /* mauve */
-  --accent-bg: #2a2440;      /* muted mauve surface */
-  --accent-hover: #d8b9fb;
+  /* What a colour means on a control, on every page (Dan, 2026-12-30: "a
+     consistent and intuitive way to display and highlight the buttons"):
+     white = selected (the remote's ring), the accent = on, current or how far
+     along, plain grey = everything else, a lighter grey = a page's main
+     button or the mouse over something, red = delete. The accent is never an
+     edge on something that is merely there or merely important.
+     The accent is picked per browser (Settings -> This screen; the
+     [data-accent] rules below); its tint and hover shade follow it. */
+  --accent: #cba6f7;         /* mauve, the default */
+  --accent-bg: color-mix(in srgb, var(--accent) 16%, #1e1e2e);
+  --accent-hover: color-mix(in srgb, var(--accent) 80%, #fff);
+  --ring: #ffffff;           /* selected: the ring */
+  --ring-fill: #cdd6f4;      /* selected: a button's fill, softer than the ring */
+  --hover-bg: #3d3f53;       /* the mouse over something */
+  --hover-edge: #6c7086;     /* overlay0: the edge of a card under the mouse */
+  --main-bg: #494c63;        /* a page's main button (.btn-primary) */
+  --main-hover: #585b70;     /* surface2 */
   --text-on-accent: #1e1e2e; /* dark text on the light accent */
   --danger: #f38ba8;         /* red */
   --danger-hover: #f5a3bd;
   --field-bg: var(--surface-panel);
-  --field-border: rgba(203, 166, 247, 0.45);
+  --field-border: #585b70;
   --media-bg: #11111b;       /* crust — video letterbox */
 
   /* Status badges */
@@ -36,6 +50,17 @@
   --badge-error-bg: #3a1f28;   --badge-error-fg: #f38ba8;
   --badge-warn-bg: #3a3320;    --badge-warn-fg: #f9e2af;
 }
+
+/* The accent colours to choose from (Settings -> This screen). On <html> one
+   sets the whole page's accent; on a choice's swatch it shows that colour, so
+   each is written once. Mauve is :root's own; listed for its swatch. */
+[data-accent="mauve"]  { --accent: #cba6f7; }
+[data-accent="peach"]  { --accent: #fab387; }
+[data-accent="mint"]   { --accent: #8af0b8; }
+[data-accent="teal"]   { --accent: #94e2d5; }
+[data-accent="sky"]    { --accent: #89dceb; }
+[data-accent="yellow"] { --accent: #f9e2af; }
+[data-accent="pink"]   { --accent: #f5c2e7; }
 
 /* Display scale (html[data-scale]: desktop / large / tv, picked per browser on
    Settings -> This screen, or detected from the physical size of the app
@@ -112,8 +137,8 @@ a:hover {
    mouse clicks. Component-tuned rules (.input:focus, .media-scrubber, …) stay
    authoritative on their own elements. */
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: 0.2rem solid var(--ring);
+  outline-offset: 0.15rem;
 }
 
 /* Engaged (captured) control — couch.js's engage protocol: Enter on a focused
@@ -121,9 +146,9 @@ a:hover {
    arrows for that control until Enter/Back/blur releases it. The glow (beyond
    the plain focus ring) is what says "arrows now adjust this" from the couch. */
 [data-couch-engaged] {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-  box-shadow: 0 0 10px var(--accent);
+  outline: 0.2rem solid var(--accent);
+  outline-offset: 0.15rem;
+  box-shadow: 0 0 1rem 0.2rem var(--accent);
 }
 
 /* The floating chip stack — the app has no topbar, so the two pieces of chrome
@@ -180,7 +205,7 @@ a:hover {
 }
 .np-toggle:hover {
   color: var(--page-fg);
-  border-color: var(--accent);
+  background: var(--hover-bg);
 }
 .np-toggle .icon {
   width: 1.05rem;
@@ -290,7 +315,7 @@ a:hover {
 }
 .util-btn:hover {
   color: var(--page-fg);
-  border-color: var(--accent);
+  background: var(--hover-bg);
 }
 .util-btn .icon { width: 1.05rem; height: 1.05rem; display: block; }
 /* Version pill (update_pill.js): yellow = status unknown / checks off,
@@ -380,10 +405,6 @@ html[data-scale="tv"] .breadcrumb { display: none; }
 .breadcrumb a:hover {
   color: var(--link-hover-color);
 }
-.breadcrumb a:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 
 /* Footer */
 .footer {
@@ -421,12 +442,8 @@ html[data-scale="tv"] .breadcrumb { display: none; }
 }
 /* Home's Free Resources card (home.html): the last card, held to the grid's
    last column, so it sits bottom right at every width; a full row above it
-   gives it a row of its own. Same size as the rest, with the accent edge. */
-.card.card--free {
-  grid-column: -2 / -1;
-  border-color: var(--accent);
-  background: linear-gradient(90deg, var(--accent-bg), var(--surface-card));
-}
+   gives it a row of its own. Otherwise a card like the rest. */
+.card.card--free { grid-column: -2 / -1; }
 .card {
   display: block;
   background: var(--surface-card);
@@ -437,8 +454,7 @@ html[data-scale="tv"] .breadcrumb { display: none; }
   color: var(--page-fg);
 }
 .card:hover {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px rgba(61, 143, 99, 0.3);
+  border-color: var(--hover-edge);
   color: var(--page-fg);
 }
 /* Expandable settings subject cards (native <details> accordion on /settings).
@@ -465,10 +481,10 @@ html[data-scale="tv"] .breadcrumb { display: none; }
 .settings-card[open] > summary::after { transform: rotate(90deg); }
 .settings-card > summary:hover,
 .settings-card > summary:focus-visible {
-  outline-offset: -2px;
+  outline-offset: -0.2rem;
 }
 .settings-card > summary:hover { color: var(--page-fg); }
-.settings-card:hover { border-color: var(--accent); }
+.settings-card:hover { border-color: var(--hover-edge); }
 .settings-card > summary h3 {
   display: inline;
   font-size: 1rem;
@@ -540,8 +556,7 @@ html[data-scale="tv"] .breadcrumb { display: none; }
   text-decoration: none;
 }
 .btn:hover {
-  background: var(--accent-bg);
-  border-color: var(--accent);
+  background: var(--hover-bg);
   color: var(--page-fg);
 }
 /* The inline-flex above otherwise out-specifies the UA [hidden]{display:none},
@@ -551,12 +566,12 @@ html[data-scale="tv"] .breadcrumb { display: none; }
 .btn[hidden] { display: none; }
 
 .btn-primary {
-  background: var(--accent-bg);
-  border-color: var(--accent);
+  background: var(--main-bg);
+  border-color: var(--main-bg);
 }
 .btn-primary:hover {
-  background: var(--accent);
-  color: var(--text-on-accent);
+  background: var(--main-hover);
+  border-color: var(--main-hover);
 }
 
 .btn-danger {
@@ -659,8 +674,8 @@ html[data-scale="tv"] .breadcrumb { display: none; }
    taking keystrokes. */
 .input[data-couch-parked], [data-couch-parked] { caret-color: transparent; }
 .input:focus {
-  border-color: var(--accent-hover);
-  box-shadow: 0 0 0 2px rgba(61, 143, 99, 0.25);
+  border-color: var(--ring);
+  box-shadow: 0 0 0 0.1rem var(--ring);
 }
 .textarea {
   resize: vertical;
@@ -693,7 +708,7 @@ html[data-scale="tv"] .breadcrumb { display: none; }
 .pagination { flex-wrap: wrap; }
 .pagination-pages { display: inline-flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
 .pagination-num, .pagination-current { min-width: 2.4rem; justify-content: center; font-variant-numeric: tabular-nums; }
-.pagination-current { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); }
+.pagination-current { background: var(--accent); color: var(--text-on-accent); border-color: var(--accent); }
 .pagination-gap { color: var(--text-muted); padding: 0 0.15rem; }
 .pagination-jump { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; font-size: 0.9rem; color: var(--text-muted); }
 .pagination-jump label { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; }
@@ -727,8 +742,8 @@ html.using-mouse .grid-pager-btn,
   opacity: 0.85;
   pointer-events: auto;
 }
-.grid-pager-btn:hover { opacity: 1; border-color: var(--accent); }
-.grid-pager-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; opacity: 1; }
+.grid-pager-btn:hover { opacity: 1; background: var(--hover-bg); }
+.grid-pager-btn:focus-visible { opacity: 1; }
 .grid-pager-prev { left: 0.5rem; }
 .grid-pager-next { right: 0.5rem; }
 .grid-pager-btn .icon { width: 1.4rem; height: 1.4rem; }
@@ -771,7 +786,7 @@ html.using-mouse .grid-pager-btn,
   letter-spacing: 0.04em;
 }
 .table tbody tr:hover {
-  background: var(--accent-bg);
+  background: var(--hover-bg);
 }
 .actions-cell {
   display: flex;
@@ -867,7 +882,7 @@ html.using-mouse .grid-pager-btn,
 /* Sub-tabs (Music / TV / Movies media pages) */
 .subtabs {
   display: flex;
-  gap: 0.25rem;
+  gap: 0.5rem;
   margin-bottom: 1.25rem;
   border-bottom: 1px solid var(--border-default);
   padding-bottom: 0.5rem;
@@ -883,8 +898,8 @@ html.using-mouse .grid-pager-btn,
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
-.subtab:hover { background: var(--accent-bg); color: var(--page-fg); }
-.subtab.active { background: var(--accent-bg); color: var(--page-fg); font-weight: 600; }
+.subtab:hover { background: var(--hover-bg); color: var(--page-fg); }
+.subtab.active { background: var(--accent); color: var(--text-on-accent); font-weight: 600; }
 /* The Free Resources bar has eight tabs: let it wrap rather than run off a TV. */
 .subtabs--wrap { flex-wrap: wrap; row-gap: 0.35rem; }
 .subtab-panel { display: none; }
@@ -915,8 +930,7 @@ html.using-mouse .grid-pager-btn,
   text-decoration: none;
 }
 .band-album-card:hover {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px rgba(61, 143, 99, 0.3);
+  border-color: var(--hover-edge);
   color: var(--page-fg);
 }
 .band-album-card--unmatched {
@@ -1094,7 +1108,10 @@ html.using-mouse .grid-pager-btn,
   gap: 0.75rem;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
-  padding-bottom: 0.5rem;
+  /* Room for a card's ring, which this scroller would cut off. */
+  margin: -0.4rem -0.4rem 0;
+  padding: 0.4rem 0.4rem 0.5rem;
+  scroll-padding: 0 0.4rem;
 }
 /* The native horizontal scrollbar is hidden at every scale: a remote advances
    cards via arrow focus + scrollIntoView, and a mouse pages the row with the
@@ -1135,7 +1152,7 @@ html.using-mouse .grid-pager-btn,
   transition: opacity 0.15s, border-color 0.15s;
 }
 html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
-.carousel-chevron:hover { opacity: 1; border-color: var(--accent); }
+.carousel-chevron:hover { opacity: 1; background: var(--hover-bg); }
 .carousel-chevron-prev { left: 0.25rem; }
 .carousel-chevron-next { right: 0.25rem; }
 .carousel-chevron .icon { width: 1.4rem; height: 1.4rem; }
@@ -1175,7 +1192,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   display: inline-block;
   margin-top: 0.5rem;
   font-size: 0.85rem;
-  color: var(--accent);
+  color: var(--link-color);
   text-decoration: none;
 }
 .artist-bio-link:hover {
@@ -1309,7 +1326,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   background: rgba(255,255,255,0.02);
 }
 .track:hover {
-  background: var(--accent-bg);
+  background: var(--hover-bg);
 }
 .track-row-number {
   color: var(--text-soft);
@@ -1333,7 +1350,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   white-space: nowrap;
 }
 .track-play-btn:hover {
-  color: var(--accent-hover);
+  color: var(--link-hover-color);
 }
 .track-artist {
   color: var(--text-muted);
@@ -1354,8 +1371,8 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   border-radius: 4px;
 }
 .track-edit-btn:hover {
-  color: var(--accent-hover);
-  background: var(--accent-bg);
+  color: var(--page-fg);
+  background: var(--hover-bg);
 }
 /* Per-track icon buttons (add-to-playlist, instant mix) — compact, muted until
    hovered, matching the Edit link's weight. */
@@ -1366,10 +1383,9 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   border: none;
   background: none;
 }
-.track-row-btn:hover,
-.track-row-btn:focus-visible {
-  color: var(--accent-hover);
-  background: var(--accent-bg);
+.track-row-btn:hover {
+  color: var(--page-fg);
+  background: var(--hover-bg);
 }
 .track-row-btn .icon {
   width: 1em;
@@ -1541,6 +1557,11 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   padding: 0.5rem 1.2rem;
   font-size: 1.6rem;
 }
+/* Play is the main one: larger than its neighbours, not coloured. */
+.player-controls .btn-primary {
+  padding: 0.6rem 1.6rem;
+  font-size: 1.9rem;
+}
 .tv-controls-right .tv-volume {
   width: 8rem;
   /* Shrink valve: when the utilities zone is squeezed (narrow video), the volume
@@ -1705,7 +1726,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
 .media-scrubber:hover .media-scrubber-thumb,
 .media-scrubber:focus .media-scrubber-thumb,
 .media-scrubber:focus-visible .media-scrubber-thumb { opacity: 1; }
-.media-scrubber:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 3px; }
+.media-scrubber:focus-visible { outline-offset: 0.3rem; border-radius: 3px; }
 .media-time {
   font-variant-numeric: tabular-nums;
   font-size: 1.15rem;
@@ -1880,8 +1901,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   white-space: nowrap;
   cursor: pointer;
 }
-.player-menu-item:hover,
-.player-menu-item:focus-visible { background: var(--accent-bg); }
+.player-menu-item:hover { background: var(--hover-bg); }
 /* Back's dismiss target — clicked programmatically by couch.js, never shown. */
 .player-menu-dismiss { display: none; }
 
@@ -1909,8 +1929,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   white-space: nowrap;
   cursor: pointer;
 }
-.eq-preset:hover,
-.eq-preset:focus-visible { background: var(--accent-bg); }
+.eq-preset:hover { background: var(--hover-bg); }
 .eq-preset.is-on {
   background: var(--accent);
   border-color: var(--accent);
@@ -2045,7 +2064,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   border-radius: 6px;
   color: var(--page-fg);
 }
-.search-row:hover, .search-row:focus-visible { background: var(--accent-bg); outline: none; }
+.search-row:hover, .search-row:focus-visible { background: var(--hover-bg); outline-offset: -0.2rem; }
 .search-row-context { color: var(--text-muted); font-size: 0.85rem; white-space: nowrap; }
 
 /* TV Episodes */
@@ -2245,7 +2264,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   font-weight: 500;
 }
 .tv-episode-name a:hover {
-  color: var(--accent);
+  color: var(--link-hover-color);
 }
 .tv-episode-date,
 .tv-episode-meta {
@@ -2297,7 +2316,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
 }
 .extras-row:hover .extras-title,
 .extras-row:focus-visible .extras-title {
-  color: var(--accent);
+  color: var(--link-hover-color);
 }
 .extras-title {
   font-weight: 500;
@@ -2344,7 +2363,7 @@ html[data-scale="tv"] .tv-player-page { max-width: none; }
   text-decoration: none;
 }
 .tv-player-header h1 a:hover {
-  color: var(--accent);
+  color: var(--link-hover-color);
 }
 .tv-player-header h2 {
   font-size: 1rem;
@@ -2445,8 +2464,7 @@ html[data-scale="tv"] .tv-player-page { max-width: none; }
   cursor: pointer;
   transition: bottom 0.25s ease, background 0.15s ease;
 }
-.media-skip-btn:hover,
-.media-skip-btn:focus-visible { background: rgba(0, 0, 0, 0.92); border-color: #fff; }
+.media-skip-btn:hover { background: rgba(0, 0, 0, 0.92); }
 .tv-player-video-wrap.controls-hidden .media-skip-btn { bottom: 1.5rem; }
 
 /* Up Next countdown card — shown at episode end (media_player.js), same corner
@@ -2630,8 +2648,7 @@ html.is-fullscreen .tv-player-video-wrap .tv-video.aspect-fix {
   transition: background 0.15s, border-color 0.15s;
 }
 .tv-player-controls select:hover {
-  background: var(--accent-bg);
-  border-color: var(--accent);
+  background: var(--hover-bg);
 }
 .tv-track-pick {
   display: inline-flex;
@@ -2666,35 +2683,8 @@ html.is-fullscreen .tv-player-video-wrap .tv-video.aspect-fix {
   font-weight: 600;
 }
 
-/* The remote's ring on the players' controls (Dan, 2026-12-30: "hard to see the
-   highlight of the play control buttons"). The page-wide ring is a thin mauve
-   line: across the room, over a picture, it was lost, and it is the same mauve
-   as Play's own edge and every switched-on button. Here the selected control
-   has a thick white ring, and a button also turns white with a dark icon. A
-   switched-on button keeps its mauve fill under the ring (its id rule
-   outranks this one), so its state still shows. rem, so it grows with the
-   scale. Engaged, the ring turns mauve and glows: the arrows now adjust it. */
-.media-overlay :focus-visible,
-.media-upnext .btn:focus-visible,
-.media-skip-btn:focus-visible,
-.player-transport-body :is(.btn, input):focus-visible {
-  outline: 0.22rem solid #fff;
-  outline-offset: 0.15rem;
-}
-.media-overlay .btn:focus-visible,
-.media-upnext .btn:focus-visible,
-.player-transport-body .btn:focus-visible {
-  background: #fff;
-  border-color: #fff;
-  color: var(--text-on-accent);
-}
-.media-overlay [data-couch-engaged]:focus-visible,
-.player-transport-body [data-couch-engaged]:focus-visible {
-  outline-color: var(--accent);
-  box-shadow: 0 0 1rem 0.3rem var(--accent);
-}
-/* The row clips anything outside a card, so its ring is drawn inside. */
-.media-overlay .media-cast-card:focus-visible { outline-offset: -0.22rem; }
+/* The actor row clips anything outside a card, so its ring is drawn inside. */
+.media-overlay .media-cast-card:focus-visible { outline-offset: -0.2rem; }
 
 /* TV Match Review */
 .tv-match-search-wrap {
@@ -2725,8 +2715,7 @@ html.is-fullscreen .tv-player-video-wrap .tv-video.aspect-fix {
   border-bottom: 1px solid var(--border-default);
 }
 .tv-match-search-item:hover {
-  background: var(--accent);
-  color: var(--text-on-accent, #fff);
+  background: var(--hover-bg);
 }
 .tv-match-search-item:last-child {
   border-bottom: none;
@@ -2745,8 +2734,8 @@ button.tv-match-search-item {
 }
 button.tv-match-search-item:last-child { border-bottom: none; }
 button.tv-match-search-item:focus-visible {
-  background: var(--accent);
-  color: var(--text-on-accent, #fff);
+  background: var(--hover-bg);
+  outline-offset: -0.2rem;
 }
 
 /* Responsive */
@@ -2811,9 +2800,9 @@ code {
 }
 
 /* Inline checkbox + label (the Settings toggles): blank when off,
-   Catppuccin green when checked. */
+   the accent when checked (on). */
 .form-check { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 500; }
-.form-check input[type="checkbox"] { accent-color: var(--badge-success-fg); width: 1.05rem; height: 1.05rem; }
+.form-check input[type="checkbox"] { accent-color: var(--accent); width: 1.05rem; height: 1.05rem; }
 
 /* Integrity report (/libraries/integrity-report) — one card per damaged file. */
 .integrity-report-list { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1.5rem; }
@@ -2861,7 +2850,7 @@ code {
   position: relative; height: calc(46px * var(--px-scale, 1)); flex: 1 1 calc(240px * var(--px-scale, 1)); background: var(--surface-panel);
   border: 1px solid var(--surface-card); border-radius: 8px; cursor: pointer; touch-action: none;
 }
-.era-track:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.era-track:focus-visible { outline-offset: 0.2rem; }
 /* Engaged (adjust) mode — the shared [data-couch-engaged] glow plus an
    era-specific tint: the track lights up and the lens glows, so "arrows now
    adjust" reads from the couch. */
@@ -3011,7 +3000,7 @@ code {
    frame one so dark-theme chrome never bleeds black-on-black text. */
 .book-reader-frame { width: 100%; height: calc(100vh - 13rem); border: 0; border-radius: 8px; background: #fff; }
 .book-reader-stage { max-height: calc(100vh - 13rem); overflow: auto; text-align: center; outline: none; }
-.book-reader-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.book-reader-stage:focus-visible { outline: 0.2rem solid var(--ring); outline-offset: 0.15rem; border-radius: 8px; }
 .book-reader-page { max-width: 100%; height: auto; }
 .book-reader-stage--epub { max-height: none; overflow: visible; text-align: initial; }
 .book-reader-stage--epub .book-reader-frame { display: block; }
@@ -3067,8 +3056,8 @@ code {
 .pdf-thumb.is-current { color: var(--page-fg); }
 .pdf-thumb.is-current .pdf-thumb-img { border-color: var(--accent); }
 .pdf-thumb:focus-visible { outline: none; }
-.pdf-thumb:focus-visible .pdf-thumb-img { outline: 2px solid var(--accent); outline-offset: 2px; }
-#pdfThumbsBtn[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent); }
+.pdf-thumb:focus-visible .pdf-thumb-img { outline: 0.2rem solid var(--ring); outline-offset: 0.1rem; }
+#pdfThumbsBtn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
 .pdf-credit { margin: 0.5rem 0 0; text-align: right; font-size: 0.85rem; color: var(--page-fg); }
 .pdf-outline {
   flex: 0 0 18rem; max-height: calc(100vh - 13rem); overflow: auto;
@@ -3081,11 +3070,11 @@ code {
   display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px;
   color: var(--page-fg); padding: 0.3rem 0.5rem; font: inherit; cursor: pointer;
 }
-.pdf-outline-item:hover, .pdf-outline-item:focus-visible { background: var(--accent-bg); outline: none; }
+.pdf-outline-item:hover, .pdf-outline-item:focus-visible { background: var(--hover-bg); outline-offset: -0.2rem; }
 .pdf-outline li > span { display: block; padding: 0.3rem 0.5rem; color: var(--text-muted); }
 .pdf-reader-wrap { position: relative; flex: 1 1 auto; min-width: 0; height: calc(100vh - 13rem); }
 .pdf-reader-stage { position: absolute; inset: 0; overflow: auto; outline: none; border-radius: 8px; }
-.pdf-reader-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pdf-reader-stage:focus-visible { outline: 0.2rem solid var(--ring); outline-offset: 0.15rem; }
 /* pdf.js sizes a page's canvas and its text layer on the browser's default
    content-box; Hespera's global border-box shrank the canvas inside the page's
    border while the text layer kept the full size, so search hits and
@@ -3205,7 +3194,7 @@ code {
 .free-lecture-title { overflow-wrap: anywhere; }
 .free-facets { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.25rem; }
 /* The subject being shown (Textbooks), marked like the active subtab. */
-.free-facet.is-active { background: var(--accent-bg); color: var(--page-fg); font-weight: 600; }
+.free-facet.is-active { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); font-weight: 600; }
 .free-categories { grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); margin-bottom: 1.5rem; }
 .free-category {
   display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem;
@@ -3213,7 +3202,7 @@ code {
   border: 1px solid var(--border-default); border-radius: 10px;
   background: var(--surface-card); color: inherit; text-decoration: none;
 }
-.free-category:hover, .free-category:focus-visible { background: var(--accent-bg); }
+.free-category:hover, .free-category:focus-visible { background: var(--hover-bg); }
 .free-category-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .free-card .band-album-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 /* Audiobook covers are square (LibriVox's, an m4b's embedded art), so their
@@ -3243,14 +3232,15 @@ code {
    row is one row for couch.js's row-locked move(): Up/Down land on the title
    link, Right reaches the action. */
 .free-view { display: inline-flex; gap: 0.35rem; }
-.free-view .btn.is-on { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); }
+.free-view .btn.is-on { background: var(--accent); color: var(--text-on-accent); border-color: var(--accent); }
 .free-view .icon { width: 1em; height: 1em; }
 .free-list-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; }
 .free-list-wrap { overflow-x: auto; margin-bottom: 1rem; }
 .free-list { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .free-list th { text-align: left; font-weight: 600; font-size: 0.85rem; color: var(--text-muted); padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border-default); white-space: nowrap; }
 .free-list th a { color: inherit; }
-.free-list th a:hover, .free-list th[aria-sort] a { color: var(--accent); }
+.free-list th a:hover { color: var(--link-hover-color); }
+.free-list th[aria-sort] a { color: var(--accent); }
 .free-list td { padding: 0.55rem 0.6rem; border-bottom: 1px solid rgba(69, 71, 90, 0.5); vertical-align: baseline; }
 .free-list tbody tr:hover td { background: rgba(255, 255, 255, 0.03); }
 .free-list .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -3332,7 +3322,7 @@ code {
   border: 2px solid var(--border-default); border-radius: 0.4rem; cursor: pointer; font: inherit; font-size: 0.85rem;
 }
 .cover-pick img { height: 12rem; width: auto; background: #fff; display: block; }
-.cover-pick:hover, .cover-pick:focus-visible { border-color: var(--accent-hover); color: var(--page-fg); }
+.cover-pick:hover, .cover-pick:focus-visible { border-color: var(--hover-edge); color: var(--page-fg); }
 .cover-pick[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .cover-pick[aria-disabled="true"] { cursor: progress; }
 /* An upload button while its files go up. */
@@ -3414,10 +3404,11 @@ code {
   color: var(--page-fg); font-size: 0.9rem; text-decoration: none;
   transition: background 0.15s, border-color 0.15s;
 }
-.webcam-pill:hover, .webcam-pill:focus-visible { background: var(--accent-bg); border-color: var(--accent); }
+.webcam-pill:hover { background: var(--hover-bg); }
 /* The source a page is inside, in its state's row (its pill climbs back). */
-.webcam-pill.active { background: var(--accent-bg); border-color: var(--accent); font-weight: 600; }
+.webcam-pill.active { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); font-weight: 600; }
 .webcam-pill-count { color: var(--text-muted); font-size: 0.85rem; }
+.webcam-pill.active .webcam-pill-count, .free-facet.is-active .free-count { color: inherit; }
 /* A state's towns: each letter beside its row of pills. */
 .webcam-letter { display: grid; grid-template-columns: 2rem 1fr; gap: 0.5rem; align-items: start; margin-bottom: 0.75rem; }
 .webcam-letter-name { margin: 0.45rem 0 0; font-size: 1.05rem; color: var(--text-muted); }
@@ -3464,3 +3455,25 @@ body { container-type: inline-size; }
 .this-screen-facts dt { color: var(--text-muted); }
 .this-screen-facts dd { margin: 0; }
 .this-screen-screens { margin: 0.4rem 0 0.4rem 1.2rem; }
+.this-screen-swatch { width: 1.1em; height: 1.1em; border-radius: 50%; background: var(--accent); }
+.this-screen-buttons .btn[aria-pressed="true"] .this-screen-swatch { box-shadow: 0 0 0 2px var(--text-on-accent); }
+
+/* The selected button (the remote's or keyboard's): filled white under the
+   page-wide white ring, so it is found at once from across the room. Last in
+   the file, over every button's own colours. A button that is on keeps its
+   accent and one that deletes turns red, each inside the ring, so what it is
+   still shows. A new kind of button joins this list; cards, posters, sliders
+   and menus have the ring alone. */
+:is(.btn, .util-btn, .np-toggle, .subtab, .eq-preset, .player-menu-item, .webcam-pill, .grid-pager-btn, .media-skip-btn):focus-visible:not(.is-on, .is-active, .active, .btn-danger, [aria-pressed="true"]:is([data-pdf-tool], [id="pdfThumbsBtn"], [data-screen-layout], [data-screen-accent])) {
+  background: var(--ring-fill);
+  border-color: var(--ring-fill);
+  color: var(--text-on-accent);
+}
+:is(.webcam-pill, .free-facet):focus-visible > span { color: inherit; }
+.btn-danger:focus-visible { background: var(--danger); color: var(--text-on-accent); }
+/* Being adjusted (couch.js's engage): the accent's ring and glow, over a
+   field's own focus look. */
+[data-couch-engaged]:focus-visible {
+  outline-color: var(--accent);
+  box-shadow: 0 0 1rem 0.2rem var(--accent);
+}
