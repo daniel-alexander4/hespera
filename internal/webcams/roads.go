@@ -21,6 +21,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"hespera/internal/bookscan"
 )
 
 // The three states' hosts: each serves its list and its pictures.
@@ -132,6 +134,8 @@ type caltransRecord struct {
 			County       string `json:"county"`
 			Route        string `json:"route"`
 			Direction    string `json:"direction"`
+			Latitude     string `json:"latitude"`
+			Longitude    string `json:"longitude"`
 		} `json:"location"`
 		InService string `json:"inService"`
 		ImageData struct {
@@ -194,9 +198,19 @@ func parseCaltrans(b []byte) ([]Cam, error) {
 			Source: "ca", ID: "d" + m[1] + "-" + m[2], Title: title, Park: place,
 			Description: strings.Join(desc, " "), Group: route,
 			Image: img, Photo: img, PageURL: CaltransURL,
+			Lat: degrees(c.Location.Latitude), Lon: degrees(c.Location.Longitude),
 		})
 	}
 	return out, nil
+}
+
+// degrees reads a latitude or longitude, 0 (no position) when it isn't one.
+func degrees(s string) float64 {
+	v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	if err != nil || !(v > -180 && v < 180) {
+		return 0
+	}
+	return v
 }
 
 // otherRoads is the group for a camera on no numbered road.
@@ -242,6 +256,9 @@ func parseTripCheck(b []byte) ([]Cam, error) {
 				ImageID  int64  `json:"publishedImageId"`
 				Route    string `json:"route"`
 				Title    string `json:"title"`
+				// 0 when missing: no position.
+				Latitude  float64 `json:"latitude"`
+				Longitude float64 `json:"longitude"`
 			} `json:"attributes"`
 		} `json:"features"`
 	}
@@ -265,7 +282,7 @@ func parseTripCheck(b []byte) ([]Cam, error) {
 		seen[id] = true
 		cam := Cam{
 			Source: "or", ID: id, Title: title, Image: img, Photo: img,
-			PageURL: TripCheckURL,
+			PageURL: TripCheckURL, Lat: a.Latitude, Lon: a.Longitude,
 		}
 		// The list spells some roads both ways ("I-5", "i-5"): one folder each.
 		switch route := strings.ToUpper(strings.TrimSpace(a.Route)); route {
@@ -311,6 +328,9 @@ func (c *WSDOTClient) Cams(ctx context.Context) ([]Cam, error) {
 var (
 	wsdotID  = regexp.MustCompile(`^ID (\d{1,9})$`)
 	wsdotImg = regexp.MustCompile(`\bsrc="([^"]+)"`)
+	// wsdotMile is the milepost in a name; the names say "at MP 9" and "@ MP
+	// 9" both, so it orders a road better than they do.
+	wsdotMile = regexp.MustCompile(`\bMP ?(\d{1,3}(?:\.\d+)?)`)
 	// wsdotRoad is the numbered road a name starts with: "I-90 at MP 220…",
 	// "SR 18 @ MP 27.5…", "US 395 at MP 168…".
 	wsdotRoad = regexp.MustCompile(`^(I-\d{1,3}|SR \d{1,3}[A-Z]?|US \d{1,3})\b`)
@@ -322,6 +342,8 @@ func parseWSDOT(b []byte) ([]Cam, error) {
 			ID          string `xml:"id,attr"`
 			Name        string `xml:"name"`
 			Description string `xml:"description"`
+			// Coordinates are "longitude,latitude", an altitude sometimes after.
+			Coordinates string `xml:"Point>coordinates"`
 		} `xml:"Document>Folder>Placemark"`
 	}
 	if err := xml.Unmarshal(b, &doc); err != nil {
@@ -348,23 +370,37 @@ func parseWSDOT(b []byte) ([]Cam, error) {
 		case strings.HasPrefix(title, "WSF "):
 			group = "Ferries"
 		}
-		out = append(out, Cam{
+		cam := Cam{
 			Source: "wa", ID: m[1], Title: title, Group: group, Park: group,
 			Image: img, Photo: img, PageURL: WSDOTURL,
-		})
+		}
+		if at := strings.Split(p.Coordinates, ","); len(at) >= 2 {
+			cam.Lon, cam.Lat = degrees(at[0]), degrees(at[1])
+		}
+		if mp := wsdotMile.FindStringSubmatch(title); mp != nil {
+			cam.Mile, _ = strconv.ParseFloat(mp[1], 64)
+		}
+		out = append(out, cam)
 	}
 	return out, nil
 }
 
-// sortRoads orders a state's cameras by road, the numbered ones first, then
-// by name.
+// sortRoads orders a state's cameras by road, the numbered ones first; along
+// a road by exit, cameras near none after; then by milepost and by name, a
+// number in a name counting as a number.
 func sortRoads(cams []Cam) {
 	sort.SliceStable(cams, func(i, j int) bool {
 		a, b := cams[i], cams[j]
 		if a.Group != b.Group {
 			return RoadLess(a.Group, b.Group)
 		}
-		return a.Title < b.Title
+		if a.Exit != b.Exit {
+			return b.Exit == 0 || a.Exit != 0 && a.Exit < b.Exit
+		}
+		if a.Mile != b.Mile {
+			return b.Mile == 0 || a.Mile != 0 && a.Mile < b.Mile
+		}
+		return bookscan.NaturalLess(a.Title, b.Title)
 	})
 }
 

@@ -93,7 +93,9 @@ need no key and publish a stable list.
 5. **New York, Minnesota, Texas, Virginia**: no documented public list found **(probed)**. Out.
 
 Thousands of cameras change the list page: Traffic lists by **state, then route** (Caltrans gives
-`route`, `county`, `nearbyPlace`), never one flat grid of 3,600.
+`route`, `county`, `nearbyPlace`), never one flat grid of 3,600. *Since v0.90.0: by state, then town,
+then route, placed from each camera's position (`internal/webcams/CLAUDE.md`). A new state also
+needs its boundaries and exits: add it to `internal/webcams/gen/gen.py`.*
 
 **Terms**: none of the DOT pages read forbids display in a third-party app, but few were readable
 **(unverified)**. Each state's terms are read before its client ships, and each picture carries

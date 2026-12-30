@@ -71,6 +71,14 @@ the modules themselves.
 
 ## Bundled data (non-module)
 
+- **OpenStreetMap freeway exits** (`internal/webcams/exits.csv`) — Open Data
+  Commons Open Database License 1.0. © OpenStreetMap contributors. Source:
+  <https://www.openstreetmap.org/copyright>; licence:
+  <https://opendatacommons.org/licenses/odbl/1-0/>. A derivative database,
+  offered under the same licence; see
+  [`third_party/openstreetmap/NOTICE`](third_party/openstreetmap/NOTICE).
+- **U.S. Census Bureau place boundaries** (`internal/webcams/places.bin.gz`) —
+  public domain. 2024 cartographic boundary files, 1:500,000, repacked.
 - **EFF Long Wordlist** (`cmd/hesplay/wordlist.go`) — Creative Commons
   Attribution 3.0 United States (CC BY 3.0 US). © Electronic Frontier
   Foundation. Source:

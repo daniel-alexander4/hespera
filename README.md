@@ -1014,7 +1014,7 @@ page offers Add again. Nothing reaches either museum until you press Set up.
 **Webcams** opens on a button for each state and territory that has a camera.
 A state opens on a button for each kind of camera it has: **National parks**,
 **FAA weather**, **Volcanoes** and **Roads**. Parks go straight to their cameras;
-the others open on a button for each place, volcano or road first. Inside one, the state's buttons stay at the top, the one you're in lit: press it to go back to the state, or another to switch. Only a camera
+the others open on a button for each place, volcano or town first. Inside one, the state's buttons stay at the top, the one you're in lit: press it to go back to the state, or another to switch. Only a camera
 shows a picture. A search looks in whatever you're inside: every camera, one
 state, or one kind in one state. A camera's page shows its picture and fetches a
 new one while you watch, straight from the camera's own server; nothing is
@@ -1044,7 +1044,16 @@ picture in the last week.
 **Roads**, under California, Oregon and Washington, is each state's traffic
 cameras: Caltrans's (about 3,400 in service), the ones on Oregon's TripCheck,
 including the cameras cities and counties share there (about 1,200), and WSDOT's
-(about 1,600), interstates first. A state's list is read once a week.
+(about 1,600). They open on the towns, A to Z: pick a town, then the road, and the
+cameras are listed under their exits in number order ("Exit 164"), those near no
+exit last. A town with one road goes straight to its cameras. **By road** lists
+the state's roads instead, each end to end, interstates first. A search finds a
+town or an exit too ("oakland exit 21"). A camera is filed under the city it
+stands in or one within five miles, else the nearest named place; about half have
+an exit, since many roads have no numbered ones. Hespera works both out from the
+camera's position, with city boundaries from the U.S. Census Bureau and exit
+numbers from OpenStreetMap that come inside it, so neither is ever contacted. A
+state's list is read once a week.
 
 The FAA, volcano and road pictures reload every two minutes while you watch. None
 of them needs a key.

@@ -1,0 +1,24 @@
+OpenStreetMap freeway exits
+===========================
+
+Work:    internal/webcams/exits.csv, compiled into the `hespera` binary
+Source:  OpenStreetMap, https://www.openstreetmap.org/copyright
+         © OpenStreetMap contributors
+License: Open Data Commons Open Database License (ODbL) 1.0
+         https://opendatacommons.org/licenses/odbl/1-0/
+
+This file contains information from OpenStreetMap, which is made available
+here under the Open Database License (ODbL).
+
+exits.csv is a derivative database: the numbered freeway exits
+(highway=motorway_junction with a ref) of California, Oregon and Washington,
+each with the number of the road it is on, its exit number without a letter,
+and its position rounded to four decimals. It is offered under the same
+licence, ODbL 1.0, apart from the licence of the program around it. The whole
+file is in Hespera's source at internal/webcams/exits.csv, and
+internal/webcams/gen/gen.py, beside it, is how it was made.
+
+Hespera's Webcams pages that show an exit number say "Exit numbers ©
+OpenStreetMap contributors" with a link to the copyright page above.
+
+OpenStreetMap does not endorse Hespera.

@@ -130,7 +130,7 @@ func TestVolcanoCams(t *testing.T) {
 // search finds a place; a camera's page shows its listed picture.
 func TestRoadCams(t *testing.T) {
 	h, _ := newWebcamsHandler(t, t.TempDir())
-	_, body := getPage(t, h, "/webcams?state=CA&src=ca")
+	_, body := getPage(t, h, "/webcams?state=CA&src=ca&by=road")
 	folder := func(road string) int {
 		return strings.Index(body, `href="/webcams?road=`+road+`&amp;src=ca&amp;state=CA"`)
 	}

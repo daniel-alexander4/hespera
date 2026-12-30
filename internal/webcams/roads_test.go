@@ -33,6 +33,7 @@ func TestParseCaltrans(t *testing.T) {
 		Description: "Alameda County. Looking west.", Group: "I-580", PageURL: CaltransURL,
 		Image: "https://cwwp2.dot.ca.gov/data/d4/cctv/image/tv102i580westofsr24/tv102i580westofsr24.jpg",
 		Photo: "https://cwwp2.dot.ca.gov/data/d4/cctv/image/tv102i580westofsr24/tv102i580westofsr24.jpg",
+		Lat:   37.82539, Lon: -122.27291,
 	}
 	if c != want {
 		t.Errorf("cam = %+v\nwant  %+v", c, want)
@@ -68,7 +69,8 @@ func TestParseTripCheck(t *testing.T) {
 		by[c.ID] = c
 	}
 	if c := by["497"]; c.Title != "I-205 at Powell" || c.Group != "I-205" || c.Park != "I-205" ||
-		c.Image != "https://tripcheck.com/RoadCams/cams/i205powl_pid497.jpg" || c.Description != "" {
+		c.Image != "https://tripcheck.com/RoadCams/cams/i205powl_pid497.jpg" || c.Description != "" ||
+		c.Lat != 45.49769 || c.Lon != -122.56558 {
 		t.Errorf("497 = %+v", c)
 	}
 	// A file name with a space and .JPG is escaped, not dropped.
@@ -116,11 +118,12 @@ func TestParseWSDOT(t *testing.T) {
 		t.Fatalf("cams = %+v", cams)
 	}
 	if c := by["8310"]; c.Group != "I-90" || c.Image != "https://images.wsdot.wa.gov/rweather/Ritzville.jpg" ||
-		c.Title != "I-90 at MP 220: US 395 Interchange @ Ritzville (1)" {
+		c.Title != "I-90 at MP 220: US 395 Interchange @ Ritzville (1)" ||
+		c.Lat != 47.111128 || c.Lon != -118.399652 || c.Mile != 220 {
 		t.Errorf("8310 = %+v", c)
 	}
-	if c := by["10275"]; c.Group != "SR 18" {
-		t.Errorf("10275 group = %q", c.Group)
+	if c := by["10275"]; c.Group != "SR 18" || c.Mile != 26.1 {
+		t.Errorf("10275 group = %q, mile %v", c.Group, c.Mile)
 	}
 	if c := by["9692"]; c.Group != "Ferries" {
 		t.Errorf("ferry group = %q", c.Group)

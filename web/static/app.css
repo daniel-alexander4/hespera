@@ -3398,6 +3398,10 @@ code {
 /* The source a page is inside, in its state's row (its pill climbs back). */
 .webcam-pill.active { background: var(--accent-bg); border-color: var(--accent); font-weight: 600; }
 .webcam-pill-count { color: var(--text-muted); font-size: 0.85rem; }
+/* A state's towns: each letter beside its row of pills. */
+.webcam-letter { display: grid; grid-template-columns: 2rem 1fr; gap: 0.5rem; align-items: start; margin-bottom: 0.75rem; }
+.webcam-letter-name { margin: 0.45rem 0 0; font-size: 1.05rem; color: var(--text-muted); }
+.webcam-letter .webcam-pills { margin: 0.25rem 0; }
 .webcam-view .webcam-park { color: var(--text-muted); margin-top: -0.25rem; }
 .webcam-live-wrap { margin: 1rem 0; }
 .webcam-live { display: block; max-width: 100%; max-height: max(50vh, calc(100vh - 19rem)); width: auto; height: auto; border-radius: 8px; background: var(--bg-deep); }

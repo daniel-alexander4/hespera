@@ -74,6 +74,15 @@ type Cam struct {
 	// Agency is who runs the camera, when the source's own credit doesn't
 	// say (a city camera on Oregon's list, a volcano observatory).
 	Agency string `json:",omitempty"`
+	// Lat and Lon are where a road camera stands, 0 when its list doesn't
+	// say; Mile the milepost in its name (WSDOT's), 0 when there is none.
+	Lat  float64 `json:",omitempty"`
+	Lon  float64 `json:",omitempty"`
+	Mile float64 `json:",omitempty"`
+	// Town is the town a road camera is filed under and Exit the freeway
+	// exit it is near (0 for none), both set by Locate.
+	Town string `json:",omitempty"`
+	Exit int    `json:",omitempty"`
 }
 
 // StateList is the camera's states, split.

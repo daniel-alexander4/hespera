@@ -2,8 +2,8 @@
 {{template "free-tabs" "webcams"}}
 {{/* Free Resources → Webcams, by state: every state or territory as a pill, then
      a state's sources (national parks, FAA weather, volcanoes, roads) as
-     pills, then a source's folders (place, volcano, road) as pills, and only
-     then cameras, each card showing its camera's still. A search stays inside
+     pills, then a source's folders (place, volcano; for roads a town under its
+     letter, then a road, or ?by=road alone) as pills, and only then cameras, each card showing its camera's still. A search stays inside
      the page's state, source and folder (the hidden inputs). A card opens the
      camera's page, where its picture refreshes straight from its host.
      Rules: internal/webcams/CLAUDE.md. */}}
@@ -32,8 +32,26 @@
 {{end}}
 <div class="free-list-bar">
   <h2 class="section-title">{{.Heading}} <span class="free-count">{{.Count}}</span></h2>
+  {{if .TownHref}}
+  <div class="free-view" role="group" aria-label="List roads">
+    <a class="btn btn-sm{{if not .ByRoad}} is-on{{end}}" href="{{.TownHref}}"{{if not .ByRoad}} aria-current="true"{{end}}>By town</a>
+    <a class="btn btn-sm{{if .ByRoad}} is-on{{end}}" href="{{.RoadHref}}"{{if .ByRoad}} aria-current="true"{{end}}>By road</a>
+  </div>
+  {{end}}
 </div>
-{{if .Pills}}
+{{if .PillGroups}}
+<nav class="webcam-towns" aria-label="{{.Heading}}">
+  {{range .PillGroups}}
+  <section class="webcam-letter">
+    <h3 class="webcam-letter-name">{{.Letter}}</h3>
+    <div class="webcam-pills">
+      {{range .Pills}}<a class="webcam-pill" href="{{.Href}}">{{.Name}} <span class="webcam-pill-count">{{.Count}}</span></a>
+      {{end}}
+    </div>
+  </section>
+  {{end}}
+</nav>
+{{else if .Pills}}
 <nav class="webcam-pills" aria-label="{{.Heading}}">
   {{range .Pills}}<a class="webcam-pill" href="{{.Href}}">{{.Name}} <span class="webcam-pill-count">{{.Count}}</span></a>
   {{end}}
@@ -42,6 +60,7 @@
 {{else if .Cards}}
 <div class="band-albums-grid webcam-grid">
   {{range .Cards}}
+  {{if .Head}}<h3 class="photo-date-header">{{.Head}}</h3>{{end}}
   <a href="{{.Href}}" class="band-album-card webcam-card">
     <div class="band-album-art">
       {{/* The Park Service's chosen still, or a listed camera's latest
@@ -51,7 +70,7 @@
     </div>
     <div class="band-album-meta">
       <div class="artist-card-name" title="{{.Title}}">{{.Title}}</div>
-      <div class="artist-card-stats">{{.Park}}{{if .States}} · {{.States}}{{end}}</div>
+      <div class="artist-card-stats">{{.Place}}{{if .States}} · {{.States}}{{end}}</div>
       {{if .Streaming}}<span class="badge badge-queued">Live video</span>{{end}}
     </div>
   </a>
@@ -64,6 +83,8 @@
 {{if .Note}}<p class="form-help">{{.Note}}</p>{{end}}
 {{if .Credit}}<p class="form-help">{{.Credit}}</p>{{end}}
 {{range .Credits}}<p class="form-help">{{.}}</p>{{end}}
+{{if .PillGroups}}<p class="form-help">City boundaries: U.S. Census Bureau.</p>{{end}}
+{{if .ExitCredit}}<p class="form-help"><a href="{{.ExitCreditURL}}" target="_blank" rel="noopener noreferrer">{{.ExitCredit}}</a></p>{{end}}
 {{end}}
 
 {{define "webcam-intro"}}

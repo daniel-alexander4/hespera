@@ -3,7 +3,11 @@ package web
 // Free Resources → Webcams, by state (Dan, 2026-12-10): /webcams is one pill per
 // state or territory, a state is one pill per source with cameras there
 // (?state=&src=), and a source opens on its folders (place, volcano, road) or,
-// for the parks, its cameras. Six sources: "nps", the National Park Service's
+// for the parks, its cameras. Roads open on towns instead (Dan, 2026-12-29:
+// "find a city or town as a folder, then the road itself and then maybe by
+// exit number"): town → road → cameras under their exits, a town with one
+// road straight to its cameras, and ?by=road for the whole state by road. Six
+// sources: "nps", the National Park Service's
 // cameras, listed by its Data API (one request for every camera) and refreshed
 // weekly, a camera's page read once for the picture it refreshes; "weather",
 // the FAA's Alaska weather cameras from the Alaska Volcano Observatory's list,
@@ -27,6 +31,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -128,10 +133,17 @@ type webcamSource struct {
 	groupParam, GroupWord, GroupsWord string
 	groups                            func(webcams.Cam) []string
 	groupLess                         func(a, b string) bool
-	Intro, Credit                     string
-	PageLink, Note                    string
-	noAnswer                          string
-	list                              func(h *Handler, ctx context.Context) ([]webcams.Cam, error)
+	// towns is a source filed by town first and by group inside one: its
+	// cameras are placed from their positions when the list is fetched
+	// (webcams.Locate), in the state home.
+	towns bool
+	// fileV is the kept list's shape. A list kept in an older one is
+	// fetched again on the next visit rather than when it grows old.
+	fileV          int
+	Intro, Credit  string
+	PageLink, Note string
+	noAnswer       string
+	list           func(h *Handler, ctx context.Context) ([]webcams.Cam, error)
 	// live reads a camera's page for its picture; nil when the list names it.
 	live func(h *Handler, ctx context.Context, id string) (webcams.Live, error)
 }
@@ -221,7 +233,8 @@ func roadSource(key, state, what, credit, pageLink, noAnswer string, real func(u
 		states: oneState(state), home: state,
 		groupParam: "road", GroupWord: "road", GroupsWord: "roads",
 		groups: camGroup, groupLess: webcams.RoadLess,
-		Intro:    what + ", by road. A camera's picture updates every two minutes while you watch it; nothing is downloaded.",
+		towns: true, fileV: 1, // 1: the cameras carry their town and exit
+		Intro:    what + ", by town and by road. A camera's picture updates every two minutes while you watch it; nothing is downloaded.",
 		Credit:   credit,
 		PageLink: pageLink,
 		noAnswer: noAnswer,
@@ -312,6 +325,9 @@ type webcamState struct {
 	// is told how long is left, and nothing is asked.
 	busyUntil time.Time
 	busyCause error
+	// outdated is a kept list in an older shape: shown only when a new one
+	// can't be had.
+	outdated []webcams.Cam
 }
 
 type webcamLive struct {
@@ -319,8 +335,10 @@ type webcamLive struct {
 	at time.Time
 }
 
-// webcamFile is the kept list: the cameras and when they were fetched.
+// webcamFile is the kept list: the cameras, when they were fetched and the
+// list's shape (webcamSource.fileV).
 type webcamFile struct {
+	V       int           `json:"v,omitempty"`
 	Fetched time.Time     `json:"fetched"`
 	Cams    []webcams.Cam `json:"cams"`
 }
@@ -339,7 +357,11 @@ func (h *Handler) webcamCams(ctx context.Context, src *webcamSource) ([]webcams.
 		if b, err := os.ReadFile(h.webcamListPath(src)); err == nil {
 			var f webcamFile
 			if json.Unmarshal(b, &f) == nil && len(f.Cams) > 0 {
-				s.cams, s.fetched = f.Cams, f.Fetched
+				if f.V == src.fileV {
+					s.cams, s.fetched = f.Cams, f.Fetched
+				} else {
+					s.outdated = f.Cams
+				}
 			}
 		}
 	}
@@ -370,7 +392,21 @@ func (h *Handler) webcamCams(ctx context.Context, src *webcamSource) ([]webcams.
 	if len(cams) > 0 {
 		return cams, nil
 	}
-	return h.fetchWebcams(ctx, src)
+	cams, err := h.fetchWebcams(ctx, src)
+	if err == nil {
+		return cams, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.cams) == 0 && len(s.outdated) > 0 {
+		// Fetched at no time, so every visit tries again behind the page.
+		slog.Warn("webcams: showing a list from an earlier version", "src", src.Key, "err", err)
+		s.cams, s.fetched = s.outdated, time.Time{}
+	}
+	if len(s.cams) > 0 {
+		return s.cams, nil
+	}
+	return nil, err
 }
 
 // fetchWebcams asks src for its list and keeps it.
@@ -394,11 +430,20 @@ func (h *Handler) fetchWebcams(ctx context.Context, src *webcamSource) ([]webcam
 		return nil, errors.New("the source listed no cameras")
 	}
 	now := time.Now()
+	if src.towns {
+		placed, n, err := webcams.Locate(cams, src.home)
+		if err != nil {
+			slog.Error("webcams: couldn't read the town and exit tables", "src", src.Key, "err", err)
+		}
+		slog.Info("webcams: cameras placed", "src", src.Key, "cams", len(placed), "in_town", n.InTown,
+			"nearest", n.Nearest, "none", n.None, "exits", n.Exits, "ms", time.Since(now).Milliseconds())
+		cams = placed
+	}
 	s := h.webcamStateFor(src.Key)
 	s.mu.Lock()
-	s.cams, s.fetched, s.loaded = cams, now, true
+	s.cams, s.fetched, s.loaded, s.outdated = cams, now, true, nil
 	s.mu.Unlock()
-	if b, err := json.Marshal(webcamFile{Fetched: now, Cams: cams}); err == nil {
+	if b, err := json.Marshal(webcamFile{V: src.fileV, Fetched: now, Cams: cams}); err == nil {
 		path := h.webcamListPath(src)
 		dir := filepath.Dir(path)
 		if err := os.MkdirAll(dir, 0o755); err == nil {
@@ -442,6 +487,28 @@ func (h *Handler) webcamLiveFor(ctx context.Context, src *webcamSource, cam webc
 type webcamCard struct {
 	webcams.Cam
 	Href string
+	// Place is the line under its name: where it is, and its exit unless the
+	// card is under that exit's heading.
+	Place string
+	// Head is the heading above this card, on the first camera of an exit.
+	Head string
+}
+
+// camPlace is where a camera is: the town it was placed in, else the park or
+// place its list says.
+func camPlace(c webcams.Cam) string {
+	if c.Town != "" {
+		return c.Town
+	}
+	return c.Park
+}
+
+// exitWords says a camera's exit: "Exit 122", "" for none.
+func exitWords(c webcams.Cam) string {
+	if c.Exit == 0 {
+		return ""
+	}
+	return "Exit " + strconv.Itoa(c.Exit)
 }
 
 // webcamOther is the state, or the folder, of cameras the source gives none
@@ -464,6 +531,14 @@ func (s *webcamSource) camGroups(c webcams.Cam) []string {
 	return []string{webcamOther}
 }
 
+// camTown is cam's town folder: its town, else the other folder.
+func (s *webcamSource) camTown(c webcams.Cam) string {
+	if c.Town == "" {
+		return webcamOther
+	}
+	return c.Town
+}
+
 // folderName is a folder's name on the page.
 func (s *webcamSource) folderName(g string) string {
 	if g == webcamOther {
@@ -481,11 +556,14 @@ func stateName(code string) string {
 }
 
 // webcamScope is where a Webcams page stands: every state, one state, one
-// source in that state, or one folder of that source.
+// source in that state, or one folder of that source. A source with towns has
+// two ways down: town → road, and (ByGroup) road alone across the state.
 type webcamScope struct {
-	State string        // a state code or webcamOther; "" above the states
-	Src   *webcamSource // nil above the sources
-	Group string        // "" above the source's folders
+	State   string        // a state code or webcamOther; "" above the states
+	Src     *webcamSource // nil above the sources
+	Town    string        // "" above a source's towns, or going by group
+	ByGroup bool          // a source with towns, listed by its groups instead
+	Group   string        // "" above the source's folders
 }
 
 func (sc webcamScope) query() url.Values {
@@ -495,6 +573,13 @@ func (sc webcamScope) query() url.Values {
 	}
 	if sc.Src != nil {
 		q.Set("src", sc.Src.Key)
+	}
+	if sc.Town != "" {
+		q.Set("town", sc.Town)
+	}
+	// ?road= with no town is by road already: links from before towns are.
+	if sc.ByGroup && sc.Group == "" {
+		q.Set("by", sc.Src.groupParam)
 	}
 	if sc.Group != "" {
 		q.Set(sc.Src.groupParam, sc.Group)
@@ -516,7 +601,10 @@ func (sc webcamScope) levels() []crumb {
 		out = append(out, crumb{Label: stateName(sc.State), Href: webcamScope{State: sc.State}.href()})
 	}
 	if sc.Src != nil {
-		out = append(out, crumb{Label: sc.Src.Name, Href: webcamScope{State: sc.State, Src: sc.Src}.href()})
+		out = append(out, crumb{Label: sc.Src.Name, Href: webcamScope{State: sc.State, Src: sc.Src, ByGroup: sc.ByGroup}.href()})
+	}
+	if sc.Town != "" {
+		out = append(out, crumb{Label: sc.Src.folderName(sc.Town), Href: webcamScope{State: sc.State, Src: sc.Src, Town: sc.Town}.href()})
 	}
 	if sc.Group != "" {
 		out = append(out, crumb{Label: sc.Src.folderName(sc.Group), Href: sc.href()})
@@ -538,8 +626,12 @@ func (sc webcamScope) crumbs(self bool) []crumb {
 // state ("Roads in Oregon").
 func (sc webcamScope) heading() string {
 	switch {
+	case sc.Group != "" && sc.Town != "":
+		return sc.Src.folderName(sc.Group) + " in " + sc.Src.folderName(sc.Town)
 	case sc.Group != "":
 		return sc.Src.folderName(sc.Group)
+	case sc.Town != "":
+		return sc.Src.folderName(sc.Town)
 	case sc.Src != nil && sc.State != webcamOther:
 		return sc.Src.Name + " in " + stateName(sc.State)
 	case sc.Src != nil:
@@ -556,6 +648,9 @@ func (sc webcamScope) holds(src *webcamSource, c webcams.Cam) bool {
 		return false
 	}
 	if sc.Src != nil && sc.Src != src {
+		return false
+	}
+	if sc.Town != "" && src.camTown(c) != sc.Town {
 		return false
 	}
 	return sc.Group == "" || slices.Contains(src.camGroups(c), sc.Group)
@@ -637,11 +732,60 @@ func pillsBy(cams []srcCam, keys func(srcCam) []string, name func(string) string
 	return out
 }
 
-// folderOf is the folder of src's cameras that the URL's value names (any
-// case), "" when none does.
-func folderOf(src *webcamSource, cams []srcCam, v string) string {
+// webcamPillGroup is a run of town pills under their first letter ("" for
+// Other, last).
+type webcamPillGroup struct {
+	Letter string
+	Pills  []webcamPill
+}
+
+// byLetter splits pills in name order by first letter.
+func byLetter(pills []webcamPill, other string) []webcamPillGroup {
+	var out []webcamPillGroup
+	for _, p := range pills {
+		l := ""
+		if p.Name != other {
+			l = strings.ToUpper(string([]rune(p.Name)[:1]))
+		}
+		if len(out) == 0 || out[len(out)-1].Letter != l {
+			out = append(out, webcamPillGroup{Letter: l})
+		}
+		g := &out[len(out)-1]
+		g.Pills = append(g.Pills, p)
+	}
+	return out
+}
+
+// groupCount is how many of src's groups cams are in.
+func groupCount(src *webcamSource, cams []srcCam) int {
+	seen := map[string]bool{}
 	for _, c := range cams {
 		for _, g := range src.camGroups(c.cam) {
+			seen[g] = true
+		}
+	}
+	return len(seen)
+}
+
+// narrow is the cameras of cams inside sc.
+func (sc webcamScope) narrow(cams []srcCam) []srcCam {
+	kept := cams[:0]
+	for _, c := range cams {
+		if sc.holds(c.src, c.cam) {
+			kept = append(kept, c)
+		}
+	}
+	return kept
+}
+
+// searchExit is an exit asked for in a search: "exit 12", "Exit 41A".
+var searchExit = regexp.MustCompile(`(?i)\bexit\s+(\d{1,3})[a-z]?\b`)
+
+// folderOf is the one of cams' folders that the URL's value names (any case),
+// "" when none does.
+func folderOf(cams []srcCam, folders func(webcams.Cam) []string, v string) string {
+	for _, c := range cams {
+		for _, g := range folders(c.cam) {
 			if strings.EqualFold(g, v) {
 				return g
 			}
@@ -732,19 +876,26 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if sc.Src != nil && sc.Src.groupParam != "" {
-		if v := strings.TrimSpace(qv.Get(sc.Src.groupParam)); v != "" {
-			// A folder no camera is in leaves nothing in scope: 404 below.
-			sc.Group = folderOf(sc.Src, inScope, v)
-			kept := inScope[:0]
-			for _, c := range inScope {
-				if sc.Group != "" && sc.holds(c.src, c.cam) {
-					kept = append(kept, c)
-				}
+	if src := sc.Src; src != nil && src.groupParam != "" {
+		// A folder no camera is in leaves nothing in scope: 404 below.
+		if v := strings.TrimSpace(qv.Get("town")); v != "" && src.towns {
+			sc.Town = folderOf(inScope, func(c webcams.Cam) []string { return []string{src.camTown(c)} }, v)
+			if inScope = sc.narrow(inScope); sc.Town == "" {
+				inScope = nil
 			}
-			inScope = kept
 		}
+		if v := strings.TrimSpace(qv.Get(src.groupParam)); v != "" {
+			sc.Group = folderOf(inScope, src.camGroups, v)
+			if inScope = sc.narrow(inScope); sc.Group == "" {
+				inScope = nil
+			}
+		}
+		sc.ByGroup = src.towns && sc.Town == "" && (sc.Group != "" || qv.Get("by") == src.groupParam)
 	}
+	// oneRoad: every camera here is on one road, so exits can head them: a
+	// road's page, or the page of a town with a single road, which opens on
+	// its cameras.
+	oneRoad := sc.Src != nil && sc.Src.towns && (sc.Group != "" || sc.Town != "" && groupCount(sc.Src, inScope) == 1)
 	// A state, source or folder no camera is in is no page — unless a list
 	// that might have held it couldn't be read.
 	if sc.State != "" && len(inScope) == 0 && len(notes) == 0 {
@@ -794,9 +945,16 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 			word, words = "state or territory", "states and territories"
 		case sc.Src == nil:
 			pills = sourcePills(inScope, sc.State)
-		case sc.Src.groups != nil && sc.Group == "":
+		case sc.Src.towns && sc.Town == "" && !sc.ByGroup:
+			pills = pillsBy(inScope, func(c srcCam) []string { return []string{c.src.camTown(c.cam)} }, sc.Src.folderName,
+				func(k string) string { return webcamScope{State: sc.State, Src: sc.Src, Town: k}.href() }, nil)
+			word, words = "town", "towns"
+			data["PillGroups"] = byLetter(pills, sc.Src.folderName(webcamOther))
+		case sc.Src.groups != nil && sc.Group == "" && !oneRoad:
 			pills = pillsBy(inScope, func(c srcCam) []string { return c.src.camGroups(c.cam) }, sc.Src.folderName,
-				func(k string) string { return webcamScope{State: sc.State, Src: sc.Src, Group: k}.href() }, sc.Src.groupLess)
+				func(k string) string {
+					return webcamScope{State: sc.State, Src: sc.Src, Town: sc.Town, Group: k}.href()
+				}, sc.Src.groupLess)
 			word, words = sc.Src.GroupWord, sc.Src.GroupsWord
 		}
 		if pills != nil || (sc.Src == nil && len(inScope) == 0) {
@@ -808,16 +966,30 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 				count += fmt.Sprintf(" in %d %s", len(pills), words)
 			}
 			data["Pills"], data["Count"] = pills, count
+			if sc.Src != nil && sc.Src.towns && sc.Town == "" {
+				// By town | By road, on the two pages that list all of a state's.
+				data["ByRoad"] = sc.ByGroup
+				data["TownHref"] = webcamScope{State: sc.State, Src: sc.Src}.href()
+				data["RoadHref"] = webcamScope{State: sc.State, Src: sc.Src, ByGroup: true}.href()
+			}
 			h.render(w, "webcams.html", data)
 			return
 		}
 	}
 	// Cameras: a source's state or folder, or a search inside the scope.
 	picked := inScope
-	if words := strings.Fields(strings.ToLower(q)); len(words) > 0 {
+	if q != "" {
+		wantExit := ""
+		if m := searchExit.FindStringSubmatch(q); m != nil {
+			wantExit = "Exit " + m[1]
+		}
+		words := strings.Fields(strings.ToLower(searchExit.ReplaceAllString(q, " ")))
 		picked = nil
 		for _, c := range inScope {
-			hay := strings.ToLower(c.cam.Title + " " + c.cam.Park + " " + c.cam.Group + " " + c.cam.Description)
+			if wantExit != "" && exitWords(c.cam) != wantExit {
+				continue
+			}
+			hay := strings.ToLower(c.cam.Title + " " + camPlace(c.cam) + " " + c.cam.Group + " " + c.cam.Description)
 			if !slices.ContainsFunc(words, func(wd string) bool { return !strings.Contains(hay, wd) }) {
 				picked = append(picked, c)
 			}
@@ -832,8 +1004,24 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 	end := min(offset+listPageSize, len(picked))
 	cards := make([]webcamCard, 0, end-offset)
 	var credits []string
+	exits, last := false, ""
+	headed := q == "" && oneRoad && slices.ContainsFunc(picked, func(c srcCam) bool { return c.cam.Exit > 0 })
 	for _, c := range picked[offset:end] {
-		cards = append(cards, webcamCard{Cam: c.cam, Href: webcamViewHref(c.src, c.cam.ID, sc.State, sc.Group)})
+		card := webcamCard{Cam: c.cam, Href: webcamViewHref(c.src, c.cam.ID, sc), Place: camPlace(c.cam)}
+		at := exitWords(c.cam)
+		exits = exits || at != ""
+		if !headed && at != "" {
+			card.Place += " · " + at
+		}
+		if headed {
+			if at == "" {
+				at = "Not near an exit"
+			}
+			if at != last {
+				card.Head, last = at, at
+			}
+		}
+		cards = append(cards, card)
 		if sc.Src == nil && !slices.Contains(credits, c.src.Credit) {
 			credits = append(credits, c.src.Credit)
 		}
@@ -843,6 +1031,9 @@ func (h *Handler) webcamsPage(w http.ResponseWriter, r *http.Request) {
 		count += " for “" + q + "”"
 	}
 	data["Cards"], data["Count"], data["Pager"] = cards, count, nav
+	if exits {
+		data["ExitCredit"], data["ExitCreditURL"] = webcams.ExitCredit, webcams.ExitCreditURL
+	}
 	if sc.Src == nil {
 		data["Credits"] = credits
 	}
@@ -863,16 +1054,12 @@ func sourceIndex(key string) int {
 	return slices.IndexFunc(webcamSources, func(s *webcamSource) bool { return s.Key == key })
 }
 
-// webcamViewHref is a camera's page, opened from a state and folder ("" when
-// the page didn't name one), which its Back returns to.
-func webcamViewHref(src *webcamSource, id, state, group string) string {
-	q := url.Values{"id": {id}, "src": {src.Key}}
-	if state != "" {
-		q.Set("state", state)
-	}
-	if group != "" {
-		q.Set(src.groupParam, group)
-	}
+// webcamViewHref is a camera's page, opened from the scope from, whose state
+// and folder its Back returns to.
+func webcamViewHref(src *webcamSource, id string, from webcamScope) string {
+	q := from.query()
+	q.Set("id", id)
+	q.Set("src", src.Key)
 	return webcamsPath + "/view?" + q.Encode()
 }
 
@@ -914,15 +1101,39 @@ func (h *Handler) webcamView(w http.ResponseWriter, r *http.Request) {
 	cam := cams[i]
 	// Back climbs to the state and folder it was opened from, else its first.
 	sc := webcamScope{State: pickOf(src.camStates(cam), stateParam(qv.Get("state"))), Src: src}
-	if src.groups != nil {
-		sc.Group = pickOf(src.camGroups(cam), qv.Get(src.groupParam))
+	switch road := qv.Get(src.groupParam); {
+	case src.groups == nil:
+	case src.towns && qv.Get("town") == "" && (road != "" || qv.Get("by") == src.groupParam):
+		sc.ByGroup, sc.Group = true, pickOf(src.camGroups(cam), road)
+	case src.towns:
+		// A town with one road lists its cameras itself.
+		sc.Town = src.camTown(cam)
+		var in []srcCam
+		for _, c := range cams {
+			if sc.holds(src, c) {
+				in = append(in, srcCam{src, c})
+			}
+		}
+		if groupCount(src, in) > 1 {
+			sc.Group = pickOf(src.camGroups(cam), road)
+		}
+	default:
+		sc.Group = pickOf(src.camGroups(cam), road)
+	}
+	place := camPlace(cam)
+	if src.towns && cam.Town != "" && cam.Group != "" {
+		place += " · " + cam.Group
 	}
 	data := map[string]any{
 		"Breadcrumb": itemTrail(sc.crumbs(true)),
 		"Title":      cam.Title,
 		"Cam":        cam,
+		"Place":      place,
 		"Source":     src,
 		"Refresh":    src.Refresh,
+	}
+	if cam.Exit > 0 {
+		data["Exit"], data["ExitCredit"], data["ExitCreditURL"] = cam.Exit, webcams.ExitCredit, webcams.ExitCreditURL
 	}
 	live, err := h.webcamLiveFor(ctx, src, cam)
 	if err != nil {

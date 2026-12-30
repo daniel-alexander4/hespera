@@ -6,7 +6,7 @@
      there it shows the Park Service's still and says so. */}}
 <section class="webcam-view">
   <h1 class="page-title">{{.Cam.Title}}</h1>
-  <p class="webcam-park">{{.Cam.Park}}{{if .Cam.States}} · {{.Cam.States}}{{end}}</p>
+  <p class="webcam-park">{{.Place}}{{if .Cam.States}} · {{.Cam.States}}{{end}}{{if .Exit}} · near exit {{.Exit}}{{end}}</p>
   {{if .Live.Image}}
   <figure class="webcam-live-wrap">
     <img class="webcam-live" src="{{.Live.Image}}" alt="Live view: {{.Cam.Title}}" referrerpolicy="no-referrer"
@@ -35,5 +35,6 @@
   <p class="not-tv"><a class="btn btn-sm" href="{{.Cam.PageURL}}" target="_blank" rel="noopener noreferrer">{{.Source.PageLink}} &#8599;</a></p>
   {{if .Cam.Agency}}<p class="form-help">Camera: {{.Cam.Agency}}.</p>{{end}}
   <p class="form-help">{{.Source.Credit}}</p>
+  {{if .ExitCredit}}<p class="form-help"><a href="{{.ExitCreditURL}}" target="_blank" rel="noopener noreferrer">{{.ExitCredit}}</a></p>{{end}}
 </section>
 {{end}}
