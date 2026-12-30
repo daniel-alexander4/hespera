@@ -23,17 +23,18 @@
      consistent and intuitive way to display and highlight the buttons"):
      white = selected (the remote's ring), the accent = on, current or how far
      along, plain grey = everything else, a lighter grey = a page's main
-     button or the mouse over something, red = delete. The accent is never an
-     edge on something that is merely there or merely important.
+     button, an accent edge = the mouse is over it, red = delete. The accent
+     is never an edge on something that is merely there or merely important.
      The accent is picked per browser (Settings -> This screen; the
      [data-accent] rules below); its tint and hover shade follow it. */
-  --accent: #cba6f7;         /* mauve, the default */
+  --accent: #fab387;         /* peach, the default */
   --accent-bg: color-mix(in srgb, var(--accent) 16%, #1e1e2e);
   --accent-hover: color-mix(in srgb, var(--accent) 80%, #fff);
   --ring: #ffffff;           /* selected: the ring */
   --ring-fill: #cdd6f4;      /* selected: a button's fill, softer than the ring */
   --hover-bg: #3d3f53;       /* the mouse over something */
-  --hover-edge: #6c7086;     /* overlay0: the edge of a card under the mouse */
+  --hover-edge: var(--accent); /* the edge of what the mouse is over */
+  --control-edge: #a6adc8;   /* subtext0: the players' buttons, over a picture */
   --main-bg: #494c63;        /* a page's main button (.btn-primary) */
   --main-hover: #585b70;     /* surface2 */
   --text-on-accent: #1e1e2e; /* dark text on the light accent */
@@ -53,7 +54,7 @@
 
 /* The accent colours to choose from (Settings -> This screen). On <html> one
    sets the whole page's accent; on a choice's swatch it shows that colour, so
-   each is written once. Mauve is :root's own; listed for its swatch. */
+   each is written once. Peach is :root's own; listed for its swatch. */
 [data-accent="mauve"]  { --accent: #cba6f7; }
 [data-accent="peach"]  { --accent: #fab387; }
 [data-accent="mint"]   { --accent: #8af0b8; }
@@ -612,9 +613,8 @@ html[data-scale="tv"] .breadcrumb { display: none; }
 #player-lyrics-btn.is-on,
 #player-eq-btn.is-on {
   background: var(--accent);
-  border-color: var(--accent);
+  border-color: var(--control-edge);
   color: var(--text-on-accent);
-  box-shadow: 0 0 0 2px var(--accent-bg);
 }
 #tvBoostBtn.is-on:hover,
 #player-lyrics-btn.is-on:hover,
@@ -628,9 +628,8 @@ html[data-scale="tv"] .breadcrumb { display: none; }
 #skipAutoBtn.is-on,
 #muteAdsBtn.is-on {
   background: var(--accent);
-  border-color: var(--accent);
+  border-color: var(--control-edge);
   color: var(--text-on-accent);
-  box-shadow: 0 0 0 2px var(--accent-bg);
 }
 #skipAutoBtn.is-on:hover,
 #muteAdsBtn.is-on:hover {
@@ -1557,8 +1556,9 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   padding: 0.5rem 1.2rem;
   font-size: 1.6rem;
 }
-/* Play is the main one: larger than its neighbours, not coloured. */
+/* Play is the main one: larger than its neighbours, otherwise the same. */
 .player-controls .btn-primary {
+  background: var(--surface-card);
   padding: 0.6rem 1.6rem;
   font-size: 1.9rem;
 }
@@ -2173,7 +2173,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
 .status-pill--partial   { color: var(--badge-warn-fg); background: var(--badge-warn-bg); }
 .status-pill--complete  { color: var(--badge-success-fg); background: var(--badge-success-bg); }
 .status-pill--ended     { color: var(--badge-neutral-fg); background: var(--badge-neutral-bg); }
-.status-pill--canceled  { color: #fab387; background: #3a2a20; }
+.status-pill--canceled  { color: var(--badge-neutral-fg); background: var(--badge-neutral-bg); }
 .tv-series-head .status-pills { margin-left: 0.25rem; }
 /* A pill group with a popup (status_info.js). The header's is a button that
    looks like its pills. */
@@ -2647,6 +2647,8 @@ html.is-fullscreen .tv-player-video-wrap .tv-video.aspect-fix {
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
 }
+.player-controls .btn:hover,
+.tv-player-controls .btn:hover,
 .tv-player-controls select:hover {
   background: var(--hover-bg);
 }
@@ -3322,7 +3324,8 @@ code {
   border: 2px solid var(--border-default); border-radius: 0.4rem; cursor: pointer; font: inherit; font-size: 0.85rem;
 }
 .cover-pick img { height: 12rem; width: auto; background: #fff; display: block; }
-.cover-pick:hover, .cover-pick:focus-visible { border-color: var(--hover-edge); color: var(--page-fg); }
+.cover-pick:hover, .cover-pick:focus-visible { color: var(--page-fg); }
+.cover-pick:hover { border-color: var(--hover-edge); }
 .cover-pick[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .cover-pick[aria-disabled="true"] { cursor: progress; }
 /* An upload button while its files go up. */
@@ -3457,6 +3460,20 @@ body { container-type: inline-size; }
 .this-screen-screens { margin: 0.4rem 0 0.4rem 1.2rem; }
 .this-screen-swatch { width: 1.1em; height: 1.1em; border-radius: 50%; background: var(--accent); }
 .this-screen-buttons .btn[aria-pressed="true"] .this-screen-swatch { box-shadow: 0 0 0 2px var(--text-on-accent); }
+
+/* Every button of the players has a light edge, so it stands out over a
+   picture or the bar behind it (Dan, 2026-12-30). A lit one has it too. */
+.player-controls .btn,
+.player-transport-controls .btn,
+.tv-player-controls .btn,
+.tv-player-controls select {
+  border: 0.075rem solid var(--control-edge);
+}
+/* The mouse is over it: the edge turns the accent. Cards do the same with
+   their own rules. A new kind of bordered button joins this list. */
+:is(.btn, .util-btn, .np-toggle, .eq-preset, .webcam-pill, .free-category, .podcast-episode-open, .grid-pager-btn, .carousel-chevron, .media-skip-btn, .tv-player-controls select):hover:not(.btn-danger) {
+  border-color: var(--hover-edge);
+}
 
 /* The selected button (the remote's or keyboard's): filled white under the
    page-wide white ring, so it is found at once from across the room. Last in

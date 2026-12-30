@@ -48,12 +48,12 @@
         const scale = localStorage.getItem('iso_scale');
         if (scale) document.documentElement.setAttribute('data-scale', scale);
         const size = Number(localStorage.getItem('iso_scale_size'));
-        // The accent colour, the same way: ?accent=<name> (mauve resets) or
+        // The accent colour, the same way: ?accent=<name> (peach resets) or
         // the stored pick. The names are app.css's [data-accent] rules; one it
         // doesn't have leaves the default.
         const okAccent = (a) => /^[a-z]+$/.test(a || '');
         const a = params.get('accent');
-        if (a === 'mauve') localStorage.removeItem('iso_accent');
+        if (a === 'peach') localStorage.removeItem('iso_accent');
         else if (okAccent(a)) localStorage.setItem('iso_accent', a);
         const accent = localStorage.getItem('iso_accent');
         if (okAccent(accent)) document.documentElement.setAttribute('data-accent', accent);

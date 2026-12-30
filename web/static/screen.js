@@ -4,7 +4,7 @@
 // html[data-scale] = desktop / large / tv) with iso_scale_manual='1' when a
 // person picked it, and iso_scale_size (70…150, percent, in steps of 10; unset
 // means 100) for --ui-size, which multiplies every scale. A third, iso_accent,
-// is the accent colour (html[data-accent], app.css; unset means mauve).
+// is the accent colour (html[data-accent], app.css; unset means peach).
 // layout.html's boot script applies them before the first paint; this file
 // changes them.
 //
@@ -98,10 +98,10 @@
     render();
   }
 
-  // Mauve is :root's own colour, so it is stored as nothing at all.
-  const accent = () => root.getAttribute('data-accent') || 'mauve';
+  // Peach is :root's own colour, so it is stored as nothing at all.
+  const accent = () => root.getAttribute('data-accent') || 'peach';
   function setAccent(name) {
-    if (name === 'mauve') {
+    if (name === 'peach') {
       del('iso_accent');
       root.removeAttribute('data-accent');
     } else {

@@ -68,17 +68,16 @@ func TestSelectedIsWhite(t *testing.T) {
 	}
 }
 
-// The accent never says "selected" or "the mouse is here": that is what made a
-// button look chosen when it wasn't. A control being adjusted is the one ring
-// in the accent.
-func TestAccentIsNotForFocusOrHover(t *testing.T) {
+// The accent never says "selected" or "important": that is what made a button
+// look chosen when it wasn't. A control being adjusted is the one ring in it.
+func TestAccentIsNotForFocus(t *testing.T) {
 	for _, r := range cssRules(t) {
 		if !strings.Contains(r.body, "var(--accent") {
 			continue
 		}
 		for _, sel := range strings.Split(r.sel, ", ") {
 			on := strings.Contains(sel, ".is-on") || strings.Contains(sel, "data-couch-engaged")
-			if (strings.Contains(sel, ":hover") || strings.Contains(sel, ":focus")) && !on {
+			if strings.Contains(sel, ":focus") && !on {
 				t.Errorf("%q uses the accent: %s", sel, r.body)
 			}
 		}
@@ -87,6 +86,44 @@ func TestAccentIsNotForFocusOrHover(t *testing.T) {
 				t.Errorf("%q uses the accent though nothing is on: %s", sel, r.body)
 			}
 		}
+	}
+}
+
+// The mouse turns a control's edge the chosen colour, on every kind of control
+// that has an edge.
+func TestMouseOverEdgeIsTheAccent(t *testing.T) {
+	edged := ""
+	for _, r := range cssRules(t) {
+		if r.sel == ":root" && strings.Contains(r.body, "--accent:") && !strings.Contains(r.body, "--hover-edge: var(--accent);") {
+			t.Error("--hover-edge is not the accent")
+		}
+		if strings.Contains(r.sel, ":hover") && strings.Contains(r.body, "border-color: var(--hover-edge);") {
+			edged += r.sel + ", "
+		}
+	}
+	for _, c := range []string{".btn", ".util-btn", ".np-toggle", ".eq-preset", ".webcam-pill", ".free-category", ".podcast-episode-open", ".grid-pager-btn", ".carousel-chevron", ".media-skip-btn", ".tv-player-controls select", ".card:hover", ".settings-card:hover", ".band-album-card:hover", ".cover-pick:hover"} {
+		if !regexp.MustCompile(`(^|[ (])` + regexp.QuoteMeta(c) + `[,)]`).MatchString(edged) {
+			t.Errorf("the mouse over %s doesn't turn its edge the accent", c)
+		}
+	}
+}
+
+// Every button in the players has the light edge, a lit one included, and Play
+// is the same colour as its neighbours.
+func TestPlayerButtonsHaveALightEdge(t *testing.T) {
+	want := map[string]string{
+		".player-controls .btn, .player-transport-controls .btn, .tv-player-controls .btn, .tv-player-controls select": "border: 0.075rem solid var(--control-edge);",
+		"#tvBoostBtn.is-on, #player-lyrics-btn.is-on, #player-eq-btn.is-on":                                            "border-color: var(--control-edge);",
+		"#skipAutoBtn.is-on, #muteAdsBtn.is-on":                                                                        "border-color: var(--control-edge);",
+		".player-controls .btn-primary":                                                                                "background: var(--surface-card);",
+	}
+	for _, r := range cssRules(t) {
+		if w, ok := want[r.sel]; ok && strings.Contains(r.body, w) {
+			delete(want, r.sel)
+		}
+	}
+	for sel, w := range want {
+		t.Errorf("%q lacks %q", sel, w)
 	}
 }
 
@@ -121,6 +158,18 @@ func TestAccentChoices(t *testing.T) {
 	for _, o := range offered {
 		if colors[o[1]] == "" || o[1] != o[2] {
 			t.Errorf("Settings offers %q with a %q swatch; app.css has %q", o[1], o[2], colors[o[1]])
+		}
+	}
+	// Peach is the default: what :root says, and the name that means "nothing
+	// picked" to the boot script and to screen.js.
+	for _, r := range cssRules(t) {
+		if r.sel == ":root" && strings.Contains(r.body, "--accent:") && !strings.Contains(r.body, "--accent: "+colors["peach"]+";") {
+			t.Error(":root's accent is not peach")
+		}
+	}
+	for file, w := range map[string]string{"templates/layout.html": `if (a === 'peach') localStorage.removeItem('iso_accent')`, "static/screen.js": `getAttribute('data-accent') || 'peach'`} {
+		if b, err := fs.ReadFile(hespera.WebFS(), file); err != nil || !strings.Contains(string(b), w) {
+			t.Errorf("%s doesn't have %s (%v)", file, w, err)
 		}
 	}
 	if colors["mint"] == "" {
