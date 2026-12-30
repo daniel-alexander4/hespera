@@ -2516,7 +2516,6 @@ html.using-mouse .media-cast:hover { height: auto; }
   text-decoration: none;
   scroll-snap-align: start;
 }
-.media-cast-card:focus-visible { outline-offset: -2px; } /* the row clips anything outside the card */
 .media-cast-card .artist-card-stats { color: rgba(255, 255, 255, 0.75); }
 .media-cast-face {
   aspect-ratio: 1;
@@ -2666,6 +2665,36 @@ html.is-fullscreen .tv-player-video-wrap .tv-video.aspect-fix {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
+
+/* The remote's ring on the players' controls (Dan, 2026-12-30: "hard to see the
+   highlight of the play control buttons"). The page-wide ring is a thin mauve
+   line: across the room, over a picture, it was lost, and it is the same mauve
+   as Play's own edge and every switched-on button. Here the selected control
+   has a thick white ring, and a button also turns white with a dark icon. A
+   switched-on button keeps its mauve fill under the ring (its id rule
+   outranks this one), so its state still shows. rem, so it grows with the
+   scale. Engaged, the ring turns mauve and glows: the arrows now adjust it. */
+.media-overlay :focus-visible,
+.media-upnext .btn:focus-visible,
+.media-skip-btn:focus-visible,
+.player-transport-body :is(.btn, input):focus-visible {
+  outline: 0.22rem solid #fff;
+  outline-offset: 0.15rem;
+}
+.media-overlay .btn:focus-visible,
+.media-upnext .btn:focus-visible,
+.player-transport-body .btn:focus-visible {
+  background: #fff;
+  border-color: #fff;
+  color: var(--text-on-accent);
+}
+.media-overlay [data-couch-engaged]:focus-visible,
+.player-transport-body [data-couch-engaged]:focus-visible {
+  outline-color: var(--accent);
+  box-shadow: 0 0 1rem 0.3rem var(--accent);
+}
+/* The row clips anything outside a card, so its ring is drawn inside. */
+.media-overlay .media-cast-card:focus-visible { outline-offset: -0.22rem; }
 
 /* TV Match Review */
 .tv-match-search-wrap {
