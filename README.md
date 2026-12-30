@@ -750,7 +750,7 @@ Sheet music and comics don't get the button.
 
 ### Free Resources
 
-The **Free Resources** strip on the home screen, set apart under the media cards, gathers every free collection
+The **Free Resources** card on the home screen, at the bottom right of the cards, gathers every free collection
 Hespera can add from, in three groups. **Education** has textbooks (OpenStax and
 the Open Textbook Library), college courses (MIT OpenCourseWare, Open Yale Courses, Harvard's CS50 and
 Stanford Engineering Everywhere), sheet music
@@ -772,7 +772,7 @@ one folder per collection (`Free Resources/Free Books`, `Free Resources/College
 Courses`, `Free Resources/Classic Films` and so on), and Hespera makes each one the
 first time you add something. Free items are listed only on their collection's
 page, so Books, TV, Movies, Audiobooks, Home Media and Podcasts show only your own things
-and don't link to the free collections: those are reached from the Free Resources strip on
+and don't link to the free collections: those are reached from the Free Resources card on
 the home screen. Search
 still finds both, and home's Continue watching includes a free lecture or film
 you are part way through. If you used an earlier version, the free folders it

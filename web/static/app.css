@@ -419,23 +419,14 @@ html[data-scale="tv"] .breadcrumb { display: none; }
   grid-template-columns: repeat(auto-fill, minmax(calc(220px * var(--px-scale, 1)), 1fr));
   gap: 1rem;
 }
-/* Home's Free Resources strip (home.html): set apart from the media cards by
-   a divider, one full-width card with the accent edge and tint, name and line
-   side by side. */
-.home-free {
-  margin-top: 1.5rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--border-default);
-}
+/* Home's Free Resources card (home.html): the last card, held to the grid's
+   last column, so it sits bottom right at every width; a full row above it
+   gives it a row of its own. Same size as the rest, with the accent edge. */
 .card.card--free {
-  display: flex;
-  align-items: center;
-  gap: 1.25rem;
+  grid-column: -2 / -1;
   border-color: var(--accent);
   background: linear-gradient(90deg, var(--accent-bg), var(--surface-card));
 }
-.card--free h3, .card--free p { margin: 0; }
-.card--free h3 { white-space: nowrap; }
 .card {
   display: block;
   background: var(--surface-card);

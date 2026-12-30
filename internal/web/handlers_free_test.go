@@ -2,6 +2,7 @@ package web
 
 import (
 	"html"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"hespera"
 	"hespera/internal/config"
 )
 
@@ -130,6 +132,20 @@ func TestFreeResourcesLinksEveryFreeTab(t *testing.T) {
 	}
 	if !strings.Contains(home, `</svg>Free Resources</h3>`) {
 		t.Error("the home card doesn't say Free Resources")
+	}
+	// The card is one of the grid's own and its last: app.css then holds it to
+	// the last column, so it is always bottom right.
+	_, grid, _ := strings.Cut(home, `<div class="card-grid">`)
+	grid, _, _ = strings.Cut(grid, `</div>`)
+	if n := strings.Count(grid, `class="card`); n != 9 || strings.LastIndex(grid, `<a href=`) != strings.Index(grid, `<a href="/free"`) {
+		t.Errorf("home's card grid has %d cards, want 9 with Free Resources last", n)
+	}
+	css, err := fs.ReadFile(hespera.WebFS(), "static/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, rule, ok := strings.Cut(string(css), ".card.card--free {"); !ok || !strings.Contains(strings.SplitN(rule, "}", 2)[0], "grid-column: -2 / -1;") {
+		t.Error("app.css doesn't hold the Free Resources card to the last column")
 	}
 }
 
