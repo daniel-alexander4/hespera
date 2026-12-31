@@ -2,9 +2,11 @@
 // used to find and download text subtitles for a TV episode when the source
 // file carries no usable (text) subtitle stream.
 //
-// Auth is key-only: an Api-Key header plus a User-Agent identifying the
-// registered consumer. There is no username/password/login-token flow for the
-// search + download endpoints we use. The client is inert (New returns nil)
+// Every request carries an Api-Key header plus a User-Agent identifying the
+// registered consumer. A download may also carry a signed-in user's token
+// (Login), which spends that account's daily allowance instead of the few a day
+// OpenSubtitles gives an address with no account; searching is free and stays
+// signed out. The client is inert (New returns nil)
 // when no key is configured, so callers can gate cheaply on a nil receiver —
 // the same shape as match.FanartClient.
 package opensubtitles
@@ -13,10 +15,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"hespera/internal/ratelimit"
@@ -29,7 +33,13 @@ import (
 // only used when nothing is set.
 const defaultUserAgent = "Hespera v1.0"
 
-const baseURL = "https://api.opensubtitles.com/api/v1"
+// The API's two hosts. A login says which one that account's requests go to
+// (vipHost for a VIP); no other host is ever sent the key, a password or a token.
+const (
+	defaultHost = "api.opensubtitles.com"
+	vipHost     = "vip-api.opensubtitles.com"
+	apiPath     = "/api/v1"
+)
 
 // OSClient talks to the OpenSubtitles REST API. Construct with New; a nil
 // *OSClient is a valid no-op receiver (Search/Download return empty/err).
@@ -37,6 +47,7 @@ type OSClient struct {
 	client    *http.Client
 	apiKey    string
 	baseURL   string
+	vipURL    string
 	limiter   *ratelimit.Limiter
 	userAgent string
 }
@@ -52,12 +63,97 @@ func New(apiKey, userAgent string) *OSClient {
 		userAgent = defaultUserAgent
 	}
 	return &OSClient{
-		client:    &http.Client{Timeout: 15 * time.Second},
+		client:    &http.Client{Timeout: 15 * time.Second, CheckRedirect: checkRedirect},
 		apiKey:    apiKey,
-		baseURL:   baseURL,
+		baseURL:   "https://" + defaultHost + apiPath,
+		vipURL:    "https://" + vipHost + apiPath,
 		limiter:   ratelimit.New(time.Second),
 		userAgent: userAgent,
 	}
+}
+
+// checkRedirect keeps a redirect on the API's own hosts: Go drops
+// Authorization when a redirect changes domain, but not Api-Key, and it re-sends
+// a login's body on a 307.
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 5 {
+		return errors.New("opensubtitles: too many redirects")
+	}
+	if h := strings.ToLower(req.URL.Host); req.URL.Scheme != "https" || (h != defaultHost && h != vipHost) {
+		return fmt.Errorf("opensubtitles: refusing redirect to %q", req.URL.Host)
+	}
+	return nil
+}
+
+// StatusError is an answer other than 200.
+type StatusError struct {
+	Op   string // "login" or "download"
+	Code int
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("opensubtitles %s: status %d", e.Op, e.Code)
+}
+
+// QuotaError means the day's downloads are used up: the account's when the
+// request was signed in, else this address's.
+type QuotaError struct {
+	ResetAt time.Time // when more are allowed; zero when OpenSubtitles didn't say
+}
+
+func (e *QuotaError) Error() string { return "opensubtitles: daily download limit reached" }
+
+// Session is a signed-in user, from Login.
+type Session struct {
+	Token string
+	// VIP says this account's requests go to the VIP host.
+	VIP bool
+	// AllowedDownloads is the account's daily allowance.
+	AllowedDownloads int
+}
+
+type loginResponse struct {
+	Token   string `json:"token"`
+	BaseURL string `json:"base_url"`
+	User    struct {
+		AllowedDownloads int `json:"allowed_downloads"`
+	} `json:"user"`
+}
+
+// Login signs a user in. OpenSubtitles allows 30 logins an hour and asks that
+// credentials it answered 401 to are never sent again, so the caller keeps the
+// Session and remembers a refusal (web's osAuth). The token lasts about a day
+// and cannot be refreshed, only replaced by another login.
+func (c *OSClient) Login(ctx context.Context, username, password string) (*Session, error) {
+	if c == nil {
+		return nil, errors.New("opensubtitles: no API key configured")
+	}
+	body, _ := json.Marshal(map[string]string{"username": username, "password": password})
+	_ = c.limiter.Wait(ctx)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/login", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	c.setHeaders(req)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, &StatusError{Op: "login", Code: resp.StatusCode}
+	}
+	var lr loginResponse
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&lr); err != nil {
+		return nil, fmt.Errorf("opensubtitles login: %w", err)
+	}
+	if lr.Token == "" {
+		return nil, errors.New("opensubtitles login: no token in response")
+	}
+	// base_url is a bare host name. Only the VIP one changes anything: whatever
+	// else it says, the token goes to the default host.
+	return &Session{Token: lr.Token, VIP: lr.BaseURL == vipHost, AllowedDownloads: lr.User.AllowedDownloads}, nil
 }
 
 // SearchResult is one candidate subtitle for the UI to list.
@@ -166,16 +262,19 @@ func (c *OSClient) runSearch(ctx context.Context, q url.Values, lang string) ([]
 }
 
 type downloadResponse struct {
-	Link      string `json:"link"`
-	FileName  string `json:"file_name"`
-	Remaining int    `json:"remaining"`
+	Link         string `json:"link"`
+	FileName     string `json:"file_name"`
+	Remaining    int    `json:"remaining"`
+	ResetTimeUTC string `json:"reset_time_utc"`
 }
 
 // Download requests a temporary download link for a subtitle file. This consumes
-// one unit of the daily download quota (100/day). The caller is responsible for
+// one unit of a daily quota: the account's when sess is given, else the one this
+// address gets with no account (a nil sess). A used-up quota is a *QuotaError,
+// any other refusal a *StatusError. The caller is responsible for
 // fetching the returned link (with its own SSRF host validation); fileName is
 // the name OpenSubtitles gives the file, whose extension names its format.
-func (c *OSClient) Download(ctx context.Context, fileID int64) (link, fileName string, err error) {
+func (c *OSClient) Download(ctx context.Context, fileID int64, sess *Session) (link, fileName string, err error) {
 	if c == nil {
 		return "", "", fmt.Errorf("opensubtitles: no API key configured")
 	}
@@ -185,19 +284,36 @@ func (c *OSClient) Download(ctx context.Context, fileID int64) (link, fileName s
 	bodyBytes, _ := json.Marshal(map[string]int64{"file_id": fileID})
 
 	_ = c.limiter.Wait(ctx)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/download", bytes.NewReader(bodyBytes))
+	base := c.baseURL
+	if sess != nil && sess.VIP {
+		base = c.vipURL
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/download", bytes.NewReader(bodyBytes))
 	if err != nil {
 		return "", "", err
 	}
 	c.setHeaders(req)
+	if sess != nil {
+		req.Header.Set("Authorization", "Bearer "+sess.Token)
+	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return "", "", err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotAcceptable {
+		// 406 is how a used-up quota is answered. The API's document doesn't say
+		// so; other clients (Jellyfin's) read it this way, with remaining at 0.
+		var q downloadResponse
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&q)
+		if q.Remaining <= 0 {
+			at, _ := time.Parse(time.RFC3339, q.ResetTimeUTC)
+			return "", "", &QuotaError{ResetAt: at}
+		}
+	}
 	if resp.StatusCode != http.StatusOK {
-		return "", "", fmt.Errorf("opensubtitles download: status %d", resp.StatusCode)
+		return "", "", &StatusError{Op: "download", Code: resp.StatusCode}
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {

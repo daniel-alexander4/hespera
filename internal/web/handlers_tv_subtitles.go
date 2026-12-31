@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -165,13 +166,19 @@ func (h *Handler) subtitlesFetch(w http.ResponseWriter, r *http.Request, getPref
 		return
 	}
 
-	client := opensubtitles.New(h.effectiveOpenSubtitlesKey(r.Context()), h.effectiveOpenSubtitlesUserAgent(r.Context()))
+	client := h.osClient(r.Context())
 	if client == nil {
 		jsonError(w, "subtitle download is not configured", http.StatusServiceUnavailable)
 		return
 	}
 
-	link, fileName, err := client.Download(r.Context(), osFileID)
+	creds := h.effectiveOpenSubtitlesCreds(r.Context())
+	link, fileName, signedIn, err := h.osDownload(r.Context(), client, creds, osFileID)
+	var quota *opensubtitles.QuotaError
+	if errors.As(err, &quota) {
+		jsonErr(w, http.StatusTooManyRequests, h.osQuotaMessage(quota, creds, signedIn), "opensubtitles daily limit reached", "handler", "subtitlesFetch", "os_file_id", osFileID, "signed_in", signedIn)
+		return
+	}
 	if err != nil {
 		jsonErr(w, http.StatusBadGateway, "subtitle download failed", "opensubtitles download", "handler", "subtitlesFetch", "os_file_id", osFileID, "err", err)
 		return

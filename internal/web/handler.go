@@ -67,6 +67,10 @@ type Handler struct {
 	// tmdbValidate checks whether a TMDB key is accepted (best-effort, used by
 	// the API-keys settings page). A field so tests can stub the network call.
 	tmdbValidate func(ctx context.Context, key string) (bool, error)
+	// osAPI is the OpenSubtitles client for logins and downloads; a field so
+	// tests stub it. nil → the real one. osAuth holds the current login.
+	osAPI  osDownloader
+	osAuth osAuth
 	// clock is "now" for air dates (tv_schedule.go); nil → time.Now. A field so
 	// tests pin today.
 	clock func() time.Time

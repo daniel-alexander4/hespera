@@ -3,11 +3,15 @@ package opensubtitles
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+
+	"hespera/internal/ratelimit"
 )
 
 func TestNewNilOnEmptyKey(t *testing.T) {
@@ -132,7 +136,7 @@ func TestDownloadReturnsLink(t *testing.T) {
 	c := New("k", "")
 	c.baseURL = srv.URL
 
-	link, fileName, err := c.Download(context.Background(), 999)
+	link, fileName, err := c.Download(context.Background(), 999, nil)
 	if err != nil {
 		t.Fatalf("Download: %v", err)
 	}
@@ -150,7 +154,110 @@ func TestNilClientIsNoOp(t *testing.T) {
 	if res, err := c.Search(context.Background(), "1", 1, 1, "en"); res != nil || err != nil {
 		t.Errorf("nil Search should be a no-op, got %v / %v", res, err)
 	}
-	if _, _, err := c.Download(context.Background(), 1); err == nil {
+	if _, _, err := c.Download(context.Background(), 1, nil); err == nil {
 		t.Error("nil Download should error (no key configured)")
+	}
+}
+
+// A login posts the credentials, and only the VIP host name changes where the
+// account's downloads go: any other base_url must not steer the token.
+func TestLoginAndSignedInDownload(t *testing.T) {
+	for _, tc := range []struct {
+		baseURL string
+		vip     bool
+	}{
+		{"api.opensubtitles.com", false},
+		{"vip-api.opensubtitles.com", true},
+		{"evil.example", false},
+		{"", false},
+	} {
+		var hits []string
+		serve := func(name string) *httptest.Server {
+			return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				hits = append(hits, name+r.URL.Path+" "+r.Header.Get("Authorization"))
+				if r.URL.Path == "/login" {
+					var b map[string]string
+					_ = json.NewDecoder(r.Body).Decode(&b)
+					if b["username"] != "u" || b["password"] != "p" || r.Header.Get("Api-Key") != "k" {
+						t.Errorf("login sent %v, key %q", b, r.Header.Get("Api-Key"))
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{"token": "tok", "base_url": tc.baseURL, "user": map[string]any{"allowed_downloads": 20}})
+					return
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"link": "https://www.opensubtitles.com/x", "file_name": "a.srt"})
+			}))
+		}
+		std, vip := serve("std"), serve("vip")
+		c := New("k", "")
+		c.baseURL, c.vipURL = std.URL, vip.URL
+		c.limiter = ratelimit.New(0)
+		sess, err := c.Login(context.Background(), "u", "p")
+		if err != nil || sess.AllowedDownloads != 20 || sess.VIP != tc.vip {
+			t.Fatalf("%q: session %+v, err %v", tc.baseURL, sess, err)
+		}
+		if _, _, err := c.Download(context.Background(), 1, sess); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := c.Download(context.Background(), 1, nil); err != nil {
+			t.Fatal(err)
+		}
+		host := "std"
+		if tc.vip {
+			host = "vip"
+		}
+		want := []string{"std/login ", host + "/download Bearer tok", "std/download "}
+		if !slices.Equal(hits, want) {
+			t.Errorf("%q: requests %q, want %q", tc.baseURL, hits, want)
+		}
+		std.Close()
+		vip.Close()
+	}
+}
+
+func TestLoginAndDownloadErrors(t *testing.T) {
+	status, body := 0, ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, body)
+	}))
+	defer srv.Close()
+	c := New("k", "")
+	c.baseURL, c.limiter = srv.URL, ratelimit.New(0)
+
+	var se *StatusError
+	status = 401
+	if _, err := c.Login(context.Background(), "u", "p"); !errors.As(err, &se) || se.Code != 401 {
+		t.Fatalf("login 401: %v", err)
+	}
+	status, body = 200, `{"status":200}`
+	if s, err := c.Login(context.Background(), "u", "p"); err == nil {
+		t.Fatalf("a login with no token returned %+v", s)
+	}
+
+	var q *QuotaError
+	status, body = 406, `{"requests":21,"remaining":-1,"reset_time_utc":"2026-12-31T20:00:00.000Z"}`
+	if _, _, err := c.Download(context.Background(), 1, nil); !errors.As(err, &q) || q.ResetAt.Hour() != 20 {
+		t.Fatalf("used-up quota: %v", err)
+	}
+	status, body = 406, `{"remaining":3}`
+	if _, _, err := c.Download(context.Background(), 1, nil); errors.As(err, &q) || !errors.As(err, &se) || se.Code != 406 {
+		t.Fatalf("406 with downloads left: %v", err)
+	}
+}
+
+// The key, a password and a token stay on the API's own hosts.
+func TestRedirectStaysOnTheAPI(t *testing.T) {
+	check := New("k", "").client.CheckRedirect
+	for u, ok := range map[string]bool{
+		"https://api.opensubtitles.com/api/v1/subtitles": true,
+		"https://vip-api.opensubtitles.com/api/v1/login": true,
+		"http://api.opensubtitles.com/api/v1/login":      false,
+		"https://evil.example/login":                     false,
+		"https://api.opensubtitles.com.evil.example/":    false,
+	} {
+		r := httptest.NewRequest(http.MethodGet, u, nil)
+		if err := check(r, []*http.Request{r}); (err == nil) != ok {
+			t.Errorf("%s: err %v, want allowed=%v", u, err, ok)
+		}
 	}
 }

@@ -613,12 +613,40 @@
       <small class="form-help">Not configured. Lets the TV player search &amp; download subtitles for episodes with no text subtitle track.</small>
       {{end}}
       <input type="password" id="opensubtitles_api_key" name="opensubtitles_api_key" class="input" autocomplete="off" placeholder="Enter a new consumer key, or leave blank to keep the current one" />
-      <small class="form-help">Overrides <code>HESPERA_OPENSUBTITLES_API_KEY</code>. Release builds ship a bundled consumer key, so this is optional; downloads are limited to 5/day per IP until per-account login is added. Set your own only for a custom consumer.</small>
+      <small class="form-help">Overrides <code>HESPERA_OPENSUBTITLES_API_KEY</code>. Release builds ship a bundled consumer key, so this is optional. Set your own only for a custom consumer.</small>
     </div>
     <div class="form-group">
       <label for="opensubtitles_user_agent">User-Agent <small class="form-help">(advanced)</small></label>
       <input type="text" id="opensubtitles_user_agent" name="opensubtitles_user_agent" class="input" autocomplete="off" value="{{.OpenSubtitlesUserAgent}}" placeholder="Hespera v1.0" />
       <small class="form-help">Consumer app name, formatted <code>AppName vX.Y</code> — a malformed value is rejected (403). Overrides <code>HESPERA_OPENSUBTITLES_USER_AGENT</code>; blank reverts to the default (<code>Hespera v1.0</code>, matching the bundled key).</small>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Save</button>
+    </div>
+  </form>
+
+  <form method="post" action="/settings" class="form-card">
+    <div class="form-group">
+      <label for="opensubtitles_username">OpenSubtitles account <small class="form-help">(optional)</small></label>
+      {{if eq .OSSaved "ok"}}
+      <small class="form-help" role="status">Signed in.{{if .OSDownloads}} This account allows {{.OSDownloads}} subtitle downloads a day.{{end}}</small>
+      {{else if eq .OSSaved "refused"}}
+      <small class="form-help" role="status">Saved, but OpenSubtitles didn’t accept this username and password. Check them and save again.</small>
+      {{else if eq .OSSaved "unchecked"}}
+      <small class="form-help" role="status">Saved, but OpenSubtitles couldn’t be asked just now. The next download tries it.</small>
+      {{else if eq .OSSaved "nopassword"}}
+      <small class="form-help" role="status">Username saved. It needs a password too.</small>
+      {{else if eq .OSSaved "removed"}}
+      <small class="form-help" role="status">Account removed.</small>
+      {{end}}
+      <small class="form-help">Without an account, everyone on this network shares 5 subtitle downloads a day. A free account from opensubtitles.com has its own, larger allowance.</small>
+      <input type="text" id="opensubtitles_username" name="opensubtitles_username" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" value="{{.OSUsername}}" placeholder="{{if .OSEnvUsername}}From the environment: {{.OSEnvUsername}}{{else}}Username{{end}}" />
+      <small class="form-help">Clear the username and save to remove the account.</small>
+    </div>
+    <div class="form-group">
+      <label for="opensubtitles_password">OpenSubtitles password</label>
+      <input type="password" id="opensubtitles_password" name="opensubtitles_password" class="input" autocomplete="new-password" placeholder="{{if .OSAccount}}Leave blank to keep the saved password{{else}}Password{{end}}" />
+      <small class="form-help">Kept unencrypted in Hespera’s database, like the keys above, so don’t reuse a password that matters.</small>
     </div>
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">Save</button>

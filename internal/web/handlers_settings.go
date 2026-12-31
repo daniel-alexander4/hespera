@@ -91,6 +91,11 @@ func (h *Handler) settings(w http.ResponseWriter, r *http.Request) {
 			"OpenSubtitlesSource":     osSrc,
 			"OpenSubtitlesMasked":     osMask,
 			"OpenSubtitlesUserAgent":  h.effectiveOpenSubtitlesUserAgent(ctx),
+			"OSAccount":               h.effectiveOpenSubtitlesCreds(ctx).complete(),
+			"OSUsername":              h.appSetting(ctx, "opensubtitles_username"),
+			"OSEnvUsername":           h.cfg.OpenSubtitlesUsername,
+			"OSSaved":                 r.URL.Query().Get("osaccount"),
+			"OSDownloads":             queryCount(r, "downloads"),
 			"IntegrityAutoRepair":     h.effectiveIntegrityAutoRepair(ctx),
 			"WatchEnabled":            h.effectiveWatchEnabled(ctx),
 			"JobResumeEnabled":        h.effectiveJobResumeEnabled(ctx),
@@ -177,6 +182,16 @@ func (h *Handler) settings(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			http.Redirect(w, r, "/settings?open=integrations&saved=1", http.StatusSeeOther)
+			return
+		}
+		if _, ok := r.Form["opensubtitles_username"]; ok {
+			outcome, downloads, err := h.saveOpenSubtitlesAccount(ctx,
+				strings.TrimSpace(r.FormValue("opensubtitles_username")), strings.TrimSpace(r.FormValue("opensubtitles_password")))
+			if err != nil {
+				httpError(w, 500, "internal server error", "save setting failed", "handler", "settings", "err", err)
+				return
+			}
+			http.Redirect(w, r, fmt.Sprintf("/settings?open=integrations&osaccount=%s&downloads=%d", outcome, downloads), http.StatusSeeOther)
 			return
 		}
 		for _, tg := range featureToggles {
@@ -518,6 +533,15 @@ func maskKey(k string) string {
 		return "••••"
 	}
 	return "••••" + k[len(k)-4:]
+}
+
+// queryCount reads a non-negative count from the query, 0 when there is none.
+func queryCount(r *http.Request, name string) int {
+	n, err := strconv.Atoi(r.URL.Query().Get(name))
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
 }
 
 // keyStatus reports an API key's display state: whether an effective value

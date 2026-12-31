@@ -22,6 +22,8 @@ type Config struct {
 	TheAudioDBAPIKey       string
 	OpenSubtitlesAPIKey    string
 	OpenSubtitlesUserAgent string
+	OpenSubtitlesUsername  string
+	OpenSubtitlesPassword  string
 	LastfmAPIKey           string
 	NPSAPIKey              string
 
@@ -74,6 +76,8 @@ func FromEnv() Config {
 		TheAudioDBAPIKey:       getenv("HESPERA_THEAUDIODB_API_KEY", ""),
 		OpenSubtitlesAPIKey:    getenv("HESPERA_OPENSUBTITLES_API_KEY", ""),
 		OpenSubtitlesUserAgent: getenv("HESPERA_OPENSUBTITLES_USER_AGENT", ""),
+		OpenSubtitlesUsername:  getenv("HESPERA_OPENSUBTITLES_USERNAME", ""),
+		OpenSubtitlesPassword:  getenv("HESPERA_OPENSUBTITLES_PASSWORD", ""),
 		LastfmAPIKey:           getenv("HESPERA_LASTFM_API_KEY", ""),
 		NPSAPIKey:              getenv("HESPERA_NPS_API_KEY", ""),
 		FFmpegConcurrentLimit: parsePositiveIntDefault(

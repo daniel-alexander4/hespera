@@ -228,6 +228,7 @@ type settingSpec struct {
 	OnStored       string // toggle: the app_settings value meaning "on"
 	OffStored      string // toggle: the app_settings value meaning "off"
 	ApplyOnRestart bool
+	Password       bool // secret: a person's password, so not even its last characters are shown
 }
 
 // managedSettings is the CLI-visible set of runtime settings. Toggle On/Off
@@ -242,6 +243,8 @@ var managedSettings = []settingSpec{
 	{Key: "nps_api_key", Kind: kindSecret, Env: "HESPERA_NPS_API_KEY"},
 	{Key: "opensubtitles_api_key", Kind: kindSecret, Env: "HESPERA_OPENSUBTITLES_API_KEY", Bundled: config.EmbeddedOpenSubtitlesKey},
 	{Key: "opensubtitles_user_agent", Kind: kindString, Env: "HESPERA_OPENSUBTITLES_USER_AGENT", Default: "Hespera v1.0"},
+	{Key: "opensubtitles_username", Kind: kindString, Env: "HESPERA_OPENSUBTITLES_USERNAME"},
+	{Key: "opensubtitles_password", Kind: kindSecret, Env: "HESPERA_OPENSUBTITLES_PASSWORD", Password: true},
 	{Key: "integrity_autorepair", Kind: kindToggle, OnStored: "", OffStored: "0"},
 	{Key: "watch_enabled", Kind: kindToggle, OnStored: "", OffStored: "0"},
 	{Key: "job_resume_enabled", Kind: kindToggle, OnStored: "", OffStored: "0"},
@@ -309,6 +312,9 @@ func (h *Handler) configEntryFor(ctx context.Context, spec settingSpec) configEn
 			e.Source = "none"
 		}
 		e.Value = maskKey(eff)
+		if spec.Password && eff != "" {
+			e.Value = "••••"
+		}
 	case kindString:
 		env := strings.TrimSpace(os.Getenv(spec.Env))
 		switch {
