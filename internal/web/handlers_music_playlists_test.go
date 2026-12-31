@@ -10,6 +10,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"hespera"
+	"hespera/internal/config"
 )
 
 // seedPlaylistLib seeds a library + one artist + one album + n tracks,
@@ -308,5 +311,47 @@ func TestMixQueueColdStart(t *testing.T) {
 		if !strings.HasPrefix(tt, "Seed-") {
 			t.Fatalf("cold-start mix contains %q, want seed-only tracks", tt)
 		}
+	}
+}
+
+// A saved playlist lists each song as "artist - song"; a song whose artist has
+// no name is listed by its own name alone.
+func TestPlaylistPageShowsArtistThenSong(t *testing.T) {
+	dir := t.TempDir()
+	db := openTestDB(t)
+	h, err := New(Deps{Cfg: config.Config{DataDir: dir, MediaRoot: dir}, DB: db, AssetsFS: hespera.WebFS()})
+	if err != nil {
+		t.Fatalf("new handler: %v", err)
+	}
+	t.Cleanup(h.Shutdown)
+	router := h.Router()
+	tracks := seedPlaylistLib(t, db, 1)
+	rec := postPlaylistForm(t, router, "/music/playlist/create",
+		url.Values{"name": {"Road Trip"}, "track_id": {strconv.FormatInt(tracks[0], 10)}})
+	var created struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil || created.ID <= 0 {
+		t.Fatalf("create = %s (err %v)", rec.Body.String(), err)
+	}
+	row := func() string {
+		t.Helper()
+		page := httptest.NewRecorder()
+		router.ServeHTTP(page, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/music/playlist?id=%d", created.ID), nil))
+		_, link, ok := strings.Cut(page.Body.String(), `title="Play from here" data-play>`)
+		if page.Code != 200 || !ok {
+			t.Fatalf("playlist page: status %d, song link found: %v", page.Code, ok)
+		}
+		link, _, _ = strings.Cut(link, "</a>")
+		return strings.TrimSpace(link)
+	}
+	if got := row(); got != "A - T01" {
+		t.Fatalf("song row = %q, want %q", got, "A - T01")
+	}
+	if _, err := db.Exec("UPDATE music_artists SET name=''"); err != nil {
+		t.Fatal(err)
+	}
+	if got := row(); got != "T01" {
+		t.Fatalf("song row without an artist = %q, want %q", got, "T01")
 	}
 }

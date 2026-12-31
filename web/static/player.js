@@ -574,7 +574,7 @@
       let prefix = '';
       if (idx < currentPos) prefix = '✓ ';
       else if (idx === currentPos) prefix = '▶ ';
-      btn.textContent = prefix + t.album + ' — ' + t.title;
+      btn.textContent = prefix + (t.artist ? t.artist + ' - ' : '') + t.title;
       btn.addEventListener('click', () => {
         playAt(idx);
         setPlaylistOpen(false);

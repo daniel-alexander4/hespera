@@ -26,9 +26,8 @@
   <li class="track" data-track-id="{{$t.ID}}">
     <span class="track-row-number">{{$t.TrackNo}}</span>
     <a href="/music/player?source=playlist&amp;playlist={{$.PlaylistID}}&amp;track={{$t.ID}}" class="track-play-btn" title="Play from here" data-play>
-      {{$t.Title}}
+      {{if $t.Artist}}{{$t.Artist}} - {{end}}{{$t.Title}}
     </a>
-    <span class="track-artist">{{$t.Artist}}</span>
     <form method="post" action="/music/playlist/move" class="inline-form">
       <input type="hidden" name="playlist_id" value="{{$.PlaylistID}}" />
       <input type="hidden" name="track_id" value="{{$t.ID}}" />

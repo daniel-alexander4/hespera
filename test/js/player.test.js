@@ -119,6 +119,21 @@ test('a params-bearing player page autoloads its queue exactly once and starts t
   assert.strictEqual(after.length, 1, 'same params → no reload');
 });
 
+test('the playlist lists each song as artist - song, and a song with no artist by its name alone', async () => {
+  const routes = {
+    '/music/queue': { title: 'All Songs', tracks: [
+      { id: 7, albumId: 3, album: 'Ray of Light', title: 'Frozen', artist: 'Madonna' },
+      { id: 8, albumId: 4, album: 'Believe', title: 'Strong Enough', artist: 'Cher' },
+      { id: 9, albumId: 0, album: 'Odds', title: 'Loose Track', artist: '' },
+    ] },
+  };
+  const env = boot({ autoload: 'source=all&library=1', routes });
+  await flush();
+
+  const rows = Array.from(env.document.querySelectorAll('#playlist-list button')).map((b) => b.textContent);
+  assert.deepStrictEqual(rows, ['▶ Madonna - Frozen', 'Cher - Strong Enough', 'Loose Track']);
+});
+
 test('an album-less track shows the placeholder, never /art/album/0', async () => {
   const routes = {
     '/music/queue': { title: 'All Songs', tracks: [{ id: 9, albumId: 0, album: '', title: 'Loose Track', artist: 'Nobody' }] },
