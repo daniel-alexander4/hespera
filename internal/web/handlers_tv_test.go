@@ -2,13 +2,13 @@ package web
 
 import (
 	"database/sql"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"hespera/internal/config"
 )
@@ -18,19 +18,17 @@ import (
 // side effects can't outlive the test and race TempDir cleanup.
 func waitForJobTerminal(t *testing.T, db *sql.DB, jobType string) {
 	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) {
+	waitJobs(t, db, "finished "+jobType+" job", func() (bool, error) {
 		var status string
 		err := db.QueryRow(
 			"SELECT status FROM scan_jobs WHERE job_type=? ORDER BY id DESC LIMIT 1",
 			jobType,
 		).Scan(&status)
-		if err == nil && (status == "done" || status == "failed" || status == "canceled") {
-			return
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
 		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatalf("job %q did not reach a terminal state within timeout", jobType)
+		return status == "done" || status == "failed" || status == "canceled", err
+	})
 }
 
 // seedTVMetadata inserts a tv_series_metadata_cache row so tvSeriesDetail

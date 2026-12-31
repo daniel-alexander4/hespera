@@ -180,18 +180,7 @@ func TestArtistPageLooksUpMissingPictures(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		var status string
-		err := db.QueryRow(`SELECT status FROM scan_jobs WHERE job_type='similar_artist_images'`).Scan(&status)
-		if err == nil && status == "done" {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("image job not done: status %q err %v", status, err)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	waitForJobTerminal(t, db, "similar_artist_images")
 	mu.Lock()
 	got := strings.Join(asked, ",")
 	mu.Unlock()

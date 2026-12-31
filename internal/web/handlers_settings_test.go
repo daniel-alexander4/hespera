@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestOpenSubtitlesCombinedForm covers the merged key+UA form: both save
@@ -439,21 +438,12 @@ func TestLibrariesScanChainsProbe(t *testing.T) {
 				t.Fatalf("expected 303, got %d; body: %s", rec.Code, rec.Body.String())
 			}
 
-			deadline := time.Now().Add(5 * time.Second)
-			for {
+			waitJobs(t, db, "chained "+tc.probeType+" job", func() (bool, error) {
 				var n int
-				if err := db.QueryRow("SELECT COUNT(*) FROM scan_jobs WHERE library_id=? AND job_type=?",
-					libID, tc.probeType).Scan(&n); err != nil {
-					t.Fatalf("query scan_jobs: %v", err)
-				}
-				if n > 0 {
-					break
-				}
-				if time.Now().After(deadline) {
-					t.Fatalf("no chained %s job appeared", tc.probeType)
-				}
-				time.Sleep(10 * time.Millisecond)
-			}
+				err := db.QueryRow("SELECT COUNT(*) FROM scan_jobs WHERE library_id=? AND job_type=?",
+					libID, tc.probeType).Scan(&n)
+				return n > 0, err
+			})
 		})
 	}
 }

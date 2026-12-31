@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -146,18 +147,44 @@ func TestIntroMarkerOnlyAfterFingerprints(t *testing.T) {
 	}
 }
 
-// waitJobsDrained waits for every queued or running job to finish — a test
-// that asserts on a job's effects mid-test. Cleanup no longer needs it:
-// Handler.Shutdown stops and waits for the job worker (/pending 24).
-func waitJobsDrained(t *testing.T, h *Handler) {
+// jobWait is how long a test waits on the job worker. The worker and the ffmpeg
+// it starts run at nice 19 with idle disk priority, so on a busy machine a job
+// that needs a tenth of a second of CPU can take most of a minute; the limit is
+// for a job that is stuck, not one that is waiting its turn. It is well over the
+// 60 s one picture is allowed (video.PhotoThumb).
+const jobWait = 3 * time.Minute
+
+// waitJobs polls until done says so, and fails the test with the job table when
+// it never does.
+func waitJobs(t *testing.T, db *sql.DB, what string, done func() (bool, error)) {
 	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) {
-		var n int
-		if err := h.db.QueryRow(`SELECT COUNT(*) FROM scan_jobs WHERE status IN ('queued', 'running')`).Scan(&n); err != nil || n == 0 {
+	deadline := time.Now().Add(jobWait)
+	for {
+		ok, err := done()
+		if err != nil {
+			t.Fatalf("waiting for %s: %v", what, err)
+		}
+		if ok {
 			return
 		}
-		time.Sleep(20 * time.Millisecond)
+		if time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
-	t.Error("background jobs still running 20 s after the test")
+	var table string
+	_ = db.QueryRow(`SELECT COALESCE(group_concat(job_type || '=' || status || ' ' || progress_current || '/' || progress_total, ', '), 'none') FROM scan_jobs`).Scan(&table)
+	t.Fatalf("no %s after %v; jobs: %s", what, jobWait, table)
+}
+
+// waitJobsDrained waits for every queued or running job to finish — for a test
+// that asserts on a job's effects. Cleanup doesn't need it: Handler.Shutdown
+// stops and waits for the job worker.
+func waitJobsDrained(t *testing.T, h *Handler) {
+	t.Helper()
+	waitJobs(t, h.db, "end to the queued jobs", func() (bool, error) {
+		var n int
+		err := h.db.QueryRow(`SELECT COUNT(*) FROM scan_jobs WHERE status IN ('queued', 'running')`).Scan(&n)
+		return n == 0, err
+	})
 }
