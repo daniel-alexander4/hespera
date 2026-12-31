@@ -1,0 +1,12 @@
+{
+  "page": 1,
+  "totalPages": 1,
+  "cards": [
+    {
+      "id": 1,
+      "title": "Test Artist",
+      "subtitle": "",
+      "art": ""
+    }
+  ]
+}

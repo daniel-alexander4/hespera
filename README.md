@@ -663,6 +663,31 @@ it somewhere is not a way to make the server fetch anything.
 > equivalent of the stall guard above. A noise process that *exits* is noticed
 > and restarted on the next check; one that hangs while still running is not.
 
+### On a Roku TV
+
+Hespera has a small Roku app for music: browse artists, albums and playlists,
+search, shuffle, and keep the music going while you look around. It isn't in the
+Roku store, so you install it from this repository over your network.
+
+1. On the Roku remote press **Home three times, Up twice, Right, Left, Right,
+   Left, Right**. Turn on the installer, pick a password, and let the TV restart.
+2. Make sure your Hespera answers on the network (`HESPERA_LISTEN=:8080`, see
+   [Serving your household](#serving-your-household)).
+3. Write `~/.config/hespera/roku.env`, readable only by you (`chmod 600`):
+
+   ```
+   ROKU_HOST=192.168.1.50
+   ROKU_PASSWORD='the password you picked'
+   HESPERA_SERVER=http://192.168.1.20:8080
+   ```
+4. Run `./roku/install.sh`. It needs `zip` and `curl`. The app opens on the TV.
+
+On the remote, **\*** opens the player from any page, Play/Pause works anywhere,
+and Rewind/Fast Forward move 15 seconds. The server's address can be changed on
+the TV under **More**. Volume leveling and the equalizer don't work there, since
+a Roku gives an app no control over the sound. Shuffle plays up to 500 songs.
+Leaving the app stops the music.
+
 ### Podcasts
 
 Every other part of Hespera serves files you own. Podcasts do not: a show is a

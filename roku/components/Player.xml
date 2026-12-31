@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- The one thing that plays. It lives in the scene, not in a page, so music goes on while pages come and go. -->
+<component name="Player" extends="Group">
+  <interface>
+    <field id="server" type="string" />
+    <!-- in: { tracks, index } -->
+    <field id="play" type="assocarray" alwaysNotify="true" onChange="onPlay" />
+    <!-- in: toggle | next | prev | stop -->
+    <field id="command" type="string" alwaysNotify="true" onChange="onCommand" />
+    <!-- in: seconds, forward or back -->
+    <field id="seekBy" type="integer" alwaysNotify="true" onChange="onSeekBy" />
+    <!-- out: a finished listen to report: { track_id, played_ms, completed, source } -->
+    <field id="listened" type="assocarray" alwaysNotify="true" />
+    <field id="track" type="assocarray" />
+    <field id="index" type="integer" value="0" />
+    <field id="count" type="integer" value="0" />
+    <!-- stopped | buffering | playing | paused -->
+    <field id="status" type="string" value="stopped" />
+    <field id="position" type="float" value="0" />
+    <field id="duration" type="float" value="0" />
+    <field id="notice" type="string" value="" />
+  </interface>
+  <script type="text/brightscript" uri="Player.brs" />
+  <script type="text/brightscript" uri="pkg:/source/logic.brs" />
+  <children>
+    <Audio id="audio" notificationInterval="1" />
+  </children>
+</component>

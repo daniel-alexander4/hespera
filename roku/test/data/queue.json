@@ -1,0 +1,26 @@
+{
+  "title": "Test Album",
+  "backUrl": "/music/album/1",
+  "tracks": [
+    {
+      "id": 1,
+      "albumId": 1,
+      "album": "Test Album",
+      "title": "Test Song",
+      "artist": "Test Artist",
+      "artistId": 1,
+      "gainDb": 0,
+      "mime": "audio/mpeg"
+    },
+    {
+      "id": 2,
+      "albumId": 1,
+      "album": "Test Album",
+      "title": "Track 2",
+      "artist": "Test Artist",
+      "artistId": 1,
+      "gainDb": 0,
+      "mime": "audio/flac"
+    }
+  ]
+}

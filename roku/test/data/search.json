@@ -1,0 +1,33 @@
+{
+  "sections": [
+    {
+      "label": "Artists",
+      "rows": [
+        {
+          "href": "/music/artist/1",
+          "text": "Test Artist"
+        }
+      ]
+    },
+    {
+      "label": "Albums",
+      "rows": [
+        {
+          "href": "/music/album/1",
+          "text": "Test Album",
+          "context": "Test Artist · 2024"
+        }
+      ]
+    },
+    {
+      "label": "Songs",
+      "rows": [
+        {
+          "href": "/music/player?album=1\u0026track=1",
+          "text": "Test Song",
+          "context": "Test Artist"
+        }
+      ]
+    }
+  ]
+}

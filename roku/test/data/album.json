@@ -1,0 +1,25 @@
+{
+  "id": 1,
+  "title": "Test Album",
+  "year": 2024,
+  "artistId": 1,
+  "artist": "Test Artist",
+  "compilation": false,
+  "art": "/art/album/1",
+  "tracks": [
+    {
+      "id": 1,
+      "title": "Test Song",
+      "artist": "Test Artist",
+      "disc": 1,
+      "track": 1
+    },
+    {
+      "id": 2,
+      "title": "Track 2",
+      "artist": "Test Artist",
+      "disc": 1,
+      "track": 2
+    }
+  ]
+}

@@ -220,11 +220,7 @@ func onlyCanceled(attrs []any) bool {
 }
 
 func requestWantsJSON(r *http.Request) bool {
-	accept := strings.ToLower(r.Header.Get("Accept"))
-	if strings.Contains(accept, "application/json") {
-		return true
-	}
-	return strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Requested-With")), "XMLHttpRequest")
+	return acceptsJSON(r) || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Requested-With")), "XMLHttpRequest")
 }
 
 // caughtUpItems are Continue Watching cards for shows the row drops because

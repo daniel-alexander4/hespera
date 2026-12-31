@@ -1,6 +1,17 @@
 # PLAN — Hespera on a Roku TV
 
-**Status: planning.** This document is the single source of truth for the Roku
+**Status: music built first (2026-12-31); everything else is still planning.**
+Dan asked for music ahead of video. What exists: `roku/` (the app, its installer
+and tests; rules in `roku/CLAUDE.md`), Accept-JSON on `/music`, `/music/albums`,
+`/music/artist/{id}` and `/music/album/{id}` (`internal/web/music_json.go`), and
+`mime` + `&limit=` on `/music/queue`. That is P03's skeleton and install
+pipeline, the Music half of P01.S05 and P06, and D2, D3, D10, D12 and D13 as
+written. Not built: D9's discovery (the address comes from the installer or is
+typed), everything about video, photos, audiobooks and podcasts.
+The TV it is built for is a TCL 32S305: 720p, Roku OS 16, Wi-Fi. D15's
+measurements for video still have to be made on it.
+
+This document is the single source of truth for the Roku
 work. Where this plan and the original brief (the hand-off "Get this app running
 on a Roku TV") differ, **the plan wins** — the brief's Task 0 asked for an
 assessment before any code, and this is that assessment carried through into a

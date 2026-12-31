@@ -2,7 +2,7 @@
 # install.sh remain the source of truth; this just gives the usual `make`
 # entry points.
 
-.PHONY: dist release install build test test-js clean bump-patch bump-minor bump-major
+.PHONY: dist release install build test test-js test-roku clean bump-patch bump-minor bump-major
 
 # Build the local server + admin + player binaries into ./bin (quick dev build).
 build:
@@ -30,6 +30,10 @@ test:
 # the Go build — the binary embeds web/ and never runs Node.
 test-js:
 	npm test
+
+# The Roku app: type check + tests (npm install --ignore-scripts in roku/ first)
+test-roku:
+	cd roku && npm run check && npm test
 
 clean:
 	rm -rf dist bin

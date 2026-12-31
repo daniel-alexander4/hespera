@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="MainScene" extends="Scene">
+  <interface>
+    <field id="server" type="string" onChange="onServer" />
+    <!-- out, to main.brs: an address to keep, and "close the app" -->
+    <field id="saveServer" type="string" alwaysNotify="true" />
+    <field id="leave" type="boolean" alwaysNotify="true" />
+  </interface>
+  <script type="text/brightscript" uri="MainScene.brs" />
+  <script type="text/brightscript" uri="pkg:/source/logic.brs" />
+  <children>
+    <Rectangle width="1280" height="720" color="0x11111BFF" />
+    <Group id="pages" />
+    <Label id="loading" translation="[860,40]" width="360" horizAlign="right" color="0xF9E2AFFF" font="font:SmallSystemFont" />
+    <Group id="nowBar" translation="[0,664]" visible="false">
+      <Rectangle width="1280" height="56" color="0x181825FF" />
+      <Label id="nowText" translation="[60,0]" width="820" height="56" vertAlign="center" color="0xCDD6F4FF" font="font:SmallSystemFont" />
+      <Label translation="[900,0]" width="320" height="56" horizAlign="right" vertAlign="center" text="Press * for the player" color="0xBAC2DEFF" font="font:SmallSystemFont" />
+    </Group>
+    <Player id="player" />
+  </children>
+</component>

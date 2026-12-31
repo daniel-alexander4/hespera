@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="AlbumView" extends="Group">
+  <interface>
+    <!-- { album, server } -->
+    <field id="data" type="assocarray" onChange="onData" />
+    <field id="action" type="string" alwaysNotify="true" />
+    <function name="takeFocus" />
+  </interface>
+  <script type="text/brightscript" uri="AlbumView.brs" />
+  <script type="text/brightscript" uri="pkg:/source/logic.brs" />
+  <children>
+    <Rectangle translation="[60,60]" width="340" height="340" color="0x313244FF" />
+    <Poster id="art" translation="[60,60]" width="340" height="340" loadWidth="340" loadHeight="340" loadDisplayMode="scaleToZoom" />
+    <LayoutGroup translation="[60,420]" itemSpacings="[10,4]">
+    <Label id="title" width="340" wrap="true" maxLines="3" color="0xCDD6F4FF" font="font:MediumBoldSystemFont" />
+    <Label id="artist" width="340" color="0xBAC2DEFF" font="font:SmallSystemFont" />
+    <Label id="year" width="340" color="0xBAC2DEFF" font="font:SmallSystemFont" />
+    </LayoutGroup>
+    <LabelList id="list" translation="[450,60]" itemSize="[770,44]" numRows="13" vertFocusAnimationStyle="floatingFocus"
+      color="0xCDD6F4FF" focusedColor="0x11111BFF" font="font:SmallSystemFont" focusedFont="font:SmallBoldSystemFont" />
+  </children>
+</component>

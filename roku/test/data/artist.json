@@ -1,0 +1,21 @@
+{
+  "id": 1,
+  "name": "Test Artist",
+  "art": "",
+  "albums": [
+    {
+      "id": 1,
+      "title": "Test Album",
+      "subtitle": "2024",
+      "art": "/art/album/1"
+    }
+  ],
+  "compilations": [
+    {
+      "id": 2,
+      "title": "Hits",
+      "subtitle": "2001",
+      "art": ""
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "hespera-roku-dev",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Dev-only checks for the Roku app: brighterscript validates the source, brs runs the logic tests. Nothing here ships in the app's zip.",
+  "scripts": {
+    "check": "bsc --project bsconfig.json",
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "brighterscript": "0.73.10",
+    "@rokucommunity/brs": "0.47.6"
+  }
+}

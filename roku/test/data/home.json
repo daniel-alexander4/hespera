@@ -1,0 +1,41 @@
+{
+  "libraries": [
+    {
+      "id": 1,
+      "name": "Test Music",
+      "active": true
+    }
+  ],
+  "recentArtists": [
+    {
+      "id": 1,
+      "title": "Test Artist",
+      "subtitle": "",
+      "art": ""
+    }
+  ],
+  "recentAlbums": [
+    {
+      "id": 1,
+      "title": "Test Album",
+      "subtitle": "Test Artist",
+      "art": "/art/album/1"
+    }
+  ],
+  "playlists": [
+    {
+      "id": 1,
+      "title": "Sunday",
+      "subtitle": "1 song",
+      "art": ""
+    }
+  ],
+  "compilations": [
+    {
+      "id": 2,
+      "title": "Hits",
+      "subtitle": "2001",
+      "art": ""
+    }
+  ]
+}

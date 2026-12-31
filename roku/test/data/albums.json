@@ -1,0 +1,18 @@
+{
+  "page": 1,
+  "totalPages": 1,
+  "cards": [
+    {
+      "id": 2,
+      "title": "Hits",
+      "subtitle": "Test Artist",
+      "art": ""
+    },
+    {
+      "id": 1,
+      "title": "Test Album",
+      "subtitle": "Test Artist",
+      "art": "/art/album/1"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- One request to the server, off the render thread. Set request, then control = "run". -->
+<component name="ApiTask" extends="Task">
+  <interface>
+    <!-- { url, body (optional: sent as a JSON POST) } plus anything the asker wants back -->
+    <field id="request" type="assocarray" />
+    <!-- { request, code, reason, hespera (the server's version, "" when it isn't one), data } -->
+    <field id="response" type="assocarray" alwaysNotify="true" />
+  </interface>
+  <script type="text/brightscript" uri="ApiTask.brs" />
+</component>

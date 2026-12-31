@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Every artist or every album, a server page at a time: the next page is asked for as focus nears the end. -->
+<component name="GridView" extends="Group">
+  <interface>
+    <field id="title" type="string" onChange="onTitle" />
+    <!-- { cards, page, totalPages, server }: added to the end -->
+    <field id="data" type="assocarray" onChange="onData" />
+    <field id="action" type="string" alwaysNotify="true" />
+    <!-- out: the page wanted next -->
+    <field id="wantPage" type="integer" alwaysNotify="true" />
+    <!-- in: the last page asked for didn't arrive -->
+    <field id="pageFailed" type="boolean" alwaysNotify="true" onChange="onPageFailed" />
+    <function name="takeFocus" />
+  </interface>
+  <script type="text/brightscript" uri="GridView.brs" />
+  <script type="text/brightscript" uri="pkg:/source/nodes.brs" />
+  <children>
+    <Label id="title" translation="[60,36]" width="1160" color="0xCDD6F4FF" font="font:MediumBoldSystemFont" />
+    <MarkupGrid id="grid" translation="[60,110]" itemComponentName="Card" numColumns="6" numRows="2"
+      itemSize="[170,232]" itemSpacing="[28,24]" vertFocusAnimationStyle="floatingFocus" />
+  </children>
+</component>

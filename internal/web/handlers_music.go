@@ -217,6 +217,15 @@ func (h *Handler) musicHome(w http.ResponseWriter, r *http.Request) {
 	}
 	libraryID, libTabs := h.musicLibraryTabs(r)
 	if libraryID == 0 {
+		if acceptsJSON(r) {
+			none := []musicCard{}
+			if r.URL.Query().Get("grid") == "1" {
+				writeJSON(w, http.StatusOK, musicPageJSON{Page: 1, TotalPages: 1, Cards: none})
+				return
+			}
+			writeJSON(w, http.StatusOK, musicHomeJSON{Libraries: []musicLibraryJSON{}, RecentArtists: none, RecentAlbums: none, Playlists: none, Compilations: none})
+			return
+		}
 		h.render(w, "music_home.html", map[string]any{
 			"Breadcrumb":     []crumb{bcHome},
 			"Title":          "Music",
@@ -274,6 +283,12 @@ func (h *Handler) musicHome(w http.ResponseWriter, r *http.Request) {
 	// In-place paging (grid_pager.js) fetches just the artist card grid —
 	// short-circuit before the Recent-tab and compilation queries it doesn't use.
 	if r.URL.Query().Get("grid") == "1" {
+		if acceptsJSON(r) {
+			writeJSON(w, http.StatusOK, musicPageJSON{Page: artistNav.Page, TotalPages: artistNav.TotalPages, Cards: musicCards(artists, func(a artistRow) musicCard {
+				return musicCard{ID: a.ID, Title: a.Name, Art: artURL("artist", a.ID, a.ArtPath)}
+			})})
+			return
+		}
 		h.renderFragment(w, "music_home.html", "artist-cards", artists)
 		return
 	}
@@ -324,6 +339,28 @@ LIMIT ?
 	}
 	if err := compRows.Err(); err != nil {
 		httpError(w, 500, "internal server error", "rows iteration failed", "handler", "musicHome", "err", err)
+		return
+	}
+
+	if acceptsJSON(r) {
+		libs := h.ownLibrariesOf(r.Context(), "music")
+		home := musicHomeJSON{
+			Libraries: make([]musicLibraryJSON, 0, len(libs)),
+			RecentArtists: musicCards(recentlyPlayed, func(a musicHomeArtistRow) musicCard {
+				return musicCard{ID: a.ID, Title: a.Name, Art: artURL("artist", a.ID, a.ArtPath)}
+			}),
+			RecentAlbums: musicCards(recentlyAddedAlbums, func(a musicHomeAlbumRow) musicCard {
+				return musicCard{ID: a.ID, Title: a.Title, Subtitle: a.ArtistName, Art: artURL("album", a.ID, a.ArtPath)}
+			}),
+			Playlists: musicCards(h.loadPlaylistRows(r.Context()), func(p playlistRow) musicCard {
+				return musicCard{ID: p.ID, Title: p.Name, Subtitle: songCount(p.Count)}
+			}),
+			Compilations: musicCards(compilations, compilationCard),
+		}
+		for _, l := range libs {
+			home.Libraries = append(home.Libraries, musicLibraryJSON{ID: l.ID, Name: l.Name, Active: l.ID == libraryID})
+		}
+		writeJSON(w, http.StatusOK, home)
 		return
 	}
 
@@ -561,6 +598,17 @@ ORDER BY `+albumYearSQL+`, lower(al.title)
 		return
 	}
 
+	if acceptsJSON(r) {
+		writeJSON(w, http.StatusOK, musicArtistJSON{
+			ID: artistID, Name: artistName, Art: artURL("artist", artistID, scanNullString(artistArt)),
+			Albums: musicCards(albums, func(a artistAlbumRow) musicCard {
+				return musicCard{ID: a.ID, Title: a.Title, Subtitle: yearText(a.Year), Art: artURL("album", a.ID, a.ArtPath)}
+			}),
+			Compilations: musicCards(comps, compilationCard),
+		})
+		return
+	}
+
 	// All tracks by this artist for queue building
 	trackRows, err := h.db.QueryContext(r.Context(), `
 SELECT t.id, t.album_id, al.title, `+albumYearSQL+`, t.title, ar.name, t.track_no, t.disc_no, COALESCE(NULLIF(t.mime_type,''), 'application/octet-stream')
@@ -690,6 +738,19 @@ ORDER BY `+discOrder+`, t.track_no, lower(t.title)
 	}
 	if err := rows.Err(); err != nil {
 		httpError(w, 500, "internal server error", "rows iteration failed", "handler", "musicAlbumTracks", "err", err)
+		return
+	}
+
+	if acceptsJSON(r) {
+		album := musicAlbumJSON{
+			ID: albumID, Title: albumTitle, Year: albumYear, ArtistID: artistID, Artist: artistName,
+			Compilation: isCompilation, Art: artURL("album", albumID, scanNullString(albumArt)),
+			Tracks: make([]musicTrackJSON, 0, len(tracks)),
+		}
+		for _, t := range tracks {
+			album.Tracks = append(album.Tracks, musicTrackJSON{ID: t.ID, Title: t.Title, Artist: t.Artist, Disc: t.DiscNo, Track: t.TrackNo})
+		}
+		writeJSON(w, http.StatusOK, album)
 		return
 	}
 
@@ -1527,6 +1588,10 @@ func (h *Handler) musicAlbums(w http.ResponseWriter, r *http.Request) {
 	}
 	libraryID := h.resolveMusicLibraryID(r)
 	if libraryID == 0 {
+		if acceptsJSON(r) {
+			writeJSON(w, http.StatusOK, musicPageJSON{Page: 1, TotalPages: 1, Cards: []musicCard{}})
+			return
+		}
 		h.render(w, "music_albums.html", map[string]any{"Breadcrumb": []crumb{bcHome, bcMusic}, "Title": "Albums"})
 		return
 	}
@@ -1584,6 +1649,13 @@ WHERE al.library_id=?`
 	}
 	if err := rows.Err(); err != nil {
 		httpError(w, 500, "internal server error", "rows iteration failed", "handler", "musicAlbums", "err", err)
+		return
+	}
+
+	if acceptsJSON(r) {
+		writeJSON(w, http.StatusOK, musicPageJSON{Page: nav.Page, TotalPages: nav.TotalPages, Cards: musicCards(albums, func(a albumGridRow) musicCard {
+			return musicCard{ID: a.ID, Title: a.Title, Subtitle: a.ArtistName, Art: artURL("album", a.ID, a.ArtPath)}
+		})})
 		return
 	}
 
@@ -1918,6 +1990,11 @@ func (h *Handler) musicQueue(w http.ResponseWriter, r *http.Request) {
 		Artist   string  `json:"artist"`
 		ArtistID int64   `json:"artistId"` // the now-playing view links the artist name to /music/artist/{id}
 		GainDB   float64 `json:"gainDb"`   // volume-leveling gain toward the target loudness, peak-capped (0 = unanalyzed)
+		MIME     string  `json:"mime"`     // the Roku app must name a stream's format before it opens it
+	}
+	// A TV asks for a few hundred songs of a shuffle, not the whole library.
+	if n := queueLimit(r); n > 0 && len(q.Tracks) > n {
+		q.Tracks = q.Tracks[:n]
 	}
 	out := struct {
 		Title   string           `json:"title"`
@@ -1925,7 +2002,7 @@ func (h *Handler) musicQueue(w http.ResponseWriter, r *http.Request) {
 		Tracks  []queueTrackJSON `json:"tracks"`
 	}{Title: q.Title, BackURL: q.BackURL, Tracks: make([]queueTrackJSON, 0, len(q.Tracks))}
 	for _, t := range q.Tracks {
-		out.Tracks = append(out.Tracks, queueTrackJSON{ID: t.ID, AlbumID: t.AlbumID, Album: t.AlbumTitle, Title: t.Title, Artist: t.Artist, ArtistID: t.ArtistID, GainDB: music.LevelGainDB(t.LoudnessLUFS, t.LoudnessTP)})
+		out.Tracks = append(out.Tracks, queueTrackJSON{ID: t.ID, AlbumID: t.AlbumID, Album: t.AlbumTitle, Title: t.Title, Artist: t.Artist, ArtistID: t.ArtistID, GainDB: music.LevelGainDB(t.LoudnessLUFS, t.LoudnessTP), MIME: t.MIME})
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)

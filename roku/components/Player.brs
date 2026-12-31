@@ -1,0 +1,143 @@
+sub init()
+    m.audio = m.top.findNode("audio")
+    m.audio.observeField("state", "onState")
+    m.audio.observeField("position", "onPosition")
+    m.audio.observeField("duration", "onDuration")
+    m.tracks = []
+    m.failures = 0
+    m.heard = 0
+    m.last = 0
+    m.playing = false
+end sub
+
+sub onPlay()
+    report(false)
+    m.tracks = m.top.play.tracks
+    m.top.count = m.tracks.Count()
+    m.failures = 0
+    m.top.notice = ""
+    startTrack(m.top.play.index)
+end sub
+
+sub startTrack(index as integer)
+    m.heard = 0
+    m.last = 0
+    m.top.position = 0
+    m.top.duration = 0
+    if index < 0 or index >= m.tracks.Count()
+        finish()
+        return
+    end if
+    track = m.tracks[index]
+    content = CreateObject("roSGNode", "ContentNode")
+    content.url = m.top.server + "/stream/track/" + track.id.ToStr()
+    content.title = track.title
+    format = StreamFormat(track.mime)
+    if format <> "" then content.streamFormat = format
+    m.playing = true
+    m.top.index = index
+    m.top.track = track
+    m.top.status = "buffering"
+    m.audio.content = content
+    m.audio.control = "play"
+end sub
+
+' The end of the queue, or a stop. The last song stays on show.
+sub finish()
+    m.playing = false
+    m.audio.control = "stop"
+    m.top.status = "stopped"
+end sub
+
+sub onState(event as object)
+    if not m.playing then return
+    state = event.getData()
+    if state = "finished"
+        report(true)
+        startTrack(m.top.index + 1)
+    else if state = "error"
+        failed()
+    else if state = "playing" or state = "paused" or state = "buffering"
+        m.top.status = state
+    end if
+end sub
+
+sub failed()
+    track = m.tracks[m.top.index]
+    print "hespera: can't play "; track.id; " "; track.title; ": "; m.audio.errorCode; " "; m.audio.errorMsg
+    report(false)
+    m.failures = m.failures + 1
+    if ShouldStopAfter(m.failures)
+        m.top.notice = "Stopped: three songs in a row wouldn't play."
+        finish()
+        return
+    end if
+    m.top.notice = "Skipped " + track.title + ": it wouldn't play."
+    startTrack(m.top.index + 1)
+end sub
+
+sub onPosition()
+    if not m.playing then return
+    now = m.audio.position
+    ' Only time that passed is listening; a seek is a jump.
+    stepped = now - m.last
+    if stepped > 0 and stepped <= 3 then m.heard = m.heard + stepped
+    m.last = now
+    m.top.position = now
+    if m.heard >= 2 then m.failures = 0
+end sub
+
+sub onDuration()
+    m.top.duration = m.audio.duration
+end sub
+
+' Each listen is reported once: heard goes back to 0.
+sub report(completed as boolean)
+    if not m.playing then return
+    ms = Int(m.heard * 1000)
+    m.heard = 0
+    if not ShouldReport(ms, completed) then return
+    m.top.listened = { track_id: m.tracks[m.top.index].id, played_ms: ms, completed: completed, source: "roku" }
+end sub
+
+sub onCommand()
+    command = m.top.command
+    if m.tracks.Count() = 0 then return
+    if command = "toggle"
+        if not m.playing
+            m.failures = 0
+            m.top.notice = ""
+            startTrack(m.top.index)
+        else if m.top.status = "paused"
+            m.audio.control = "resume"
+        else
+            m.audio.control = "pause"
+        end if
+    else if command = "next"
+        report(false)
+        if m.top.index + 1 < m.tracks.Count() then startTrack(m.top.index + 1)
+    else if command = "prev"
+        if m.top.position > 5 or m.top.index = 0
+            seekTo(0)
+        else
+            report(false)
+            startTrack(m.top.index - 1)
+        end if
+    else if command = "stop"
+        report(false)
+        finish()
+    end if
+end sub
+
+sub onSeekBy()
+    seekTo(m.top.position + m.top.seekBy)
+end sub
+
+sub seekTo(seconds as float)
+    if not m.playing or m.top.duration <= 0 then return
+    if seconds > m.top.duration - 2 then seconds = m.top.duration - 2
+    if seconds < 0 then seconds = 0
+    m.last = seconds
+    m.top.position = seconds
+    m.audio.seek = seconds
+end sub
