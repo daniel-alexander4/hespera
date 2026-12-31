@@ -1121,8 +1121,10 @@ previews are kept. A music track whose title came from its file name
 it had none, written into its tags; a title or number the file already has is
 never changed. Files that aren't matched, extras, local shows and Free
 Resources keep their names, and so does a show whose files are numbered
-in a way TMDB doesn't list (a season TMDB doesn't have), and nothing is ever moved over a file already
-there.
+in a way TMDB doesn't list (a season TMDB doesn't have). A film or show whose
+own name gives a year more than one away from its match keeps its name too,
+because the match is probably wrong; pick the right title yourself and it is
+renamed. Nothing is ever moved over a file already there.
 
 To tidy a whole library from a terminal on the server:
 

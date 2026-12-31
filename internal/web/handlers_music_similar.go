@@ -48,6 +48,23 @@ type similarArtistCard struct {
 	ImageURL  string
 }
 
+// fanartFull is where fanart.tv serves an artist picture at full size; the same
+// path under /preview/ is the same picture 200px wide.
+const fanartFull = "https://assets.fanart.tv/fanart/"
+
+// ImageSrcset lets the browser take fanart.tv's 200px picture where the card is
+// no wider than that and the full one (1000px, often 0.5 MB) where it is, as on
+// a TV: a page of these cards was 6 MB. The template's sizes="auto" is what
+// gives the browser the card's real width. Empty for any other source, whose URL is used
+// as it is.
+func (c similarArtistCard) ImageSrcset() string {
+	name, ok := strings.CutPrefix(c.ImageURL, fanartFull)
+	if !ok || name == "" || strings.ContainsAny(name, " ,") {
+		return ""
+	}
+	return "https://assets.fanart.tv/preview/" + name + " 200w, " + c.ImageURL + " 1000w"
+}
+
 // similarImageBatch caps how many pictures one artist-page view asks for.
 const similarImageBatch = 20
 

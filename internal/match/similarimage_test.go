@@ -12,10 +12,11 @@ import (
 	"hespera/internal/ratelimit"
 )
 
-// imageSources fakes fanart.tv, MusicBrainz, Wikidata and Commons on one
-// server: fanart has a picture for "fan", MusicBrainz links "wd" to a Wikidata
-// item with a P18, "nowd" to nothing, "plainwd" to an item with no P18, and
-// refuses "busy". It records every path asked.
+// imageSources fakes fanart.tv, TheAudioDB, MusicBrainz, Wikidata and Commons
+// on one server: fanart has a picture for "fan", TheAudioDB for "fan" and
+// "adb", MusicBrainz links "wd" to a Wikidata item with a P18, "nowd" to
+// nothing, "plainwd" to an item with no P18, and refuses "busy". It records
+// every path asked.
 func imageSources(t *testing.T) (*Matcher, func() []string) {
 	t.Helper()
 	var mu sync.Mutex
@@ -30,6 +31,12 @@ func imageSources(t *testing.T) (*Matcher, func() []string) {
 			_, _ = w.Write([]byte(`{"artistthumb":[{"url":"https://assets.example/fan.jpg"}]}`))
 		case strings.HasPrefix(p, "/fanart/"):
 			http.NotFound(w, r)
+		case p == "/adb/k/artist-mb.php":
+			if id := r.URL.Query().Get("i"); id == "adb" || id == "fan" {
+				_, _ = w.Write([]byte(`{"artists":[{"strArtistThumb":"https://img.example/adb.jpg"}]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"artists":null}`))
 		case p == "/ws/2/artist/busy":
 			w.WriteHeader(http.StatusServiceUnavailable)
 		case p == "/ws/2/artist/wd":
@@ -52,7 +59,8 @@ func imageSources(t *testing.T) (*Matcher, func() []string) {
 			client: srv.Client(), baseURL: srv.URL + "/ws/2", limiter: ratelimit.New(0),
 			wikiClient: srv.Client(), wikiBaseURL: srv.URL, wikidataBaseURL: srv.URL, commonsBaseURL: srv.URL,
 		},
-		fanart: &FanartClient{client: srv.Client(), apiKey: "k", baseURL: srv.URL + "/fanart", limiter: ratelimit.New(0)},
+		fanart:  &FanartClient{client: srv.Client(), apiKey: "k", baseURL: srv.URL + "/fanart", limiter: ratelimit.New(0)},
+		audiodb: &AudioDBClient{client: srv.Client(), apiKey: "k", baseURL: srv.URL + "/adb", limiter: ratelimit.New(0)},
 	}
 	return m, func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), seen...) }
 }
@@ -64,6 +72,7 @@ func TestResolveArtistImageURL(t *testing.T) {
 		wantErr    error
 	}{
 		{"fan", "https://assets.example/fan.jpg", false, nil},
+		{"adb", "https://img.example/adb.jpg", false, nil},
 		{"wd", "/wiki/Special:FilePath/W%20face.jpg?width=500", true, nil},
 		{"plainwd", "", true, nil},
 		{"nowd", "", true, nil},

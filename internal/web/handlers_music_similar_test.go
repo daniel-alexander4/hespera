@@ -293,3 +293,35 @@ func TestStoreExternalArtistKeepsAFoundPicture(t *testing.T) {
 		}
 	}
 }
+
+// A fanart.tv card offers the 200px picture next to the full one, each under
+// its own width, and lets the browser pick by the card's width; any other
+// source has the one picture it was found with.
+func TestSimilarCardOffersTheSmallPicture(t *testing.T) {
+	db := openTestDB(t)
+	dir := t.TempDir()
+	h, err := New(Deps{Cfg: config.Config{DataDir: dir, MediaRoot: dir}, DB: db, AssetsFS: hespera.WebFS()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-h.displayBootDone
+	h.artistImage = func(context.Context, *match.Matcher, string) (string, error) { return "", nil }
+	seed, _ := similarFixture(t, db)
+	const full = "https://assets.fanart.tv/fanart/kiss-50eaa6bfb6057.jpg"
+	page := func() string {
+		rec := httptest.NewRecorder()
+		h.Router().ServeHTTP(rec, httptest.NewRequest("GET", fmt.Sprintf("/music/artist/%d", seed), nil))
+		return rec.Body.String()
+	}
+	if b := page(); !strings.Contains(b, `src="https://img.example/known.jpg"`) || strings.Contains(b, "srcset") {
+		t.Error("a picture from elsewhere: want its own URL and no srcset")
+	}
+	if _, err := db.Exec(`UPDATE external_artists SET image_url=? WHERE mbid=?`, full, testMBID(10)); err != nil {
+		t.Fatal(err)
+	}
+	want := `srcset="https://assets.fanart.tv/preview/kiss-50eaa6bfb6057.jpg 200w, ` + full + ` 1000w" sizes="auto, 160px" src="` + full + `"`
+	if b := page(); !strings.Contains(b, want) {
+		i := strings.Index(b, "fanart.tv")
+		t.Errorf("fanart card: want %s, got …%s", want, b[max(0, i-60):min(len(b), i+300)])
+	}
+}

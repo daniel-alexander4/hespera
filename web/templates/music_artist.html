@@ -81,7 +81,7 @@
   <a href="{{if .InCatalog}}/music/artist/{{.LocalID}}{{else}}/music/artist/external?mbid={{.MBID}}{{end}}" class="band-album-card">
     <div class="band-album-art">
       {{if .ArtURL}}<img src="{{.ArtURL}}" alt="{{.Name}}" loading="lazy" />
-      {{else if .ImageURL}}<img src="{{.ImageURL}}" alt="{{.Name}}" loading="lazy" referrerpolicy="no-referrer" />
+      {{else if .ImageURL}}<img {{with .ImageSrcset}}srcset="{{.}}" sizes="auto, 160px" {{end}}src="{{.ImageURL}}" alt="{{.Name}}" loading="lazy" referrerpolicy="no-referrer" />
       {{else}}<div class="album-art-ph">{{template "icon-music"}}</div>{{end}}
     </div>
     <div class="band-album-meta">
