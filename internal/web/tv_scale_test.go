@@ -50,7 +50,22 @@ func TestScreenSizeScalesEverything(t *testing.T) {
 		{".artist-header-img", "width: calc(160px * var(--px-scale, 1));"},
 		{".media-scrubber", "height: calc(14px * var(--px-scale, 1));"},
 		{".media-scrubber-thumb", "width: calc(13px * var(--px-scale, 1));"},
-		{".tv-volume", "width: calc(80px * var(--px-scale, 1));"},
+		{".row-thumb", "width: calc(40px * var(--px-scale, 1));"},
+		{".row-thumb", "height: calc(40px * var(--px-scale, 1));"},
+		// A slider is drawn at a fixed size unless zoomed, and its own lengths
+		// are zoomed with it: each is divided back.
+		{`input[type="range"]`, "zoom: var(--px-scale, 1);"},
+		{`input[type="range"]`, "outline-width: calc(0.2rem / var(--px-scale, 1));"},
+		{`input[type="range"]`, "outline-offset: calc(0.15rem / var(--px-scale, 1));"},
+		{`input[type="range"][data-couch-engaged]`, "box-shadow: 0 0 calc(1rem / var(--px-scale, 1)) calc(0.2rem / var(--px-scale, 1)) var(--accent);"},
+		{".tv-volume", "width: calc(5.7rem / var(--px-scale, 1));"},
+		{".tv-controls-right .tv-volume", "width: calc(8rem / var(--px-scale, 1));"},
+		{".tv-speed-range", "width: calc(5.7rem / var(--px-scale, 1));"},
+		{`.eq-band input[type="range"]`, "width: calc(1.1rem / var(--px-scale, 1));"},
+		{`.eq-band input[type="range"]`, "height: calc(6rem / var(--px-scale, 1));"},
+		// A table row that can't break runs past the window at the TV's text.
+		{".actions-cell", "flex-wrap: wrap;"},
+		{".table code", "overflow-wrap: anywhere;"},
 		{".podcast-cover", "width: calc(180px * var(--px-scale, 1)); height: calc(180px * var(--px-scale, 1));"},
 	} {
 		re := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(c.sel) + ` \{[^}]*` + regexp.QuoteMeta(c.decl))
@@ -110,6 +125,27 @@ func TestNoTextUnderTheFloor(t *testing.T) {
 		}
 		if regexp.MustCompile(`^0\.[0-9]+em$`).MatchString(v) {
 			t.Errorf("font-size: %s has no floor (write max(0.85rem, %s))", v, v)
+		}
+	}
+}
+
+// A size written in a template's style attribute can't be a bare px either.
+func TestNoBarePxInTemplates(t *testing.T) {
+	files, err := fs.Glob(hespera.WebFS(), "templates/*.html")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("templates: %d, %v", len(files), err)
+	}
+	style := regexp.MustCompile(`style="([^"]*)"`)
+	size := regexp.MustCompile(`(?:^|[;\s])(?:min-|max-)?(?:width|height)\s*:\s*([0-9.]+)px`)
+	for _, f := range files {
+		b, err := fs.ReadFile(hespera.WebFS(), f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range style.FindAllStringSubmatch(string(b), -1) {
+			if size.MatchString(m[1]) {
+				t.Errorf("%s: style=%q has a bare px size", f, m[1])
+			}
 		}
 	}
 }

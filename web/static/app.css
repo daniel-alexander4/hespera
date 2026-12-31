@@ -152,6 +152,16 @@ a:hover {
   box-shadow: 0 0 1rem 0.2rem var(--accent);
 }
 
+/* The browser draws a slider's track and knob at a fixed 16px, whatever the
+   text around it does. zoom is the one thing that sizes them, so a slider is
+   zoomed like every px size; its own lengths are zoomed with it, so they are
+   divided back (here the ring and glow, and each slider's width). */
+input[type="range"] {
+  zoom: var(--px-scale, 1);
+  outline-width: calc(0.2rem / var(--px-scale, 1));
+  outline-offset: calc(0.15rem / var(--px-scale, 1));
+}
+
 /* The floating chip stack — the app has no topbar, so the two pieces of chrome
    that must outlive a page (now-playing, resume-watching) float bottom-right
    instead of riding a bar. Both chips are data-turbo-permanent; each hides
@@ -793,11 +803,24 @@ html.using-mouse .grid-pager-btn,
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+/* An album's cover in a table row, or the empty square where it has none. */
+.row-thumb {
+  display: inline-block;
+  width: calc(40px * var(--px-scale, 1));
+  height: calc(40px * var(--px-scale, 1));
+  object-fit: cover;
+  border-radius: 4px;
+  background: var(--surface-panel);
+}
 .table tbody tr:hover {
   background: var(--hover-bg);
 }
+/* A library's folder breaks anywhere and its buttons wrap, so a row never runs
+   past the window at the TV's text size. */
+.table code { overflow-wrap: anywhere; }
 .actions-cell {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 .inline-form {
@@ -1572,7 +1595,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   font-size: 1.9rem;
 }
 .tv-controls-right .tv-volume {
-  width: 8rem;
+  width: calc(8rem / var(--px-scale, 1));
   /* Shrink valve: when the utilities zone is squeezed (narrow video), the volume
      slider narrows (buttons keep their size) rather than the group overflowing
      onto its neighbours. Full 8rem at normal/fullscreen widths. */
@@ -1752,7 +1775,7 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
 }
 /* Volume slider in the transport row (native <video controls> is dropped). */
 .tv-volume {
-  width: calc(80px * var(--px-scale, 1));
+  width: calc(5.7rem / var(--px-scale, 1)); /* ~80px @14 */
   accent-color: var(--accent);
   cursor: pointer;
   vertical-align: middle;
@@ -1969,8 +1992,8 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
      macOS/Windows Firefox tab fallback; harmless in Chrome. */
   -webkit-appearance: slider-vertical;
   appearance: slider-vertical;
-  width: 1.1rem;
-  height: 6rem;
+  width: calc(1.1rem / var(--px-scale, 1));
+  height: calc(6rem / var(--px-scale, 1));
   accent-color: var(--accent);
   cursor: pointer;
 }
@@ -2691,7 +2714,7 @@ html.is-fullscreen .tv-player-video-wrap .tv-video.aspect-fix {
    tabular-nums + min-width keep the row from shifting as 0.75×↔1.75× change
    width. */
 .tv-speed-range {
-  width: 5.7rem; /* ~80px @14 — matches the volume slider */
+  width: calc(5.7rem / var(--px-scale, 1)); /* ~80px @14 — matches the volume slider */
   accent-color: var(--accent);
   cursor: pointer;
   vertical-align: middle;
@@ -3519,4 +3542,8 @@ body { container-type: inline-size; }
 [data-couch-engaged]:focus-visible {
   outline-color: var(--accent);
   box-shadow: 0 0 1rem 0.2rem var(--accent);
+}
+/* The same glow on a slider, whose lengths are zoomed. */
+input[type="range"][data-couch-engaged] {
+  box-shadow: 0 0 calc(1rem / var(--px-scale, 1)) calc(0.2rem / var(--px-scale, 1)) var(--accent);
 }
