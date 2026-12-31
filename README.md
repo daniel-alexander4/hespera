@@ -651,7 +651,7 @@ screen, home included — with **pause/resume** and **stop**. SoX has no control
 socket, so pause is the kernel's: the player process is frozen with SIGSTOP and
 thawed with SIGCONT, which resumes the sound exactly where it left off. Setting **Noise
 remote** in Hespera's Settings → Features to `http://<that-box>:8090` adds a
-**Noise** card to the home screen's menu that links there. Hespera never contacts
+**Noise** card to Hespera's menu that links there. Hespera never contacts
 that address itself — the card is a plain link your browser follows — so pointing
 it somewhere is not a way to make the server fetch anything.
 
@@ -665,7 +665,7 @@ Every other part of Hespera serves files you own. Podcasts do not: a show is a
 remote RSS feed and an episode is a URL somebody else hosts. That difference
 drives everything about how this works.
 
-Open **Podcasts** from the home screen's menu. Search Apple's directory by name,
+Open **Podcasts** from the menu. Search Apple's directory by name,
 host or topic and press Follow — or paste a feed address directly, which works
 for anything the directory does not list. Episodes play through the same
 transport as audiobooks, so variable speed and resume-to-the-second come with
@@ -751,7 +751,7 @@ Sheet music and comics don't get the button.
 
 ### Free Resources
 
-The **Free Resources** card, last in the home screen's menu, gathers every free collection
+The **Free Resources** card, last in the menu, gathers every free collection
 Hespera can add from, in three groups. **Education** has textbooks (OpenStax and
 the Open Textbook Library), college courses (MIT OpenCourseWare, Open Yale Courses, Harvard's CS50 and
 Stanford Engineering Everywhere), sheet music

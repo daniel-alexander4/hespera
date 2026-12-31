@@ -390,6 +390,11 @@ html[data-scale="tv"] a[target="_blank"]:not(.band-album-card) { color: inherit;
   margin-bottom: 1.1rem;
 }
 html[data-scale="tv"] .breadcrumb { display: none; }
+/* The breadcrumb with the Menu button before it. Neither shows on the TV: the
+   remote's Left opens the drawer there, and a button would be one more row. */
+.page-nav { display: flex; align-items: center; gap: 0.75rem; }
+.page-nav .menu-btn { flex-shrink: 0; margin-bottom: 1.1rem; }
+html[data-scale="tv"] .page-nav .menu-btn { display: none; }
 .breadcrumb ol {
   list-style: none;
   display: flex;
@@ -438,11 +443,11 @@ html[data-scale="tv"] .breadcrumb { display: none; }
   font-size: 1.5rem;
   font-weight: 600;
 }
-/* Home's Menu button and the drawer it opens (home_drawer.js): the media cards
+/* The Menu button and the drawer it opens (menu_drawer.js): the media cards
    in one column, over the left of the page. Above the chips and the players'
    bars, below the dialogs (300). [hidden] when closed, so the remote's ring
    can't wander into it. */
-.home-menu-btn {
+.menu-btn {
   width: auto;
   gap: 0.45rem;
   padding: 0 0.75rem;
@@ -451,15 +456,15 @@ html[data-scale="tv"] .breadcrumb { display: none; }
   font-weight: 600;
 }
 .home-header .home-brand { margin-right: auto; }
-.home-drawer { position: fixed; inset: 0; z-index: 290; }
-.home-drawer-shade {
+.menu-drawer { position: fixed; inset: 0; z-index: 290; }
+.menu-drawer-shade {
   position: absolute;
   inset: 0;
   background: rgba(0, 0, 0, 0.55);
   opacity: 0;
   transition: opacity 0.18s;
 }
-.home-drawer-panel {
+.menu-drawer-panel {
   position: absolute;
   inset: 0 auto 0 0;
   width: min(22rem, 88vw);
@@ -472,22 +477,22 @@ html[data-scale="tv"] .breadcrumb { display: none; }
   transform: translateX(-100%);
   transition: transform 0.18s ease-out;
 }
-.home-drawer.is-open .home-drawer-shade { opacity: 1; }
-.home-drawer.is-open .home-drawer-panel { transform: none; }
-.home-drawer-head {
+.menu-drawer.is-open .menu-drawer-shade { opacity: 1; }
+.menu-drawer.is-open .menu-drawer-panel { transform: none; }
+.menu-drawer-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 0.75rem;
 }
-.home-drawer .card-grid { grid-template-columns: 1fr; gap: 0.6rem; }
-.home-drawer .card { padding: 0.65rem 0.9rem; }
-.home-drawer .card h3 { margin-bottom: 0.1rem; }
+.menu-drawer .card-grid { grid-template-columns: 1fr; gap: 0.6rem; }
+.menu-drawer .card { padding: 0.65rem 0.9rem; }
+.menu-drawer .card h3 { margin-bottom: 0.1rem; }
 /* On the TV the names alone, so all nine fit the screen at once. */
-html[data-scale="tv"] .home-drawer .card h3 { margin-bottom: 0; }
-html[data-scale="tv"] .home-drawer .card p { display: none; }
+html[data-scale="tv"] .menu-drawer .card h3 { margin-bottom: 0; }
+html[data-scale="tv"] .menu-drawer .card p { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .home-drawer-shade, .home-drawer-panel { transition: none; }
+  .menu-drawer-shade, .menu-drawer-panel { transition: none; }
 }
 /* Home's stats sit under the header now — the header's right side is the
    utility cluster. */
@@ -809,7 +814,8 @@ html.using-mouse .grid-pager-btn,
 }
 .grid-pager-btn:hover { opacity: 1; background: var(--hover-bg); }
 .grid-pager-btn:focus-visible { opacity: 1; }
-.grid-pager-prev { left: 0.5rem; }
+/* Clear of the outermost 8px, which open the menu drawer (menu_drawer.js). */
+.grid-pager-prev { left: 1rem; }
 .grid-pager-next { right: 0.5rem; }
 .grid-pager-btn .icon { width: 1.4rem; height: 1.4rem; }
 .grid-pager-info {

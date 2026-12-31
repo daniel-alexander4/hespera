@@ -4,7 +4,8 @@
 // Instead of a bottom Prev/Next that reloads the page, the grid refills in
 // place when you move past its edge in any direction: rightmost card + → or
 // bottom row + ↓ advances; leftmost card + ← or top row + ↑ retreats. Paging
-// is continuous — it wraps at both ends (page 1 ← → last page). The ‹ ›
+// is continuous — it wraps at both ends (page 1 ↑ → last page), except that ← on
+// page 1 opens the menu drawer (menu_drawer.js). The ‹ ›
 // chevrons fixed to the screen edges are the mouse path; they're revealed only
 // while the mouse is the active input (html.using-mouse, tracked by couch.js)
 // so remote/keyboard users never see them. The adjacent pages are prefetched
@@ -124,6 +125,14 @@
       const active = document.activeElement;
       if (!active || !grid.contains(active)) return;
       if (!atEdge(active, dir)) return; // not at the edge — let couch.js move normally
+      // Left on the first page opens the menu drawer where the page has one
+      // (couch.js's row end), rather than wrapping to the last page.
+      if (dir === 'left' && page === 1 && window.HesperaRowEnd && window.HesperaRowEnd(dir, e.repeat)) {
+        document.documentElement.classList.remove('using-mouse');
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       e.preventDefault();
       e.stopPropagation(); // suppress couch.js's spatial fallback for this edge press
       // stopPropagation means couch.js never sees this key, so hand the

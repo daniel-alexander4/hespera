@@ -96,7 +96,7 @@
   <script src="{{staticv "/static/era_slider.js"}}" defer></script>
   <script src="{{staticv "/static/grid_pager.js"}}" defer></script>
   <script src="{{staticv "/static/carousel.js"}}" defer></script>
-  <script src="{{staticv "/static/home_drawer.js"}}" defer></script>
+  <script src="{{staticv "/static/menu_drawer.js"}}" defer></script>
   <script src="{{staticv "/static/search.js"}}" defer></script>
   <script src="{{staticv "/static/playlist_picker.js"}}" defer></script>
   <script src="{{staticv "/static/confirm.js"}}" defer></script>
@@ -114,9 +114,9 @@
   <script src="{{staticv "/static/book_cover.js"}}" defer></script>
 </head>
 <body>
-  {{/* There is no topbar. The home screen is the hub (its cards are the nav,
-       its header carries the utilities) and every other page carries a
-       breadcrumb rooted at Home, so the UI has no persistent chrome — a
+  {{/* There is no topbar. The home screen is the hub (its header carries
+       the utilities), the media nav is a drawer from the left
+       (partials_menu.html), and every other page carries a breadcrumb rooted at Home, so the UI has no persistent chrome — a
        10-foot-first shape. The two things that genuinely must outlive a page
        (the audio element and the now-playing / resume chips) live here in the
        shell as data-turbo-permanent floating chrome instead. */}}
@@ -151,13 +151,15 @@
   </div>
 
   <main class="main">
-    {{template "breadcrumb" .}}
+    <div class="page-nav">{{template "page-menu"}}{{template "breadcrumb" .}}</div>
     {{template "content" .}}
   </main>
 
   <footer class="footer">
     <div>Hespera</div>
   </footer>
+
+  {{template "menu"}}
 
   {{/* Add-to-playlist picker (playlist_picker.js) — opened by any
        [data-playlist-add] (album track rows, the transport's Add) or

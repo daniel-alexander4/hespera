@@ -445,7 +445,7 @@ function stubLayout(env) {
 
 test('focusFirst anchors the home dashboard on the Menu button at any scale, modality-gated', () => {
   const homeBody = '<main>' +
-    '<div class="page-header home-header"><button id="home-menu-btn">Menu</button><div class="home-utils">' +
+    '<div class="page-header home-header"><button id="menu-btn">Menu</button><div class="home-utils">' +
     '<button id="update-pill">v0</button>' +
     '<button data-search-open>search</button>' +
     '</div></div>' +
@@ -458,7 +458,7 @@ test('focusFirst anchors the home dashboard on the Menu button at any scale, mod
   const key = boot({ body: homeBody, url: 'http://localhost/', couch: false });
   stubLayout(key);
   key.document.dispatchEvent(new key.window.Event('turbo:load'));
-  assert.strictEqual(key.document.activeElement.id, 'home-menu-btn', 'Menu button focused on a keyboard/remote home start');
+  assert.strictEqual(key.document.activeElement.id, 'menu-btn', 'Menu button focused on a keyboard/remote home start');
 
   // A mouse-driven session returning home is never focus-stolen.
   const mouse = boot({ body: homeBody, url: 'http://localhost/', couch: false });
@@ -479,7 +479,7 @@ test('focusFirst anchors the home dashboard on the Menu button at any scale, mod
 // The remote's Home button. The Flirc emits Alt+Home (key 'Home'); other dongles
 // send BrowserHome/GoHome, so all three are handled, modifiers ignored.
 const homeMarkup = '<main>' +
-  '<div class="page-header home-header"><div class="home-utils"><button id="update-pill">v0</button></div><button id="home-menu-btn">Menu</button><div></div></div>' +
+  '<div class="page-header home-header"><div class="home-utils"><button id="update-pill">v0</button></div><button id="menu-btn">Menu</button><div></div></div>' +
   '<div class="card-grid"><a href="/music" class="card">Music</a><a href="/tv" class="card">TV</a></div></main>';
 
 test('every home keycode goes Home in one press, from anywhere', () => {
@@ -506,7 +506,7 @@ test('Home already on the root page focuses the Menu button without navigating',
   env.document.getElementById('update-pill').focus();
   pressKey(env, 'Home', env.document.getElementById('update-pill'));
   assert.deepStrictEqual(env.visited, [], 'no duplicate history entry when already home');
-  assert.strictEqual(env.document.activeElement.id, 'home-menu-btn', 'ring lands on the Menu button');
+  assert.strictEqual(env.document.activeElement.id, 'menu-btn', 'ring lands on the Menu button');
 });
 
 test('Home inside a text field moves the caret, never navigates', () => {

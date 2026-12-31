@@ -125,10 +125,18 @@
   // A dense band-album card grid (the paged browse grids AND the cast/similar/
   // compilation card strips) keeps the Netflix-style spatial behavior below —
   // up/down track the column, left/right the row, with a nearest fallback so
-  // every card stays reachable. Everything else (home's drawer, the
+  // every card stays reachable. Everything else (the menu drawer, the
   // stacked home carousels, vertical lists, the player transport, the settings
   // accordion) uses the row-locked model.
   const inGrid = (el) => !!(el && el.closest && el.closest('.band-albums-grid'));
+
+  // An arrow found nothing further that way in its row: say so, and whoever
+  // answers it (the menu drawer, menu_drawer.js) prevents the default. Also
+  // called by the controllers that own Left on their own element (grid_pager.js,
+  // photo_view.js), which load after this file.
+  const rowEnd = (dir, repeat) => !document.dispatchEvent(new CustomEvent('couch:row-end',
+    { cancelable: true, detail: { dir, repeat: !!repeat, overlay: openOverlay() } }));
+  window.HesperaRowEnd = rowEnd;
 
   // Move the focus ring one step in `dir`. Two regimes:
   //   • Inside a card grid — the original 2D spatial nav: prefer a candidate
@@ -167,6 +175,7 @@
         if (score < nearestScore) { nearestScore = score; nearest = el; }
         if (overlap && primary < alignedGap) { alignedGap = primary; aligned = el; }
       }
+      if (!aligned && dir === 'left' && rowEnd(dir, repeat)) return;
       focusMoved(aligned || nearest);
       return;
     }
@@ -184,11 +193,7 @@
         if (gap <= 1) continue; // not in the press direction
         if (gap < bestGap) { bestGap = gap; best = el; }
       }
-      // Nothing further: say so, for home's drawer (home_drawer.js). Not on a
-      // held key, which is running back along a row.
-      if (!best && !repeat) {
-        document.dispatchEvent(new CustomEvent('couch:row-end', { detail: { dir, overlay: openOverlay() } }));
-      }
+      if (!best && rowEnd(dir, repeat)) return;
       focusMoved(best);
       return;
     }
@@ -228,8 +233,8 @@
   const HOME_KEYS = new Set(['Home', 'BrowserHome', 'GoHome']);
 
   // Where the ring starts on home: the Menu button, which opens the drawer of
-  // media cards (home_drawer.js) in one press, with the rows one Down below it.
-  const homeStart = () => document.getElementById('home-menu-btn');
+  // media cards (menu_drawer.js) in one press, with the rows one Down below it.
+  const homeStart = () => document.getElementById('menu-btn');
 
   // The page's parent, for the TV's Back: the breadcrumb's last link (the trail
   // ends at the immediate parent, and it stays in the DOM when CSS hides it), or

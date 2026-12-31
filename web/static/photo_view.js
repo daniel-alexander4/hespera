@@ -49,7 +49,10 @@
       if (href === null) return;
       e.preventDefault();
       e.stopPropagation();
-      if (!href) return; // at the first/last photo: consume, don't wander focus
+      if (!href) { // at the first/last photo: consume, don't wander focus
+        if (e.key === 'ArrowLeft' && window.HesperaRowEnd) window.HesperaRowEnd('left', e.repeat); // the menu drawer
+        return;
+      }
       if (window.Turbo && typeof window.Turbo.visit === 'function') window.Turbo.visit(href, { action: 'replace' });
       else window.location.replace(href);
     });

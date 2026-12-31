@@ -4,7 +4,7 @@
      the media nav is the drawer behind the Menu button. Quit is not among them: closing the app
      window quits Hespera (cmd/hespera/main.go). */}}
 <div class="page-header home-header">
-  <button type="button" id="home-menu-btn" class="util-btn home-menu-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="home-drawer">{{template "icon-panel-left"}}<span>Menu</span></button>
+  {{template "menu-button"}}
   <h1 class="home-brand">
     <img class="home-brand-logo" src="{{staticv "/static/hespera-icon.svg"}}" alt="" width="36" height="36" />
     <span>Hespera</span>
@@ -104,80 +104,6 @@
   {{if gt .Stats.Audiobooks 0}}{{.Stats.Audiobooks}} audiobooks{{end}}
 </div>
 {{end}}
-
-{{/* The media nav, in a drawer from the left (home_drawer.js): the mouse at the
-     window's left edge, the remote's Left at the start of a row, or Menu. */}}
-<div id="home-drawer" class="home-drawer" data-couch-overlay hidden>
-<div class="home-drawer-shade" data-home-drawer-close></div>
-<nav class="home-drawer-panel" role="dialog" aria-modal="true" aria-label="Menu">
-<div class="home-drawer-head">
-  <strong>Menu</strong>
-  <button type="button" class="util-btn" data-home-drawer-close data-couch-dismiss aria-label="Close menu" title="Close">{{template "icon-x"}}</button>
-</div>
-<div class="card-grid">
-  <a href="/music" class="card">
-    <h3>{{template "icon-music"}}Music</h3>
-    <p>Browse and play your music collection</p>
-  </a>
-  <a href="/tv" class="card">
-    <h3>{{template "icon-tv"}}TV Shows</h3>
-    <p>Watch your TV series</p>
-  </a>
-  <a href="/movies" class="card">
-    <h3>{{template "icon-film"}}Movies</h3>
-    <p>Browse your movie library</p>
-  </a>
-  <a href="/photos" class="card">
-    <h3>{{template "icon-image"}}Home Media</h3>
-    <p>Browse your photos and home videos</p>
-  </a>
-  <a href="/books" class="card">
-    <h3>{{template "icon-book"}}Books</h3>
-    <p>Read your ebooks and comics</p>
-  </a>
-  <a href="/audiobooks" class="card">
-    <h3>{{template "icon-headphones"}}Audiobooks</h3>
-    <p>Listen to your audiobooks</p>
-  </a>
-  {{/* Not a library of files you own — it reaches outward, so it sits after
-       the six that are. ALWAYS shown, deliberately: an earlier version hid it
-       until you had a subscription, which is unreachable by construction —
-       subscribing happens on the page the card is the way to. A feature nobody
-       can find is worse than a card that leads somewhere empty, and /podcasts
-       with nothing followed is still a useful page: it is the search. */}}
-  <a href="/podcasts" class="card">
-    <h3>{{template "icon-radio"}}Podcasts</h3>
-    <p>Follow shows and listen to episodes</p>
-  </a>
-  {{/* Not a library, so it is deliberately last. ALWAYS shown, like Podcasts
-       above: gating it on being configured hid the feature from the only people
-       who needed to find it — you cannot know to set an address for a thing you
-       have never seen. Unconfigured, the card says so and leads to the setting.
-
-       Configured, it links OUT to the hesplay box that owns the speakers and
-       the schedule. That box makes the sound, not this one, which is why this
-       is a link rather than an embedded control. */}}
-  {{if .NoiseRemoteURL}}
-  <a href="{{.NoiseRemoteURL}}" class="card" rel="noopener">
-    <h3>{{template "icon-audio-lines"}}Noise Generator</h3>
-    <p>Ambient noise on the box with the speakers</p>
-  </a>
-  {{else}}
-  <a href="/settings?open=features" class="card card--unconfigured">
-    <h3>{{template "icon-audio-lines"}}Noise Generator</h3>
-    <p>Set up a box to play ambient noise &mdash; not configured yet</p>
-  </a>
-  {{end}}
-  {{/* Free Resources: every free collection, grouped by what it's for (/free).
-       Not your media but things to add. A card like the others, always last
-       (Dan, 2026-12-30). */}}
-  <a href="/free" class="card">
-    <h3>{{template "icon-gift"}}Free Resources</h3>
-    <p>Free books, films, courses and music to add</p>
-  </a>
-</div>
-</nav>
-</div>
 
 {{if .HasMusic}}
 <h3 class="section-title">Quick Play</h3>

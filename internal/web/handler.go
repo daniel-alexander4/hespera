@@ -333,11 +333,15 @@ func New(d Deps) (*Handler, error) {
 		return p + sep + "v=" + assetVersion
 	}
 
+	var h *Handler // set below; the menu reads a setting through it at render
 	layoutBase, err := template.New("layout.html").Funcs(template.FuncMap{
-		"staticv":         staticURL,
-		"initial":         initialRune,
-		"humanBytes":      humanBytes,
-		"climbs":          climbs,
+		"staticv":    staticURL,
+		"initial":    initialRune,
+		"humanBytes": humanBytes,
+		"climbs":     climbs,
+		// The menu's Noise link. Read per page (one keyed lookup), so a saved
+		// address shows without a restart.
+		"noiseRemoteURL":  func() string { return h.effectiveNoiseRemoteURL(context.Background()) },
 		"appVersion":      func() string { return assetVersion },
 		"freeCollections": freeCollections,
 		// A catalog page's collection row, Browse on; nil for an unknown key.
@@ -365,6 +369,19 @@ func New(d Deps) (*Handler, error) {
 			errs = append(errs, fmt.Errorf("template %s: %w", p, err))
 			continue
 		}
+		// Not blank: Parse ignores an empty definition of a template that exists.
+		var blank []string
+		switch {
+		case noMenuPages[p]:
+			blank = []string{"menu", "page-menu"}
+		case p == "home.html":
+			blank = []string{"page-menu"}
+		}
+		for _, name := range blank {
+			if _, err := t.New(name).Parse("<!-- none -->"); err != nil {
+				errs = append(errs, fmt.Errorf("template %s: %s: %w", p, name, err))
+			}
+		}
 		tpls[p] = t
 	}
 	if len(errs) > 0 {
@@ -382,7 +399,7 @@ func New(d Deps) (*Handler, error) {
 		return nil, fmt.Errorf("templates missing after compilation: %s", strings.Join(missing, ", "))
 	}
 
-	h := &Handler{
+	h = &Handler{
 		cfg:       d.Cfg,
 		db:        d.DB,
 		version:   assetVersion,
@@ -520,6 +537,15 @@ func (h *Handler) shutdown(w http.ResponseWriter, r *http.Request) {
 	// Trigger after this handler returns and the response drains (srv.Shutdown
 	// waits for the active request), so the client reliably gets the reply.
 	safego.Go("shutdown", h.quit)
+}
+
+// noMenuPages are the players and readers: the pages without the menu drawer
+// (Dan, 2026-12-31). There the left edge and Left belong to the film, the book
+// or the picture.
+var noMenuPages = map[string]bool{
+	"player.html": true, "tv_player.html": true, "movie_player.html": true,
+	"photo_player.html": true, "photo_slideshow.html": true,
+	"podcast_player.html": true, "audiobook_player.html": true, "book_reader.html": true,
 }
 
 func (h *Handler) render(w http.ResponseWriter, page string, data any) {
