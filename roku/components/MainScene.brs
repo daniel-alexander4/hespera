@@ -6,6 +6,11 @@ sub init()
     m.player = m.top.findNode("player")
     m.loading = m.top.findNode("loading")
     m.stack = []
+    m.version = ""
+    ' The home page's and the music page's last answers: other pages show parts of them.
+    m.front = invalid
+    m.music = invalid
+    ' The library picked on the music page; "" for the first one.
     m.library = ""
     m.reports = []
     ' The one request being waited for; an answer to any other is dropped.
@@ -14,13 +19,29 @@ sub init()
     m.player.observeField("track", "onNowPlaying")
     m.player.observeField("status", "onNowPlaying")
     m.player.observeField("listened", "onListened")
+    AddShape(m.top.findNode("nowBar"), "round", Ink("panel"), 0, 0, 390, 60)
+    AddShape(m.top.findNode("nowBar"), "edge", Ink("border"), 0, 0, 390, 60)
+    m.nowIcon = AddIcon(m.top.findNode("nowBar"), "i_", "music", "text", 20, 20, 20)
+    m.nowText = AddText(m.top.findNode("nowBar"), "", 18, false, "muted", 58, 0, 264, 60)
+    AddShape(m.top.findNode("nowBar"), "round", Ink("card"), 336, 10, 41, 41)
+    AddText(m.top.findNode("nowBar"), "*", 26, true, "text", 336, 17, 41, 41, "center")
+    colors = CreateObject("roSGNode", "RSGPalette")
+    colors.colors = {
+        DialogBackgroundColor: "0x313244FF", DialogItemColor: "0xCDD6F4FF", DialogTextColor: "0xCDD6F4FF"
+        DialogFocusColor: "0xCDD6F4FF", DialogFocusItemColor: "0x1E1E2EFF", DialogSecondaryTextColor: "0xA6ADC8FF"
+        DialogSecondaryItemColor: "0x45475AFF", DialogInputFieldColor: "0x181825FF", DialogKeyboardColor: "0x181825FF", DialogFootprintColor: "0x45475AFF"
+    }
+    m.top.palette = colors
+    m.menu = m.top.findNode("menu")
+    m.menu.observeField("action", "onMenuAction")
+    m.menu.observeField("lineEnd", "onMenuEnd")
     m.top.setFocus(true)
 end sub
 
 sub onServer()
     m.player.server = m.top.server
     if m.top.server = ""
-        showTrouble("Where is Hespera?", "Set Server Address")
+        showTrouble("Where is Hespera? Type the address of the computer it runs on.", "Set server address")
     else
         connect()
     end if
@@ -34,7 +55,8 @@ end sub
 
 sub ask(path as string, kind as string, note as dynamic)
     m.waitId = m.waitId + 1
-    m.loading.text = "Loading..."
+    m.loading.visible = true
+    m.top.findNode("run").control = "start"
     m.wait = CreateObject("roSGNode", "ApiTask")
     m.wait.observeField("response", "onAnswer")
     m.wait.request = { url: m.top.server + path, kind: kind, note: note, id: m.waitId }
@@ -44,7 +66,8 @@ end sub
 sub stopWaiting()
     m.waitId = m.waitId + 1
     m.wait = invalid
-    m.loading.text = ""
+    m.loading.visible = false
+    m.top.findNode("run").control = "stop"
 end sub
 
 sub onAnswer(event as object)
@@ -57,8 +80,9 @@ sub onAnswer(event as object)
     if kind = "health"
         problem = ServerProblem(m.top.server, answer)
         if problem <> ""
-            showTrouble(problem, "Change Server Address")
+            showTrouble(problem, "Change server address")
         else
+            m.version = answer.hespera
             askHome()
         end if
         return
@@ -68,62 +92,50 @@ sub onAnswer(event as object)
     if data = invalid
         if kind = "home"
             if answer.code = 200
-                showTrouble("This Hespera is too old for the TV app. Update it, then try again.", "Change Server Address")
+                showTrouble("This Hespera is too old for the TV app. Update it, then try again.", "Change server address")
             else
-                showTrouble("Couldn't open your music. " + answer.reason, "Change Server Address")
+                showTrouble("Couldn't open Hespera. " + answer.reason, "Change server address")
             end if
             return
         end if
-        if kind = "page" then topPage().pageFailed = true
+        if kind = "page" then listFailed()
         tell("Couldn't load that", "The server didn't answer. Try again in a moment.")
         return
     end if
 
     if kind = "home"
+        m.front = data
         clearPages()
-        page = CreateObject("roSGNode", "RowsView")
-        page.title = "Hespera"
-        page.data = { rows: HomeRows(data), server: m.top.server }
-        push(page)
-    else if kind = "artist"
-        page = CreateObject("roSGNode", "RowsView")
-        page.title = data.name
-        page.data = { rows: ArtistRows(data), server: m.top.server }
-        push(page)
-    else if kind = "album"
-        page = CreateObject("roSGNode", "AlbumView")
-        page.data = { album: data, server: m.top.server }
-        push(page)
-    else if kind = "grid"
-        if data.cards.Count() = 0
-            tell("Nothing here yet", "This Hespera has no " + LCase(note.title) + ". Add a music library to it first.")
-            return
-        end if
-        page = CreateObject("roSGNode", "GridView")
-        page.title = note.title
-        page.addFields({ listing: note })
-        page.data = gridData(note, data)
-        page.observeField("wantPage", "onWantPage")
-        push(page)
+        show(HomePage(data, m.version))
+    else if kind = "music"
+        m.music = data
+        if note = "again" then pop()
+        show(MusicPage(data, "recent"), "music")
+    else if kind = "listing"
+        pop()
+        view = show(MusicPage(m.music, note.showing, data), "music")
+        view.addFields({ listing: note })
+        view.extent = { page: 1, pages: data.totalPages }
+        view.observeField("wantPage", "onWantPage")
     else if kind = "page"
-        topPage().data = gridData(note, data)
+        note.view.extent = { page: data.page, pages: data.totalPages }
+        shape = "artist"
+        if note.showing = "albums" then shape = "album"
+        note.view.more = { cards: ServerCards(data.cards, shape, 160) }
+    else if kind = "artist"
+        show(ArtistPage(data))
+    else if kind = "album"
+        show(AlbumPage(data))
     else if kind = "search"
-        rows = SearchRows(data)
-        if rows.Count() = 0
-            tell("Nothing found", "No music matches " + note + ".")
-            return
-        end if
-        page = CreateObject("roSGNode", "RowsView")
-        page.title = "Results for " + note
-        page.data = { rows: rows, server: m.top.server }
-        push(page)
+        if topName() = "search" then pop()
+        show(SearchPage(note, data), "search")
     else if kind = "queue"
         playQueue(data.tracks, note)
     end if
 end sub
 
 sub askHome()
-    ask("/music" + libraryParam("?"), "home", "")
+    ask("/", "home", "")
 end sub
 
 function libraryParam(separator as string) as string
@@ -131,29 +143,38 @@ function libraryParam(separator as string) as string
     return separator + "library=" + m.library
 end function
 
-function gridData(note as object, data as object) as object
-    rows = []
-    AddRow(rows, "", data.cards, note.kind)
-    cards = []
-    if rows.Count() > 0 then cards = rows[0].cards
-    return { cards: cards, page: data.page, totalPages: data.totalPages, server: m.top.server }
-end function
+' The part that didn't arrive is asked for again when the ring next moves.
+sub listFailed()
+    view = topPage()
+    if view.extent <> invalid then view.extent = { page: view.extent.page, pages: view.extent.pages }
+end sub
 
 sub onWantPage(event as object)
     ' A page being opened matters more than more of this one.
     if m.wait <> invalid
-        topPage().pageFailed = true
+        listFailed()
         return
     end if
-    note = topPage().listing
-    ask(note.path + "page=" + event.getData().ToStr() + libraryParam("&"), "page", note)
+    view = event.getRoSGNode()
+    note = { view: view, showing: view.listing.showing }
+    ask(listPath(note.showing) + "page=" + event.getData().ToStr() + libraryParam("&"), "page", note)
 end sub
+
+function listPath(showing as string) as string
+    if showing = "albums" then return "/music/albums?"
+    return "/music?grid=1&"
+end function
 
 ' --- What a selection does ---
 
 sub onAction(event as object)
-    action = event.getData()
-    queue = QueueFor(action, m.library)
+    act(event.getData())
+end sub
+
+sub act(action as string)
+    library = ""
+    if m.stack.Count() > 0 and topPage().library <> invalid then library = topPage().library
+    queue = QueueFor(action, library)
     if queue <> invalid
         ask(queue.path, "queue", queue)
         return
@@ -164,19 +185,50 @@ sub onAction(event as object)
         ask("/music/artist/" + parts[1], "artist", "")
     else if kind = "album"
         ask("/music/album/" + parts[1], "album", "")
-    else if kind = "artists"
-        note = { title: "Artists", kind: "artist", path: "/music?grid=1&" }
-        ask(note.path + "page=1" + libraryParam("&"), "grid", note)
-    else if kind = "albums"
-        note = { title: "Albums", kind: "album", path: "/music/albums?" }
-        ask(note.path + "page=1" + libraryParam("&"), "grid", note)
+    else if kind = "music"
+        while m.stack.Count() > 1
+            pop()
+        end while
+        ask("/music" + libraryParam("?"), "music", "")
     else if kind = "library"
         m.library = parts[1]
+        ask("/music" + libraryParam("?"), "music", "again")
+    else if kind = "tab"
+        if parts[1] = "recent" or parts[1] = "compilations"
+            pop()
+            show(MusicPage(m.music, parts[1]), "music")
+        else
+            note = { showing: parts[1] }
+            ask(listPath(parts[1]) + "page=1" + libraryParam("&"), "listing", note)
+        end if
+    else if kind = "home"
         askHome()
+    else if kind = "menu"
+        openMenu()
+    else if kind = "section"
+        while m.stack.Count() > 1
+            pop()
+        end while
+        show(SectionPage(parts[1], m.front))
+    else if kind = "settings"
+        show(SettingsPage(m.top.server))
     else if kind = "search"
-        askText("search", "Search your music", "", "Search")
+        show(SearchPage("", invalid), "search")
+        askText("search", "Search", "", "Search")
+    else if kind = "typesearch"
+        askText("search", "Search", "", "Search")
+    else if kind = "back"
+        pop()
     else if kind = "server"
         askText("server", "Server address, like 192.168.1.20", m.top.server, "Connect")
+    else if kind = "version"
+        tell("Hespera " + m.version, "The version on the server at " + m.top.server + ".")
+    else if kind = "fullscreen"
+        tell("Full screen", "The TV app always fills the screen.")
+    else if kind = "soon"
+        tell(SoonTitle(Sections()[parts[1]].title), SoonText())
+    else if kind = "stub"
+        tell(SoonTitle(Mid(action, 6)), SoonText())
     else if kind = "retry"
         connect()
     end if
@@ -199,6 +251,33 @@ sub openPlayer()
     push(page)
 end sub
 
+' The menu slides in from the left on every page but the player.
+sub openMenu()
+    if m.stack.Count() = 0 or onPlayerPage() or m.front = invalid then return
+    if m.menu.data = invalid then m.menu.data = { page: MenuPage(), server: "" }
+    m.top.findNode("drawer").visible = true
+    m.top.findNode("open").control = "start"
+    m.menu.callFunc("takeFocus")
+end sub
+
+sub closeMenu()
+    m.top.findNode("drawer").visible = false
+    topPage().callFunc("takeFocus")
+end sub
+
+sub onMenuAction(event as object)
+    closeMenu()
+    act(event.getData())
+end sub
+
+sub onMenuEnd(event as object)
+    if event.getData() = "right" then closeMenu()
+end sub
+
+sub onLineEnd(event as object)
+    if event.getData() = "left" then openMenu()
+end sub
+
 function onPlayerPage() as boolean
     return m.stack.Count() > 0 and topPage().subtype() = "NowPlayingView"
 end function
@@ -209,20 +288,45 @@ function topPage() as object
     return m.stack[m.stack.Count() - 1]
 end function
 
+' Puts a page from pages.brs on top of the others.
+function show(page as object, name = "" as string) as object
+    view = CreateObject("roSGNode", "PageView")
+    view.addFields({ name: name })
+    view.data = { page: page, server: m.top.server }
+    view.observeField("lineEnd", "onLineEnd")
+    push(view)
+    return view
+end function
+
+function topName() as string
+    if m.stack.Count() = 0 or topPage().name = invalid then return ""
+    return topPage().name
+end function
+
 sub push(page as object)
-    if m.stack.Count() > 0 then topPage().visible = false
     page.observeField("action", "onAction")
     m.pages.appendChild(page)
     m.stack.Push(page)
+    lookAtTop()
     page.callFunc("takeFocus")
     onNowPlaying()
 end sub
 
 sub pop()
     m.pages.removeChild(m.stack.Pop())
-    topPage().visible = true
+    if m.stack.Count() = 0 then return
+    lookAtTop()
     topPage().callFunc("takeFocus")
     onNowPlaying()
+end sub
+
+' Only the top page shows, and what is under it when it leaves that in sight.
+sub lookAtTop()
+    seen = true
+    for i = m.stack.Count() - 1 to 0 step -1
+        m.stack[i].visible = seen
+        if not m.stack[i].over then seen = false
+    end for
 end sub
 
 sub clearPages()
@@ -232,12 +336,9 @@ end sub
 
 sub showTrouble(message as string, change as string)
     clearPages()
-    cards = [Card("server", change)]
-    if m.top.server <> "" then cards.Unshift(Card("retry", "Try Again"))
-    page = CreateObject("roSGNode", "RowsView")
-    page.title = message
-    page.data = { rows: [Row("", cards)], server: m.top.server }
-    push(page)
+    buttons = [Button(change, "", "server")]
+    if m.top.server <> "" then buttons.Unshift(Button("Try again", "rotate-cw", "retry", "main"))
+    show(TroublePage(message, buttons))
 end sub
 
 ' --- The player bar and play history ---
@@ -247,9 +348,12 @@ sub onNowPlaying()
     status = m.player.status
     m.top.findNode("nowBar").visible = track <> invalid and status <> "stopped" and not onPlayerPage()
     if track = invalid then return
-    text = track.title + "  -  " + track.artist
-    if status = "paused" then text = "Paused:  " + text
-    m.top.findNode("nowText").text = text
+    text = track.title + " " + Chr(8212) + " " + track.artist
+    m.nowText.font = FontFor(18, false, text)
+    m.nowText.text = text
+    icon = "pause"
+    if status = "paused" then icon = "play"
+    m.nowIcon.uri = "pkg:/images/i_" + icon + ".png"
 end sub
 
 sub onListened(event as object)
@@ -271,11 +375,11 @@ sub tell(title as string, message as string)
     openDialog(dialog, "tell")
 end sub
 
-sub askText(kind as string, title as string, text as string, button as string)
+sub askText(kind as string, title as string, text as string, confirm as string)
     dialog = CreateObject("roSGNode", "StandardKeyboardDialog")
     dialog.title = title
     dialog.text = text
-    dialog.buttons = [button, "Cancel"]
+    dialog.buttons = [confirm, "Cancel"]
     openDialog(dialog, kind)
 end sub
 
@@ -323,6 +427,10 @@ end sub
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
     if key = "back"
+        if m.top.findNode("drawer").visible
+            closeMenu()
+            return true
+        end if
         if m.wait <> invalid and m.stack.Count() > 0
             stopWaiting()
             return true

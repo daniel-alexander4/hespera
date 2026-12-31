@@ -9,6 +9,10 @@
     <field id="command" type="string" alwaysNotify="true" onChange="onCommand" />
     <!-- in: seconds, forward or back -->
     <field id="seekBy" type="integer" alwaysNotify="true" onChange="onSeekBy" />
+    <!-- in: the song in the queue to go to -->
+    <field id="jump" type="integer" alwaysNotify="true" onChange="onJump" />
+    <!-- out: the queue -->
+    <field id="tracks" type="array" />
     <!-- out: a finished listen to report: { track_id, played_ms, completed, source } -->
     <field id="listened" type="assocarray" alwaysNotify="true" />
     <field id="track" type="assocarray" />

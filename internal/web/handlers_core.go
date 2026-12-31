@@ -63,6 +63,24 @@ func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
 	var libCount int
 	_ = h.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM libraries").Scan(&libCount)
 
+	if acceptsJSON(r) {
+		home := homeJSON{Library: musicLib, Era: eraRange(h.eraPicker(ctx, musicLib)), Rows: []homeRow{}}
+		home.add("Continue Watching", homeCards(continueWatching, continueCard))
+		home.add("Recently Released", homeCards(recentlyReleased, releasedCard))
+		home.add("Recently Played", homeCards(recentlyPlayed, func(a musicHomeArtistRow) homeCard {
+			return musicHomeCard("artist", recentArtistCard(a))
+		}))
+		home.add("Recently Added Albums", homeCards(recentlyAddedAlbums, func(a musicHomeAlbumRow) homeCard {
+			return musicHomeCard("album", recentAlbumCard(a))
+		}))
+		home.add("Recently Added Shows", homeCards(recentlyAddedTV, showCard))
+		home.add("Recently Added Movies", homeCards(recentlyAddedMovies, movieCard))
+		home.add("Recently Added Books", homeCards(recentlyAddedBooks, homeBookCard))
+		home.add("Recently Added Audiobooks", homeCards(recentlyAddedAudiobooks, homeAudiobookCard))
+		writeJSON(w, http.StatusOK, home)
+		return
+	}
+
 	h.render(w, "home.html", map[string]any{
 		"Title":                   "Home",
 		"MusicLibraryID":          musicLib,

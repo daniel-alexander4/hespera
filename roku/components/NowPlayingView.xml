@@ -1,35 +1,30 @@
 <?xml version="1.0" encoding="utf-8" ?>
+<!-- The player page. Its buttons, the Playlist menu and the song list are PageViews; this lays them over the cover. -->
 <component name="NowPlayingView" extends="Group">
   <interface>
     <field id="player" type="node" onChange="onPlayer" />
     <field id="action" type="string" alwaysNotify="true" />
+    <field id="library" type="string" />
+    <field id="over" type="boolean" value="false" />
     <function name="takeFocus" />
   </interface>
   <script type="text/brightscript" uri="NowPlayingView.brs" />
   <script type="text/brightscript" uri="pkg:/source/logic.brs" />
+  <script type="text/brightscript" uri="pkg:/source/pages.brs" />
+  <script type="text/brightscript" uri="pkg:/source/draw.brs" />
   <children>
-    <Rectangle translation="[90,120]" width="420" height="420" color="0x313244FF" />
-    <Poster id="art" translation="[90,120]" width="420" height="420" loadWidth="420" loadHeight="420" loadDisplayMode="scaleToZoom" />
-    <LayoutGroup translation="[570,380]" vertAlignment="bottom" itemSpacings="[14,8,8]">
-    <Label id="title" width="620" wrap="true" maxLines="2" color="0xCDD6F4FF" font="font:LargeBoldSystemFont" />
-    <Label id="artist" width="620" color="0xCDD6F4FF" font="font:MediumSystemFont" />
-    <Label id="album" width="620" color="0xBAC2DEFF" font="font:SmallSystemFont" />
-    <Label id="place" width="620" color="0xBAC2DEFF" font="font:SmallSystemFont" />
-    </LayoutGroup>
-    <Rectangle translation="[570,400]" width="620" height="8" color="0x45475AFF" />
-    <Rectangle id="bar" translation="[570,400]" width="0" height="8" color="0xFAB387FF" />
-    <Label id="time" translation="[570,420]" width="620" color="0xBAC2DEFF" font="font:SmallSystemFont" />
-    <Group id="buttons" translation="[570,480]">
-      <Rectangle width="180" height="60">
-        <Label width="180" height="60" horizAlign="center" vertAlign="center" text="Previous" font="font:SmallBoldSystemFont" />
-      </Rectangle>
-      <Rectangle translation="[200,0]" width="180" height="60">
-        <Label id="toggle" width="180" height="60" horizAlign="center" vertAlign="center" text="Pause" font="font:SmallBoldSystemFont" />
-      </Rectangle>
-      <Rectangle translation="[400,0]" width="180" height="60">
-        <Label width="180" height="60" horizAlign="center" vertAlign="center" text="Next" font="font:SmallBoldSystemFont" />
-      </Rectangle>
-    </Group>
-    <Label id="notice" translation="[90,570]" width="1100" color="0xF9E2AFFF" font="font:SmallSystemFont" />
+    <Group id="cover" translation="[31,52]" />
+    <LayoutGroup id="words" translation="[481,253]" vertAlignment="center" itemSpacings="[6,12,14]" />
+    <Rectangle id="bar" translation="[0,569]" width="1280" height="151" color="0x2A2B3DF2">
+      <Rectangle width="1280" height="1" color="0x45475AFF" />
+    </Rectangle>
+    <PageView id="controls" />
+    <Rectangle id="shade" width="1280" height="720" color="0x0000008C" visible="false" />
+    <Group id="over" />
+    <Timer id="idle" duration="6" />
+    <Animation id="slide" duration="0.25" easeFunction="outQuad">
+      <Vector2DFieldInterpolator id="bars" key="[0,1]" fieldToInterp="bar.translation" />
+      <FloatFieldInterpolator id="fade" key="[0,1]" fieldToInterp="controls.opacity" />
+    </Animation>
   </children>
 </component>

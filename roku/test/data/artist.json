@@ -2,11 +2,12 @@
   "id": 1,
   "name": "Test Artist",
   "art": "",
+  "bio": "",
   "albums": [
     {
       "id": 1,
       "title": "Test Album",
-      "subtitle": "2024",
+      "subtitle": "2024 · 2 tracks",
       "art": "/art/album/1"
     }
   ],
@@ -17,5 +18,6 @@
       "subtitle": "2001",
       "art": ""
     }
-  ]
+  ],
+  "similar": []
 }

@@ -22,6 +22,19 @@ type musicCard struct {
 	Art      string `json:"art"`
 }
 
+// eraJSON is the years slider's range; zeros where no album has a year.
+type eraJSON struct {
+	Min int `json:"min"`
+	Max int `json:"max"`
+}
+
+func eraRange(p *eraPickerData) eraJSON {
+	if p == nil {
+		return eraJSON{}
+	}
+	return eraJSON{Min: p.MinYear, Max: p.MaxYear}
+}
+
 type musicLibraryJSON struct {
 	ID     int64  `json:"id"`
 	Name   string `json:"name"`
@@ -34,6 +47,8 @@ type musicHomeJSON struct {
 	RecentAlbums  []musicCard        `json:"recentAlbums"`
 	Playlists     []musicCard        `json:"playlists"`
 	Compilations  []musicCard        `json:"compilations"`
+	Era           eraJSON            `json:"era"`
+	Unmatched     int                `json:"unmatched"`
 }
 
 type musicPageJSON struct {
@@ -46,8 +61,11 @@ type musicArtistJSON struct {
 	ID           int64       `json:"id"`
 	Name         string      `json:"name"`
 	Art          string      `json:"art"`
+	Bio          string      `json:"bio"`
 	Albums       []musicCard `json:"albums"`
 	Compilations []musicCard `json:"compilations"`
+	// Similar artists outside the library have id 0 and a picture elsewhere.
+	Similar []musicCard `json:"similar"`
 }
 
 type musicTrackJSON struct {
@@ -83,6 +101,17 @@ func artURL(kind string, id int64, artPath string) string {
 	return fmt.Sprintf("/art/%s/%d", kind, id)
 }
 
+// dotted joins the parts that aren't empty the way the cards do: "Rainbow · 1975".
+func dotted(parts ...string) string {
+	kept := parts[:0:0]
+	for _, p := range parts {
+		if p != "" {
+			kept = append(kept, p)
+		}
+	}
+	return strings.Join(kept, " · ")
+}
+
 func yearText(year int) string {
 	if year <= 0 {
 		return ""
@@ -107,7 +136,26 @@ func musicCards[T any](rows []T, card func(T) musicCard) []musicCard {
 }
 
 func compilationCard(c compilationAlbumRow) musicCard {
-	return musicCard{ID: c.ID, Title: c.Title, Subtitle: yearText(c.Year), Art: artURL("album", c.ID, c.ArtPath)}
+	return musicCard{ID: c.ID, Title: c.Title, Subtitle: strings.TrimSpace(yearText(c.Year) + " " + c.DiscText), Art: artURL("album", c.ID, c.ArtPath)}
+}
+
+func recentArtistCard(a musicHomeArtistRow) musicCard {
+	return musicCard{ID: a.ID, Title: a.Name, Art: artURL("artist", a.ID, a.ArtPath)}
+}
+
+func recentAlbumCard(a musicHomeAlbumRow) musicCard {
+	return musicCard{ID: a.ID, Title: a.Title, Subtitle: dotted(a.ArtistName, yearText(a.Year)), Art: artURL("album", a.ID, a.ArtPath)}
+}
+
+func similarCard(s similarArtistCard) musicCard {
+	c := musicCard{ID: s.LocalID, Title: s.Name, Subtitle: s.Comment, Art: s.ArtURL}
+	if s.InCatalog {
+		c.Subtitle = "In your library"
+	}
+	if c.Art == "" {
+		c.Art = s.ImageURL
+	}
+	return c
 }
 
 // queueLimit is the optional &limit= on /music/queue: 0 (no limit) when absent

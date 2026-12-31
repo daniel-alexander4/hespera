@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Shows a page made by pages.brs: draws what is near the screen, moves the white ring with the arrows, scrolls. -->
+<component name="PageView" extends="Group">
+  <interface>
+    <!-- in: { page, server } -->
+    <field id="data" type="assocarray" onChange="onData" />
+    <!-- in: { cards }, already laid out, for the end of a grid -->
+    <field id="more" type="assocarray" alwaysNotify="true" onChange="onMore" />
+    <!-- in: { page, pages }, which part of a longer list has arrived; pages 0 for a page with no more -->
+    <field id="extent" type="assocarray" onChange="onExtent" />
+    <!-- out: the part of the list wanted next -->
+    <field id="wantPage" type="integer" alwaysNotify="true" />
+    <field id="action" type="string" alwaysNotify="true" />
+    <!-- out: Left at the start of a line, Right at its end; never from a held key -->
+    <field id="lineEnd" type="string" alwaysNotify="true" />
+    <!-- out: any key at all. in: asleep, when the controls are off the screen and an arrow only brings them back -->
+    <field id="touched" type="boolean" alwaysNotify="true" />
+    <field id="asleep" type="boolean" value="false" />
+    <field id="library" type="string" />
+    <!-- out: the page under this one stays in sight -->
+    <field id="over" type="boolean" value="false" />
+    <function name="takeFocus" />
+    <!-- { name, text, icon } for an item that has a name -->
+    <function name="change" />
+    <!-- how far along the seek bar is, 0 to 1 -->
+    <function name="seekTo" />
+  </interface>
+  <script type="text/brightscript" uri="PageView.brs" />
+  <script type="text/brightscript" uri="pkg:/source/pages.brs" />
+  <script type="text/brightscript" uri="pkg:/source/draw.brs" />
+  <script type="text/brightscript" uri="pkg:/source/logic.brs" />
+  <children>
+    <Group id="back" />
+    <Group id="roll" />
+    <Animation id="glide" duration="0.18" easeFunction="outQuad">
+      <Vector2DFieldInterpolator id="path" key="[0,1]" fieldToInterp="roll.translation" />
+    </Animation>
+    <Animation id="slide" duration="0.18" easeFunction="outQuad">
+      <Vector2DFieldInterpolator id="track" key="[0,1]" />
+    </Animation>
+    <Timer id="hold" duration="0.45" />
+    <Timer id="tick" duration="5" repeat="true" />
+  </children>
+</component>

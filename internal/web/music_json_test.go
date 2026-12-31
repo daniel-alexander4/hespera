@@ -49,7 +49,12 @@ func TestMusicJSONContract(t *testing.T) {
 	exec(`INSERT INTO music_albums (library_id, artist_id, album_artist_id, title, year, is_compilation) VALUES (?, ?, ?, 'Hits', 2001, 1)`, libID, artistID, artistID)
 	exec(`INSERT INTO music_tracks (library_id, artist_id, album_id, title, track_no, disc_no, abs_path, mime_type) VALUES (?, ?, 2, 'Hit', 1, 1, '/test/hit.mp3', 'audio/mpeg')`, libID, artistID)
 
+	// The front page mixes in the other media, as cards that open a section.
+	exec(`INSERT INTO libraries (id, name, type, root_path) VALUES (50, 'Films', 'movies', '/films')`)
+	exec(`INSERT INTO movie_files (library_id, abs_path, guessed_title, tmdb_id, match_status) VALUES (50, '/films/f.mkv', 'Film', 603, 'matched')`)
+
 	for name, path := range map[string]string{
+		"front":   "/",
 		"home":    "/music",
 		"artists": "/music?grid=1&page=1",
 		"albums":  "/music/albums",
@@ -96,7 +101,7 @@ func TestMusicPagesStayHTMLForTheBrowser(t *testing.T) {
 	}
 	<-h.displayBootDone
 	seedMusicData(t, db)
-	for _, path := range []string{"/music", "/music?grid=1&page=1", "/music/albums", "/music/artist/1", "/music/album/1"} {
+	for _, path := range []string{"/", "/music", "/music?grid=1&page=1", "/music/albums", "/music/artist/1", "/music/album/1"} {
 		for _, header := range [][]string{
 			{"X-Requested-With", "XMLHttpRequest"},
 			{"Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"},
@@ -121,13 +126,13 @@ func TestMusicJSONEmptyLists(t *testing.T) {
 			}
 		}
 	}
-	check("no music library", "/music", "/music/albums")
+	check("no music library", "/", "/music", "/music/albums")
 	// The artists grid must keep its own shape: the home's crashed the app.
 	if body := getMusic(t, h, "/music?grid=1&page=1", "Accept", "application/json").Body.String(); !strings.Contains(body, `"cards":[]`) {
 		t.Errorf("the artists page with no music library: %s", body)
 	}
 	seedMusicData(t, db)
-	check("nothing played, no playlists, no compilations", "/music", "/music/artist/1")
+	check("nothing played, no playlists, no compilations", "/", "/music", "/music/artist/1")
 }
 
 func TestMusicQueueLimit(t *testing.T) {

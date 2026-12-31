@@ -18,7 +18,7 @@
     {
       "id": 1,
       "title": "Test Album",
-      "subtitle": "Test Artist",
+      "subtitle": "Test Artist · 2024",
       "art": "/art/album/1"
     }
   ],
@@ -37,5 +37,10 @@
       "subtitle": "2001",
       "art": ""
     }
-  ]
+  ],
+  "era": {
+    "min": 2001,
+    "max": 2024
+  },
+  "unmatched": 0
 }

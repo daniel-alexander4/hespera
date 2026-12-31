@@ -285,7 +285,7 @@ func (h *Handler) musicHome(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("grid") == "1" {
 		if acceptsJSON(r) {
 			writeJSON(w, http.StatusOK, musicPageJSON{Page: artistNav.Page, TotalPages: artistNav.TotalPages, Cards: musicCards(artists, func(a artistRow) musicCard {
-				return musicCard{ID: a.ID, Title: a.Name, Art: artURL("artist", a.ID, a.ArtPath)}
+				return musicCard{ID: a.ID, Title: a.Name, Subtitle: fmt.Sprintf("%d tracks", a.Count), Art: artURL("artist", a.ID, a.ArtPath)}
 			})})
 			return
 		}
@@ -342,20 +342,25 @@ LIMIT ?
 		return
 	}
 
+	// "N need matching" banner — the in-context path to the match-review page
+	// (the TV/movies home pattern; the review page left the Settings menu).
+	// Same predicate the review page lists. Best-effort.
+	var unmatchedCount int
+	_ = h.db.QueryRowContext(r.Context(),
+		"SELECT COUNT(*) FROM music_albums WHERE match_status = 'unmatched' AND library_id=?", libraryID).Scan(&unmatchedCount)
+
 	if acceptsJSON(r) {
 		libs := h.ownLibrariesOf(r.Context(), "music")
 		home := musicHomeJSON{
-			Libraries: make([]musicLibraryJSON, 0, len(libs)),
-			RecentArtists: musicCards(recentlyPlayed, func(a musicHomeArtistRow) musicCard {
-				return musicCard{ID: a.ID, Title: a.Name, Art: artURL("artist", a.ID, a.ArtPath)}
-			}),
-			RecentAlbums: musicCards(recentlyAddedAlbums, func(a musicHomeAlbumRow) musicCard {
-				return musicCard{ID: a.ID, Title: a.Title, Subtitle: a.ArtistName, Art: artURL("album", a.ID, a.ArtPath)}
-			}),
+			Libraries:     make([]musicLibraryJSON, 0, len(libs)),
+			RecentArtists: musicCards(recentlyPlayed, recentArtistCard),
+			RecentAlbums:  musicCards(recentlyAddedAlbums, recentAlbumCard),
 			Playlists: musicCards(h.loadPlaylistRows(r.Context()), func(p playlistRow) musicCard {
 				return musicCard{ID: p.ID, Title: p.Name, Subtitle: songCount(p.Count)}
 			}),
 			Compilations: musicCards(compilations, compilationCard),
+			Era:          eraRange(h.eraPicker(r.Context(), libraryID)),
+			Unmatched:    unmatchedCount,
 		}
 		for _, l := range libs {
 			home.Libraries = append(home.Libraries, musicLibraryJSON{ID: l.ID, Name: l.Name, Active: l.ID == libraryID})
@@ -372,13 +377,6 @@ LIMIT ?
 	if r.URL.Query().Has("page") {
 		activeMusicTab = "artists"
 	}
-
-	// "N need matching" banner — the in-context path to the match-review page
-	// (the TV/movies home pattern; the review page left the Settings menu).
-	// Same predicate the review page lists. Best-effort.
-	var unmatchedCount int
-	_ = h.db.QueryRowContext(r.Context(),
-		"SELECT COUNT(*) FROM music_albums WHERE match_status = 'unmatched' AND library_id=?", libraryID).Scan(&unmatchedCount)
 
 	h.render(w, "music_home.html", map[string]any{
 		"Breadcrumb":          []crumb{bcHome},
@@ -598,17 +596,6 @@ ORDER BY `+albumYearSQL+`, lower(al.title)
 		return
 	}
 
-	if acceptsJSON(r) {
-		writeJSON(w, http.StatusOK, musicArtistJSON{
-			ID: artistID, Name: artistName, Art: artURL("artist", artistID, scanNullString(artistArt)),
-			Albums: musicCards(albums, func(a artistAlbumRow) musicCard {
-				return musicCard{ID: a.ID, Title: a.Title, Subtitle: yearText(a.Year), Art: artURL("album", a.ID, a.ArtPath)}
-			}),
-			Compilations: musicCards(comps, compilationCard),
-		})
-		return
-	}
-
 	// All tracks by this artist for queue building
 	trackRows, err := h.db.QueryContext(r.Context(), `
 SELECT t.id, t.album_id, al.title, `+albumYearSQL+`, t.title, ar.name, t.track_no, t.disc_no, COALESCE(NULLIF(t.mime_type,''), 'application/octet-stream')
@@ -647,6 +634,18 @@ ORDER BY `+albumYearSQL+`, lower(al.title), `+discOrder+`, t.track_no, lower(t.t
 			func(ctx context.Context, m *match.Matcher) error {
 				return h.fetchSimilarArtistImages(ctx, h.artistImageResolver(m), todo)
 			})
+	}
+
+	if acceptsJSON(r) {
+		writeJSON(w, http.StatusOK, musicArtistJSON{
+			ID: artistID, Name: artistName, Art: artURL("artist", artistID, scanNullString(artistArt)), Bio: scanNullString(artistBio),
+			Albums: musicCards(albums, func(a artistAlbumRow) musicCard {
+				return musicCard{ID: a.ID, Title: a.Title, Subtitle: dotted(yearText(a.Year), fmt.Sprintf("%d tracks", a.Count)), Art: artURL("album", a.ID, a.ArtPath)}
+			}),
+			Compilations: musicCards(comps, compilationCard),
+			Similar:      musicCards(similar, similarCard),
+		})
+		return
 	}
 
 	h.render(w, "music_artist.html", map[string]any{

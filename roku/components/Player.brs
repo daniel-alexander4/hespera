@@ -14,6 +14,7 @@ sub onPlay()
     report(false)
     m.tracks = m.top.play.tracks
     m.top.count = m.tracks.Count()
+    m.top.tracks = m.tracks
     m.failures = 0
     m.top.notice = ""
     startTrack(m.top.play.index)
@@ -127,6 +128,14 @@ sub onCommand()
         report(false)
         finish()
     end if
+end sub
+
+sub onJump()
+    if m.tracks.Count() = 0 then return
+    report(false)
+    m.failures = 0
+    m.top.notice = ""
+    startTrack(m.top.jump)
 end sub
 
 sub onSeekBy()

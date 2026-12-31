@@ -3,7 +3,15 @@ sub Main()
     m.checks = 0
     servers()
     playing()
-    pages()
+    front()
+    music()
+    artistAndAlbum()
+    search()
+    lists()
+    years()
+    scrolling()
+    small()
+    icons()
     print "checks " + m.checks.ToStr()
 end sub
 
@@ -60,6 +68,9 @@ sub playing()
     eq("album shuffle is ours", QueueFor("shufflealbum:7", "").shuffle, true)
     eq("artist", QueueFor("playartist:3", "5").path, "/music/queue?source=artist&artist=3&limit=500")
     eq("mix", QueueFor("mix:3", "").path, "/music/queue?source=mix&artist=3&limit=500")
+    eq("years", QueueFor("era:0:1970:1979", "5").path, "/music/queue?source=era&from=1970&to=1979&library=5&limit=500")
+    eq("years shuffled", QueueFor("era:1:1970:1979", "").path, "/music/queue?source=era&from=1970&to=1979&shuffle=1&limit=500")
+    eq("mix from a song", QueueFor("mixtrack:42", "").path, "/music/queue?source=mix&track=42&limit=500")
     eq("playlist", QueueFor("playlist:9", "").path, "/music/queue?source=playlist&playlist=9&limit=500")
     eq("a page is not a queue", QueueFor("album:7", ""), invalid)
 
@@ -78,46 +89,179 @@ sub playing()
     eq("shuffle keeps every song", mixed, many)
 end sub
 
-sub pages()
-    rows = HomeRows(sample("home"))
-    titles = []
-    for each r in rows
-        titles.Push(r.title)
+' Every action on a page, in the order the ring meets them.
+function actions(page as object) as object
+    out = []
+    for each line in page.lines
+        for each item in line.items
+            if item.action <> invalid then out.Push(item.action)
+        end for
     end for
-    eq("home rows", titles, ["Play", "Recently Played", "Recently Added", "Playlists", "Compilations", "More"])
-    eq("artist card", rows[1].cards[0], { action: "artist:1", title: "Test Artist", subtitle: "", art: "" })
-    eq("album card", rows[2].cards[0], { action: "album:1", title: "Test Album", subtitle: "Test Artist", art: "/art/album/1" })
-    eq("playlist card", rows[3].cards[0].action, "playlist:1")
-    eq("one library isn't offered", rows[5].cards.Count(), 1)
+    return out
+end function
+
+function titles(page as object) as object
+    out = []
+    for each line in page.lines
+        if line.items[0].kind = "text" and line.items[0].size = 21 then out.Push(line.items[0].text)
+    end for
+    return out
+end function
+
+function has(list as object, want as string) as boolean
+    for each x in list
+        if x = want then return true
+    end for
+    return false
+end function
+
+sub front()
+    page = HomePage(sample("front"), "0.96.0")
+    eq("home order", actions(page), ["menu", "version", "settings", "search", "home", "fullscreen", "shuffle:popular", "shuffle:all", "engage", "era:0", "era:1", "artist:1", "album:1", "soon:movies"])
+    eq("home titles", titles(page), ["Music Quick Play", "Recently Played", "Recently Added Albums", "Recently Added Movies"])
+    eq("home plays its library", page.library, "1")
+    eq("header place", [page.lines[0].y, page.lines[1].y, page.lines[2].y], [31, 121, 168])
+    film = page.lines.Peek().items[0]
+    eq("a film's card is tall", [film.w, film.picture, film.h], [192, 285, 331])
+
+    empty = { library: 0, era: { min: 0, max: 0 }, rows: [] }
+    eq("no library, no quick play", actions(HomePage(empty, "1")).Count(), 6)
+
+    for each key in Sections()
+        eq("section " + key + " has a way on", has(actions(SectionPage(key, sample("front"))), "music"), true)
+    end for
+    eq("section shows its own rows", titles(SectionPage("movies", sample("front"))).Peek(), "Recently Added Movies")
+    eq("section before the home page arrived", SectionPage("tv", invalid).lines.Count() > 2, true)
+    eq("menu", actions(MenuPage()), ["music", "section:tv", "section:movies", "section:photos", "section:books", "section:audiobooks", "section:podcasts", "section:noise", "section:free"])
+    eq("many", SoonTitle("Movies"), "Movies aren't in the TV app yet")
+    eq("one", SoonTitle("Fix artist match"), "Fix artist match isn't in the TV app yet")
+end sub
+
+sub music()
     home = sample("home")
+    page = MusicPage(home, "recent")
+    eq("music order", actions(page), ["tab:recent", "tab:artists", "tab:albums", "tab:compilations", "shuffle:all", "shuffle:popular", "engage", "era:0", "era:1", "playlist:1", "playlist:1", "artist:1", "album:1"])
+    eq("tabs place", page.lines[1].y, 109)
     home.libraries.Push({ id: 5, name: "Christmas", active: false })
-    home.playlists = []
-    rows = HomeRows(home)
-    eq("empty row left out", rows.Count(), 5)
-    eq("two libraries offered", rows[4].cards[1].action, "library:5")
-    eq("the one showing is marked", rows[4].cards[0].subtitle, "Showing now")
+    home.unmatched = 325
+    page = MusicPage(home, "recent")
+    eq("two libraries are tabs", [page.lines[1].items[0].look, page.lines[1].items[1].action], ["on", "library:5"])
+    eq("albums to match", page.lines[3].items[0].text, "325 albums need matching")
+    eq("plays the library showing", page.library, "1")
+    page = MusicPage(home, "artists", sample("artists"))
+    eq("artists", [actions(page).Peek(), page.lines.Peek().items[0].subtitle], ["artist:1", "2 tracks"])
+    page = MusicPage(home, "albums", sample("albums"))
+    eq("albums", page.lines.Peek().items.Count(), 2)
+    page = MusicPage(home, "compilations")
+    eq("compilations", actions(page).Peek(), "album:2")
+    page = MusicPage(home, "artists", { cards: [] })
+    eq("an empty list says so", page.lines.Peek().items[0].text, "Nothing here yet.")
+end sub
 
-    rows = ArtistRows(sample("artist"))
-    eq("artist albums", rows[1].cards[0].action, "album:1")
-    eq("artist compilations", rows[2].cards[0].action, "album:2")
-
-    page = sample("artists")
-    eq("artists page", [page.page, page.totalPages, page.cards[0].id, page.cards[0].title], [1, 1, 1, "Test Artist"])
-    page = sample("albums")
-    eq("albums page", [page.page, page.totalPages, page.cards.Count()], [1, 1, 2])
+sub artistAndAlbum()
+    artist = sample("artist")
+    eq("artist", actions(ArtistPage(artist)), ["playartist:1", "shuffleartist:1", "mix:1", "stub:Fix artist match", "stub:Artist image", "album:1", "album:2"])
+    artist.bio = "They play."
+    artist.art = "/art/artist/1"
+    artist.similar = [{ id: 0, title: "Elsewhere", subtitle: "", art: "https://x/y.jpg" }, { id: 4, title: "Here", subtitle: "In your library", art: "" }]
+    page = ArtistPage(artist)
+    eq("similar artists", [actions(page)[7], actions(page)[8]], ["stub:Elsewhere", "artist:4"])
+    eq("the picture has room", titles(page)[0] = "Albums" and page.lines[2].y >= 109 + 192, true)
+    artist.albums = []
+    eq("nothing to play", actions(ArtistPage(artist))[0], "stub:Fix artist match")
 
     album = sample("album")
-    lines = AlbumLines(album)
-    eq("album list", [lines[0].action, lines[1].action, lines[2].title, lines[2].action], ["playalbum:1", "shufflealbum:1", "1.  Test Song", "track:1:1"])
+    page = AlbumPage(album)
+    eq("album", [actions(page)[0], actions(page)[1], actions(page)[3], actions(page)[4], actions(page)[6]], ["playalbum:1", "shufflealbum:1", "artist:1", "track:1:1", "mixtrack:1"])
+    song = page.lines[2].items[1]
+    eq("a song's line", [song.number, song.text, song.context], ["1", "Test Song", ""])
     album.tracks[1].disc = 2
     album.tracks[1].artist = "Guest"
-    lines = AlbumLines(album)
-    eq("two discs", lines[2].title, "1-1.  Test Song")
-    eq("guest named", lines[3].title, "2-2.  Track 2  (Guest)")
+    page = AlbumPage(album)
+    eq("discs are named", [page.lines[2].items[0].text, page.lines[4].items[0].text], ["Disc 1", "Disc 2"])
+    eq("guest named", page.lines[5].items[1].context, "Guest")
+end sub
 
-    rows = SearchRows(sample("search"))
-    eq("search", [rows[0].cards[0].action, rows[1].cards[0].action, rows[2].cards[0].action], ["artist:1", "album:1", "track:1:1"])
-    eq("search picture", rows[2].cards[0].art, "/art/album/1")
-    eq("other media skipped", SearchAction("/movie/12"), "")
-    eq("another player link skipped", SearchAction("/music/player?source=mix&track=1"), "")
+sub search()
+    page = SearchPage("test", sample("search"))
+    eq("search", actions(page), ["typesearch", "back", "artist:1", "album:1", "track:1:1"])
+    eq("before a search", actions(SearchPage("", invalid)), ["typesearch", "back"])
+    eq("nothing found", SearchPage("zz", { sections: [] }).lines.Peek().items[0].text, "Nothing matches zz.")
+    eq("a film found", SearchAction("/movie/12"), "soon:movies")
+    eq("an episode found", SearchAction("/tv/player?file=3"), "soon:tv")
+    eq("anything else found", SearchAction("/music/player?source=mix&track=1"), "stub:That")
+end sub
+
+sub lists()
+    page = NewPage()
+    cards = []
+    for i = 1 to 10
+        cards.Push(Card("album:" + i.ToStr(), "A", "b", "", "album", 160))
+    end for
+    AddGrid(page, cards)
+    eq("seven across", [page.lines[0].items.Count(), page.lines[1].items.Count()], [7, 3])
+    second = page.lines[1].y
+    more = []
+    for i = 11 to 20
+        more.Push(Card("album:" + i.ToStr(), "A", "b", "", "album", 160))
+    end for
+    AddGrid(page, more)
+    eq("more cards finish the short line", [page.lines[1].items.Count(), page.lines[2].items.Count(), page.lines[1].y], [7, 6, second])
+    all = actions(page)
+    eq("none lost, none twice", [all.Count(), all[9], all[10], all[19]], [20, "album:10", "album:11", "album:20"])
+
+    q = QueuePage(sample("queue").tracks, 1)
+    eq("queue", actions(q), ["back", "jump:0", "jump:1"])
+    eq("the song playing", [q.lines[1].items[0].playing, q.lines[2].items[0].start], [false, true])
+end sub
+
+sub years()
+    eq("starts on the last ten", EraStart(1968, 2021), { begin: 2012, last: 2021 })
+    eq("a short library", EraStart(2018, 2021), { begin: 2018, last: 2021 })
+    span = { begin: 2012, last: 2021 }
+    eq("can't slide past the end", EraSlide(span, 1, 1968, 2021), span)
+    eq("slides", EraSlide(span, -1, 1968, 2021), { begin: 2011, last: 2020 })
+    eq("can't slide past the start", EraSlide({ begin: 1968, last: 1977 }, -1, 1968, 2021), { begin: 1968, last: 1977 })
+    eq("grows, inside the library", EraResize(span, 1, 1968, 2021), { begin: 2011, last: 2021 })
+    eq("shrinks", EraResize(span, -1, 1968, 2021), { begin: 2013, last: 2020 })
+    eq("never under a year", EraResize({ begin: 2000, last: 2001 }, -1, 1968, 2021), { begin: 2000, last: 2000 })
+    marks = EraMarks(1967, 2021, 550)
+    eq("even years on a long tape", [marks[0].x, marks.Count()], [10, 27])
+    eq("decades are numbered", [marks[1].label, marks[16].label, marks[2].label], ["70", "2000", ""])
+end sub
+
+sub scrolling()
+    line = { y: 1000, h: 236, lead: 80 }
+    eq("down just far enough", ScrollFor(line, 0, false, 5000), 540)
+    eq("already in sight", ScrollFor(line, 700, false, 5000), 700)
+    eq("up to the heading", ScrollFor(line, 1100, false, 5000), 920)
+    eq("the first line shows the top", ScrollFor(line, 500, true, 5000), 0)
+    eq("not past the end", ScrollFor(line, 0, false, 1240), 520)
+    eq("a short page stays", ScrollFor({ y: 300, h: 40, lead: 0 }, 0, false, 400), 0)
+end sub
+
+sub small()
+    eq("clock", [ClockText(0, 5, false), ClockText(12, 30, false), ClockText(15, 7, false), ClockText(15, 7, true)], ["12:05 AM", "12:30 PM", "3:07 PM", "15:07"])
+    eq("sky", [GradientAt(0), GradientAt(720), GradientAt(-40)], ["0x312E81FF", "0x0B1026FF", "0x312E81FF"])
+    eq("our letters", InOurFont("Motörhead – Ace"), true)
+    eq("the TV's letters", InOurFont("初音ミク"), false)
+end sub
+
+' Prints every icon the pages ask for; logic.test.js looks for the files.
+sub icons()
+    home = sample("home")
+    home.unmatched = 1
+    for each page in [HomePage(sample("front"), "1"), MusicPage(home, "recent"), ArtistPage(sample("artist")), AlbumPage(sample("album")), SearchPage("", invalid), SettingsPage(""), SectionPage("tv", sample("front")), MenuPage(), ControlsPage(), PlaylistMenuPage(), QueuePage(sample("queue").tracks, 0)]
+        for each line in page.lines
+            for each item in line.items
+                prefix = "i_"
+                if item.kind = "card" or item.kind = "picture" or item.kind = "transport" then prefix = "b_"
+                if item.icon <> invalid and item.icon <> "" then print "icon " + prefix + item.icon
+                if item.after <> invalid then print "icon i_" + item.after
+            end for
+        end for
+    end for
+    for each shape in ["tv", "movies", "books", "audiobooks", "album"]
+        print "icon b_" + Card("", "", "", "", shape, 192).icon
+    end for
 end sub

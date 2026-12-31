@@ -30,7 +30,7 @@ fi
 VERSION="$(cat "$HERE/../VERSION")"
 STAGE="$(mktemp -d)"
 trap 'rm -rf -- "$STAGE"' EXIT
-cp -R "$HERE/source" "$HERE/components" "$HERE/images" "$STAGE/"
+cp -R "$HERE/source" "$HERE/components" "$HERE/images" "$HERE/fonts" "$STAGE/"
 sed -e "s/^major_version=.*/major_version=$(echo "$VERSION" | cut -d. -f1)/" \
     -e "s/^minor_version=.*/minor_version=$(echo "$VERSION" | cut -d. -f2)/" \
     -e "s/^build_version=.*/build_version=$(echo "$VERSION" | cut -d. -f3)/" \

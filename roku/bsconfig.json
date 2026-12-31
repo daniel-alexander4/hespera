@@ -1,6 +1,6 @@
 {
   "rootDir": ".",
-  "files": ["manifest", "source/**/*.brs", "components/**/*.{brs,xml}", "images/**/*"],
+  "files": ["manifest", "source/**/*.brs", "components/**/*.{brs,xml}", "images/**/*", "fonts/**/*"],
   "createPackage": false,
   "copyToStaging": false,
   "stagingFolderPath": "/tmp/hespera-roku-check"

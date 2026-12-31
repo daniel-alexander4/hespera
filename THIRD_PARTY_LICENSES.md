@@ -67,7 +67,8 @@ the modules themselves.
 - **hls.js** (`web/static/hls.light.min.js`) — Apache License 2.0. © the hls.js authors (video-dev). The minified bundle carries no in-file header banner; its attribution is retained here.
 - **pdf.js** (`web/static/vendor/pdfjs/`, version in its `VERSION`) — Apache License 2.0. © Mozilla Foundation and the pdf.js contributors. Copied from Nib's vendored copy, which patches `pdf_viewer.mjs` and `pdf.worker.min.mjs` (each change marked "Nib (ADR-…)"); `NOTICE.md` there lists every file and its state. The two image decoders in `wasm/` (OpenJPEG and JBIG2) carry their own licences beside them.
 - **Catppuccin** palette (color values in `web/static/app.css`) — MIT License. © Catppuccin.
-- **Lucide** icons (inlined SVGs in `web/templates/partials_icons.html`) — ISC License. © Lucide Contributors.
+- **Noto Sans** (`roku/fonts/`, in the Roku app only) — SIL Open Font License 1.1. © Google. Full text in `roku/fonts/OFL.txt`.
+- **Lucide** icons (inlined SVGs in `web/templates/partials_icons.html`, and as pictures in `roku/images/`) — ISC License. © Lucide Contributors.
 
 ## Bundled data (non-module)
 

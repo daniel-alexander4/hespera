@@ -8,15 +8,24 @@
   </interface>
   <script type="text/brightscript" uri="MainScene.brs" />
   <script type="text/brightscript" uri="pkg:/source/logic.brs" />
+  <script type="text/brightscript" uri="pkg:/source/pages.brs" />
+  <script type="text/brightscript" uri="pkg:/source/draw.brs" />
   <children>
-    <Rectangle width="1280" height="720" color="0x11111BFF" />
+    <Poster width="1280" height="720" uri="pkg:/images/bg.png" />
     <Group id="pages" />
-    <Label id="loading" translation="[860,40]" width="360" horizAlign="right" color="0xF9E2AFFF" font="font:SmallSystemFont" />
-    <Group id="nowBar" translation="[0,664]" visible="false">
-      <Rectangle width="1280" height="56" color="0x181825FF" />
-      <Label id="nowText" translation="[60,0]" width="820" height="56" vertAlign="center" color="0xCDD6F4FF" font="font:SmallSystemFont" />
-      <Label translation="[900,0]" width="320" height="56" horizAlign="right" vertAlign="center" text="Press * for the player" color="0xBAC2DEFF" font="font:SmallSystemFont" />
+    <!-- What is playing, on every page but the player. * opens it. -->
+    <Group id="nowBar" translation="[864,634]" visible="false" />
+    <Group id="drawer" visible="false">
+      <Rectangle width="1280" height="720" color="0x0000008C" />
+      <PageView id="menu" />
+      <Animation id="open" duration="0.18" easeFunction="outQuad">
+        <Vector2DFieldInterpolator key="[0,1]" keyValue="[[-458,0],[0,0]]" fieldToInterp="menu.translation" />
+      </Animation>
     </Group>
+    <Rectangle id="loading" width="1" height="3" color="0xFAB387FF" visible="false" />
+    <Animation id="run" duration="6" easeFunction="outCubic">
+      <FloatFieldInterpolator key="[0,1]" keyValue="[60,1240]" fieldToInterp="loading.width" />
+    </Animation>
     <Player id="player" />
   </children>
 </component>

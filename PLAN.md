@@ -4,7 +4,10 @@
 Dan asked for music ahead of video. What exists: `roku/` (the app, its installer
 and tests; rules in `roku/CLAUDE.md`), Accept-JSON on `/music`, `/music/albums`,
 `/music/artist/{id}` and `/music/album/{id}` (`internal/web/music_json.go`), and
-`mime` + `&limit=` on `/music/queue`. That is P03's skeleton and install
+`mime` + `&limit=` on `/music/queue`. Since v0.96.0 the app has the full app's
+look, with every section there and only music working (Dan, 2026-12-31), so a
+later phase fills in a page that already exists; `/` answers JSON too
+(`home_json.go`). That is P03's skeleton and install
 pipeline, the Music half of P01.S05 and P06, and D2, D3, D10, D12 and D13 as
 written. Not built: D9's discovery (the address comes from the installer or is
 typed), everything about video, photos, audiobooks and podcasts.

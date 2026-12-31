@@ -665,9 +665,11 @@ it somewhere is not a way to make the server fetch anything.
 
 ### On a Roku TV
 
-Hespera has a small Roku app for music: browse artists, albums and playlists,
-search, shuffle, and keep the music going while you look around. It isn't in the
-Roku store, so you install it from this repository over your network.
+Hespera has a Roku app that looks like Hespera does on a TV, with the same home
+page, menu and player. For now only music works in it: browse artists, albums and
+playlists, search, shuffle, and keep the music going while you look around. The
+other sections are there and say they aren't ready yet. It isn't in the Roku
+store, so you install it from this repository over your network.
 
 1. On the Roku remote press **Home three times, Up twice, Right, Left, Right,
    Left, Right**. Turn on the installer, pick a password, and let the TV restart.
@@ -684,7 +686,7 @@ Roku store, so you install it from this repository over your network.
 
 On the remote, **\*** opens the player from any page, Play/Pause works anywhere,
 and Rewind/Fast Forward move 15 seconds. The server's address can be changed on
-the TV under **More**. Volume leveling and the equalizer don't work there, since
+the TV under **Settings**. Volume leveling and the equalizer don't work there, since
 a Roku gives an app no control over the sound. Shuffle plays up to 500 songs.
 Leaving the app stops the music.
 

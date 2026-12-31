@@ -59,7 +59,7 @@ test('a success is a success, and the zip is what the TV needs', async () => {
   assert.match(r.seen.auth, /username="rokudev"/);
   assert.match(r.seen.body.toString('latin1'), /name="mysubmit"\r\n\r\nInstall/);
   const names = execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8' }).split('\n');
-  for (const want of ['manifest', 'server.txt', 'source/main.brs', 'components/MainScene.xml', 'images/icon_hd.png']) {
+  for (const want of ['manifest', 'server.txt', 'source/main.brs', 'components/MainScene.xml', 'images/icon_hd.png', 'images/ring.9.png', 'fonts/NotoSans-Bold.ttf', 'fonts/OFL.txt']) {
     assert.ok(names.includes(want), want + ' is missing from the top of the zip');
   }
   assert.ok(!names.some((n) => /test|node_modules|package/.test(n)), 'development files in the zip');

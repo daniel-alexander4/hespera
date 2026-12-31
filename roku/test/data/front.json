@@ -1,0 +1,51 @@
+{
+  "library": 1,
+  "era": {
+    "min": 2001,
+    "max": 2024
+  },
+  "rows": [
+    {
+      "title": "Recently Played",
+      "cards": [
+        {
+          "title": "Test Artist",
+          "subtitle": "",
+          "art": "",
+          "open": "artist:1",
+          "poster": false,
+          "progress": 0,
+          "pills": []
+        }
+      ]
+    },
+    {
+      "title": "Recently Added Albums",
+      "cards": [
+        {
+          "title": "Test Album",
+          "subtitle": "Test Artist · 2024",
+          "art": "/art/album/1",
+          "open": "album:1",
+          "poster": false,
+          "progress": 0,
+          "pills": []
+        }
+      ]
+    },
+    {
+      "title": "Recently Added Movies",
+      "cards": [
+        {
+          "title": "Unknown Movie (TMDB 603)",
+          "subtitle": "",
+          "art": "/art/movie/poster/603",
+          "open": "movies",
+          "poster": true,
+          "progress": 0,
+          "pills": []
+        }
+      ]
+    }
+  ]
+}

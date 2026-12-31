@@ -1,8 +1,20 @@
 sub init()
-    m.commands = ["prev", "toggle", "next"]
-    m.at = 1
-    m.buttons = m.top.findNode("buttons")
-    paint()
+    m.controls = m.top.findNode("controls")
+    m.over = m.top.findNode("over")
+    m.shade = m.top.findNode("shade")
+    m.idle = m.top.findNode("idle")
+    column = m.top.findNode("words")
+    m.title = AddText(column, "", 62, true, "text", 0, 0, 768, 0)
+    m.title.wrap = true
+    m.title.maxLines = 2
+    m.artist = AddText(column, "", 37, false, "text", 0, 0, 768, 0)
+    m.album = AddText(column, "", 24, false, "muted", 0, 0, 768, 0)
+    m.notice = AddText(column, "", 18, false, "warn", 0, 0, 768, 0)
+    m.panel = invalid
+    m.controls.data = { page: ControlsPage(), server: "" }
+    m.controls.observeField("action", "onAction")
+    m.controls.observeField("touched", "wake")
+    m.idle.observeField("fire", "doze")
 end sub
 
 sub onPlayer()
@@ -18,69 +30,140 @@ sub onPlayer()
     onNotice()
 end sub
 
+sub say(label as object, text as string, size as integer, bold as boolean)
+    label.font = FontFor(size, bold, text)
+    label.text = text
+end sub
+
 sub onTrack()
     player = m.top.player
     track = player.track
     if track = invalid then return
-    m.top.findNode("title").text = track.title
-    m.top.findNode("artist").text = track.artist
-    m.top.findNode("album").text = track.album
-    m.top.findNode("place").text = (player.index + 1).ToStr() + " of " + player.count.ToStr()
-    m.top.findNode("art").uri = player.server + "/art/album/" + track.albumId.ToStr()
+    say(m.title, track.title, 62, true)
+    say(m.artist, track.artist, 37, false)
+    say(m.album, track.album, 24, false)
+    cover = m.top.findNode("cover")
+    cover.removeChildrenIndex(cover.getChildCount(), 0)
+    spot = DrawItem(cover, { kind: "picture", art: "/art/album/" + track.albumId.ToStr(), icon: "disc", w: 408, h: 403 }, 0, player.server)
+    spot.corners.blendColor = GradientAt(54)
+    if m.panel <> invalid and m.showing = "queue" then openQueue()
 end sub
 
 sub onStatus()
     status = m.top.player.status
-    word = "Pause"
-    if status = "paused" or status = "stopped" then word = "Play"
-    m.top.findNode("toggle").text = word
+    icon = "pause"
+    if status = "paused" or status = "stopped" then icon = "play"
+    m.controls.callFunc("change", { name: "toggle", icon: icon })
+    wake()
 end sub
 
 sub onTime()
     player = m.top.player
-    width = 0
     text = FormatTime(player.position)
+    part = 0
     if player.duration > 0
-        width = 620 * player.position / player.duration
-        if width > 620 then width = 620
+        part = player.position / player.duration
         text = text + " / " + FormatTime(player.duration)
+    else
+        text = text + " / " + Chr(8211) + ":" + Chr(8211) + Chr(8211)
     end if
-    m.top.findNode("bar").width = width
-    m.top.findNode("time").text = text
+    m.controls.callFunc("seekTo", part)
+    m.controls.callFunc("change", { name: "time", text: text })
 end sub
 
 sub onNotice()
-    m.top.findNode("notice").text = m.top.player.notice
+    say(m.notice, m.top.player.notice, 18, false)
 end sub
 
-sub paint()
-    for i = 0 to 2
-        button = m.buttons.getChild(i)
-        if i = m.at
-            button.color = "0xCDD6F4FF"
-            button.getChild(0).color = "0x11111BFF"
+' --- The buttons leave the screen while a song just plays ---
+
+sub wake()
+    if m.controls.asleep
+        m.controls.asleep = false
+        slide(720, 569, 0, 1)
+    end if
+    m.idle.control = "stop"
+    m.idle.control = "start"
+end sub
+
+sub doze()
+    if m.controls.asleep or m.panel <> invalid or m.top.player.status <> "playing" then return
+    m.controls.asleep = true
+    slide(569, 720, 1, 0)
+end sub
+
+sub slide(a as integer, b as integer, c as float, d as float)
+    m.top.findNode("bars").keyValue = [[0, a], [0, b]]
+    m.top.findNode("fade").keyValue = [c, d]
+    m.top.findNode("slide").control = "start"
+end sub
+
+' --- Buttons ---
+
+sub onAction(event as object)
+    action = event.getData()
+    parts = action.Split(":")
+    player = m.top.player
+    if parts[0] = "player"
+        if parts[1] = "back"
+            player.seekBy = -10
+        else if parts[1] = "forward"
+            player.seekBy = 10
         else
-            button.color = "0x313244FF"
-            button.getChild(0).color = "0xCDD6F4FF"
+            player.command = parts[1]
         end if
-    end for
+    else if parts[0] = "seek"
+        player.seekBy = parts[1].ToInt()
+    else if action = "playlistmenu"
+        openPanel(PlaylistMenuPage(), "menu")
+    else if action = "showqueue"
+        openQueue()
+    else if parts[0] = "jump"
+        player.jump = parts[1].ToInt()
+    else if action = "back"
+        closePanel()
+    else
+        if parts[0] = "music" then closePanel()
+        m.top.action = action
+    end if
+end sub
+
+sub openQueue()
+    openPanel(QueuePage(m.top.player.tracks, m.top.player.index), "queue")
+end sub
+
+sub openPanel(page as object, showing as string)
+    m.over.removeChildrenIndex(m.over.getChildCount(), 0)
+    m.showing = showing
+    m.shade.visible = showing = "queue"
+    m.panel = m.over.CreateChild("PageView")
+    m.panel.data = { page: page, server: "" }
+    m.panel.observeField("action", "onAction")
+    if m.top.isInFocusChain() then m.panel.callFunc("takeFocus")
+end sub
+
+sub closePanel()
+    if m.panel = invalid then return
+    m.over.removeChildrenIndex(m.over.getChildCount(), 0)
+    m.panel = invalid
+    m.shade.visible = false
+    m.controls.callFunc("takeFocus")
+    wake()
+end sub
+
+sub takeFocus(_unused = invalid as dynamic)
+    if m.panel <> invalid
+        m.panel.callFunc("takeFocus")
+    else
+        m.controls.callFunc("takeFocus")
+    end if
+    wake()
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    if not press then return false
-    if key = "left" and m.at > 0
-        m.at = m.at - 1
-    else if key = "right" and m.at < 2
-        m.at = m.at + 1
-    else if key = "OK"
-        m.top.player.command = m.commands[m.at]
-    else
-        return false
+    if press and key = "back" and m.panel <> invalid
+        closePanel()
+        return true
     end if
-    paint()
-    return true
+    return false
 end function
-
-sub takeFocus(_unused = invalid as dynamic)
-    m.top.setFocus(true)
-end sub
