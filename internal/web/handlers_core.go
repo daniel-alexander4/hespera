@@ -2,7 +2,9 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"sort"
@@ -219,21 +221,47 @@ func jsonError(w http.ResponseWriter, msg string, code int) {
 }
 
 func httpError(w http.ResponseWriter, code int, msg string, logMsg string, attrs ...any) {
-	if code >= 500 {
-		slog.Error(logMsg, attrs...)
-	} else {
-		slog.Warn(logMsg, attrs...)
-	}
+	logFailure(w, code, logMsg, attrs)
 	http.Error(w, msg, code)
 }
 
 func jsonErr(w http.ResponseWriter, code int, msg string, logMsg string, attrs ...any) {
-	if code >= 500 {
-		slog.Error(logMsg, attrs...)
-	} else {
-		slog.Warn(logMsg, attrs...)
-	}
+	logFailure(w, code, logMsg, attrs)
 	jsonError(w, msg, code)
+}
+
+// logFailure logs a failed request: ERROR for the server's own failures, WARN
+// for the rest. A request that failed only because its client left is neither,
+// and is logged at Debug — both must hold, the client gone and the error a
+// cancellation, so a real failure still shows when the client left as well.
+func logFailure(w http.ResponseWriter, code int, logMsg string, attrs []any) {
+	level := slog.LevelWarn
+	if code >= 500 {
+		level = slog.LevelError
+	}
+	if g, ok := w.(interface{ clientGone() bool }); ok && g.clientGone() && onlyCanceled(attrs) {
+		level = slog.LevelDebug
+		attrs = append(attrs[:len(attrs):len(attrs)], "client_gone", true)
+	}
+	slog.Log(context.Background(), level, logMsg, attrs...)
+}
+
+// onlyCanceled reports whether the errors among attrs are all what a canceled
+// context turns a call into: context.Canceled, or what committing a transaction
+// it already rolled back answers.
+func onlyCanceled(attrs []any) bool {
+	found := false
+	for _, a := range attrs {
+		err, ok := a.(error)
+		if !ok {
+			continue
+		}
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, sql.ErrTxDone) {
+			return false
+		}
+		found = true
+	}
+	return found
 }
 
 func requestWantsJSON(r *http.Request) bool {
