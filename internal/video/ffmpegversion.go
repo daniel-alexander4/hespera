@@ -34,6 +34,26 @@ var ffmpegVersionRe = regexp.MustCompile(`(?m)^ffmpeg version (\S+)`)
 // numberRe grabs the leading numeric X.Y[.Z] from a messy version token.
 var numberRe = regexp.MustCompile(`(\d+)\.(\d+)(?:\.(\d+))?`)
 
+// HEICMinMajor is the first ffmpeg that opens HEIC pictures; before it every
+// one fails with "moov atom not found" (measured on 6.1.1).
+const HEICMinMajor = 7
+
+// TooOldForHEIC reports whether the ffmpeg with this version token can't open
+// HEIC. A token with no number (a git snapshot) counts as new.
+func TooOldForHEIC(token string) bool {
+	major := majorOf(token)
+	return major > 0 && major < HEICMinMajor
+}
+
+// PlainVersion is the X.Y[.Z] in a version token ("6.1.1-3ubuntu5" → "6.1.1"),
+// the token itself when it has none.
+func PlainVersion(token string) string {
+	if m := numberRe.FindString(token); m != "" {
+		return m
+	}
+	return token
+}
+
 func parseFFmpegVersion(out string) string {
 	m := ffmpegVersionRe.FindStringSubmatch(out)
 	if len(m) < 2 {

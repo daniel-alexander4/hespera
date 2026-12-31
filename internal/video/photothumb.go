@@ -33,6 +33,9 @@ func PhotoThumb(ctx context.Context, src, dst string, maxDim, orientation int, i
 	}
 	defer release()
 
+	if !isVideo && isHEIF(src) {
+		return heifThumbOnce(ctx, src, dst, maxDim)
+	}
 	lead := 0.0
 	if isVideo {
 		lead = 1 // skip a camcorder's black lead-in frame
@@ -90,21 +93,25 @@ func photoThumbOnce(ctx context.Context, src, dst string, maxDim, orientation in
 	if !isVideo {
 		vf = append(vf, orientationFilters(orientation)...)
 	}
-	vf = append(vf, fmt.Sprintf("scale=w=%d:h=%d:force_original_aspect_ratio=decrease", maxDim, maxDim))
+	vf = append(vf, thumbScale(maxDim))
 
-	args := []string{"-hide_banner", "-loglevel", "error", "-y"}
+	var args []string
 	if seekSec > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(seekSec, 'f', 3, 64)) // input-side fast seek (keyframe-accurate)
 	}
-	args = append(args,
-		"-i", src,
-		"-map", "0:V:0", "-an", "-sn",
-		"-frames:v", "1",
-		"-vf", strings.Join(vf, ","),
-		"-f", "webp", "-quality", "82",
-	)
+	return runThumb(ctx, dst, append(args, "-i", src, "-map", "0:V:0", "-vf", strings.Join(vf, ",")))
+}
+
+func thumbScale(maxDim int) string {
+	return fmt.Sprintf("scale=w=%d:h=%d:force_original_aspect_ratio=decrease", maxDim, maxDim)
+}
+
+// runThumb writes the one frame picked by args (input, mapping, filters) to
+// dst as webp, through a temp file.
+func runThumb(ctx context.Context, dst string, pick []string) error {
 	tmp := dst + ".tmp"
-	args = append(args, tmp)
+	args := append([]string{"-hide_banner", "-loglevel", "error", "-y"}, pick...)
+	args = append(args, "-an", "-sn", "-frames:v", "1", "-f", "webp", "-quality", "82", tmp)
 
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
 	if out, err := cmd.CombinedOutput(); err != nil {
