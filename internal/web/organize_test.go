@@ -612,3 +612,58 @@ func TestOrganizeKeepList(t *testing.T) {
 		t.Errorf("other file = %s", got)
 	}
 }
+
+// A match made by title alone can be the wrong film or show; when the file's
+// own year says so, it keeps its name. A year either side is not a
+// disagreement, and a match the user picked is not doubted.
+func TestOrganizeKeepsANameWhoseYearDisagrees(t *testing.T) {
+	h := newOpenMediaHandler(t)
+	ctx := context.Background()
+	movies, mroot := ownLibrary(t, h, "movies", "movies")
+	tv, troot := ownLibrary(t, h, "tv", "tv")
+	cache(t, h, "movie_metadata_cache", "movie:1", `{"title":"The Meaning of Life","release_date":"2009-01-01"}`)
+	cache(t, h, "tv_series_metadata_cache", "show:7", `{"name":"One Piece","first_air_date":"1999-10-20"}`)
+	want := map[string]string{}
+	film := func(name string, year int, source, skip string) {
+		p := filepath.Join(mroot, name)
+		writeFile(t, p, "x")
+		insertID(t, h, "INSERT INTO movie_files (library_id, abs_path, tmdb_id, match_status, year, match_source) VALUES (?, ?, 1, 'matched', ?, ?)", movies, p, year, source)
+		want[p] = skip
+	}
+	// Each in a folder of its own, so no two want one name.
+	film("a/x.1983.mkv", 1983, "tmdb", skipYear)
+	film("b/x.2011.mkv", 2011, "tmdb", skipYear)
+	film("near/x.2010.mkv", 2010, "tmdb", "")
+	film("unknown/x.mkv", 0, "tmdb", "")
+	film("picked/x.1983.mkv", 1983, "manual", "")
+	episode := func(name, method, skip string) {
+		p := filepath.Join(troot, name)
+		writeFile(t, p, "x")
+		id := insertID(t, h, "INSERT INTO tv_series_files (library_id, abs_path) VALUES (?, ?)", tv, p)
+		insertID(t, h, `INSERT INTO tv_series_identities (file_id, status, provider, series_id, season_number, episode_numbers_csv, match_method)
+VALUES (?, 'matched', 'tmdb', '7', 1, ?, ?)`, id, itoa(id), method)
+		want[p] = skip
+	}
+	episode("One Piece (2023)/One.Piece.S01E01.mkv", "sxe", skipYear)
+	episode("One Piece/One.Piece.S01E02.mkv", "sxe", "")
+	episode("One Piece (2022)/One.Piece.S01E03.mkv", "manual", "")
+	for _, lib := range []int64{movies, tv} {
+		p, err := h.planOrganize(ctx, lib, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range p.Items {
+			skip := it.Skip
+			if skip == skipCollision || skip == skipExists {
+				skip = "" // the films share one name; only the year is asked about
+			}
+			if skip != want[it.From] {
+				t.Errorf("%s: skip %q, want %q", it.From, it.Skip, want[it.From])
+			}
+			delete(want, it.From)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("never planned: %v", want)
+	}
+}

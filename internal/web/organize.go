@@ -33,6 +33,7 @@ import (
 	"hespera/internal/music"
 	"hespera/internal/organize"
 	"hespera/internal/scan"
+	"hespera/internal/tvscan"
 )
 
 const (
@@ -56,8 +57,18 @@ const (
 	skipExists    = "name already taken"
 	skipNumbering = "seasons don't match TMDB's"
 	skipEpisode   = "episode not in TMDB's list"
+	skipYear      = "year doesn't match TMDB's"
 	skipKept      = "kept by request"
 )
+
+// yearsDisagree reports that a file's own name gives a year TMDB's title is
+// more than a year away from: a match made by title alone (Monty Python's The
+// Meaning of Life, 1983, matched to a 2009 film), whose name would be wrong. A
+// year either side is a festival date or another country's release. Only a match
+// Hespera made is doubted, never one the user picked.
+func yearsDisagree(own, tmdb int, picked bool) bool {
+	return !picked && own > 0 && tmdb > 0 && (own-tmdb > 1 || tmdb-own > 1)
+}
 
 // organizeTables are the tables a library type's files live in.
 var organizeTables = map[string]string{"music": "music_tracks", "tv": "tv_series_files", "movies": "movie_files"}
@@ -218,7 +229,7 @@ func (h *Handler) planTV(ctx context.Context, p *orgPlan, minID int64) error {
 	rows, err := h.db.QueryContext(ctx, `
 SELECT f.id, f.abs_path, f.mtime_unix, f.file_size_bytes, f.is_extra,
        COALESCE(i.status,''), COALESCE(i.provider,''), COALESCE(i.series_id,''),
-       COALESCE(i.season_number,-1), COALESCE(i.episode_numbers_csv,'')
+       COALESCE(i.season_number,-1), COALESCE(i.episode_numbers_csv,''), COALESCE(i.match_method,'')
 FROM tv_series_files f LEFT JOIN tv_series_identities i ON i.file_id = f.id
 WHERE f.library_id = ? ORDER BY f.id`, p.LibraryID)
 	if err != nil {
@@ -229,13 +240,13 @@ WHERE f.library_id = ? ORDER BY f.id`, p.LibraryID)
 		extra                    bool
 		status, provider, series string
 		season                   int
-		csv                      string
+		csv, method              string
 	}
 	var list []tvRow
 	for rows.Next() {
 		var r tvRow
 		if err := rows.Scan(&r.it.RowID, &r.it.From, &r.it.mtime, &r.it.size, &r.extra,
-			&r.status, &r.provider, &r.series, &r.season, &r.csv); err != nil {
+			&r.status, &r.provider, &r.series, &r.season, &r.csv, &r.method); err != nil {
 			rows.Close()
 			return err
 		}
@@ -305,6 +316,8 @@ WHERE f.library_id = ? ORDER BY f.id`, p.LibraryID)
 			it.Skip = skipNoDetails
 		case s.renumber:
 			it.Skip = skipNumbering
+		case yearsDisagree(showFolderYear(it.From), s.year, r.method == "manual"):
+			it.Skip = skipYear
 		case len(s.listed) > 0 && !s.listed[r.season]:
 			it.Skip = skipEpisode
 		default:
@@ -327,6 +340,14 @@ WHERE f.library_id = ? ORDER BY f.id`, p.LibraryID)
 	return nil
 }
 
+// showFolderYear is the year in the name of the show's folder, 0 when it has none.
+func showFolderYear(path string) int {
+	if id := tvscan.IdentifyFile(path); id != nil {
+		return id.Year
+	}
+	return 0
+}
+
 func parseEpisodeCSV(csv string) []int {
 	var out []int
 	for _, s := range strings.Split(csv, ",") {
@@ -339,7 +360,7 @@ func parseEpisodeCSV(csv string) []int {
 
 func (h *Handler) planMovies(ctx context.Context, p *orgPlan, minID int64) error {
 	rows, err := h.db.QueryContext(ctx, `
-SELECT id, abs_path, mtime_unix, file_size_bytes, is_extra, tmdb_id, match_status
+SELECT id, abs_path, mtime_unix, file_size_bytes, is_extra, tmdb_id, match_status, year, match_source
 FROM movie_files WHERE library_id = ? ORDER BY id`, p.LibraryID)
 	if err != nil {
 		return err
@@ -349,12 +370,14 @@ FROM movie_files WHERE library_id = ? ORDER BY id`, p.LibraryID)
 		extra  bool
 		tmdbID int
 		status string
+		year   int
+		source string
 	}
 	var list []movieRow
 	var ids []int
 	for rows.Next() {
 		var r movieRow
-		if err := rows.Scan(&r.it.RowID, &r.it.From, &r.it.mtime, &r.it.size, &r.extra, &r.tmdbID, &r.status); err != nil {
+		if err := rows.Scan(&r.it.RowID, &r.it.From, &r.it.mtime, &r.it.size, &r.extra, &r.tmdbID, &r.status, &r.year, &r.source); err != nil {
 			rows.Close()
 			return err
 		}
@@ -392,6 +415,7 @@ FROM movie_files WHERE library_id = ? ORDER BY id`, p.LibraryID)
 			continue
 		}
 		it := r.it
+		year, _ := strconv.Atoi(meta[r.tmdbID].year)
 		switch {
 		case r.extra:
 			it.Skip = skipExtra
@@ -399,12 +423,13 @@ FROM movie_files WHERE library_id = ? ORDER BY id`, p.LibraryID)
 			it.Skip = skipUnmatched
 		case meta[r.tmdbID].title == "":
 			it.Skip = skipNoDetails
+		case yearsDisagree(r.year, year, r.source == "manual" || r.source == "catalog"):
+			it.Skip = skipYear
 		default:
 			base := filepath.Dir(it.From)
 			for base != p.Root && underDir(base, p.Root) && len(films[base]) <= 1 {
 				base = filepath.Dir(base)
 			}
-			year, _ := strconv.Atoi(meta[r.tmdbID].year)
 			it.To = filepath.Join(base, filepath.FromSlash(organize.Movie(meta[r.tmdbID].title, year, filepath.Ext(it.From))))
 		}
 		p.Items = append(p.Items, it)
