@@ -222,6 +222,10 @@ type Handler struct {
 	// crashed, or a mode the TV can't show, must still be undone.
 	displayMu      sync.Mutex
 	displayPending *displayPending
+
+	// defaultMediaRoot is the media folder without the saved override: what a
+	// cleared one goes back to at the next start.
+	defaultMediaRoot string
 }
 
 func New(d Deps) (*Handler, error) {
@@ -229,6 +233,7 @@ func New(d Deps) (*Handler, error) {
 	// env/default config, once here at construction. Every MediaRoot reader
 	// (scanners + stream handlers) is built from this config, so this is the single
 	// override point — no call site reads it from app_settings.
+	defaultMediaRoot := d.Cfg.MediaRoot
 	d.Cfg = resolveEffectiveConfig(d.Cfg, d.DB)
 
 	// Assets are embedded (see ../../embed.go), so the binary is self-contained
@@ -383,6 +388,9 @@ func New(d Deps) (*Handler, error) {
 		startedAt: time.Now().UTC(),
 		quit:      d.Quit,
 		appMode:   d.AppMode,
+
+		defaultMediaRoot: defaultMediaRoot,
+
 		tmdbValidate: func(ctx context.Context, key string) (bool, error) {
 			return tmdb.NewClient(key).ValidateKey(ctx)
 		},
@@ -511,6 +519,11 @@ func (h *Handler) shutdown(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) render(w http.ResponseWriter, page string, data any) {
+	h.renderStatus(w, http.StatusOK, page, data)
+}
+
+// renderStatus is render with its status code: a refused form shown again.
+func (h *Handler) renderStatus(w http.ResponseWriter, status int, page string, data any) {
 	t, ok := h.tpls[page]
 	if !ok {
 		slog.Error("template not found", "page", page)
@@ -529,6 +542,7 @@ func (h *Handler) render(w http.ResponseWriter, page string, data any) {
 	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
 	w.Header().Set("Pragma", "no-cache")
 	w.Header().Set("Expires", "0")
+	w.WriteHeader(status)
 	_, _ = w.Write(buf.Bytes())
 }
 

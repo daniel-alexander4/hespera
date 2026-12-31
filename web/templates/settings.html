@@ -25,13 +25,14 @@
   <div class="settings-card-body">
 
   {{if .MediaRootInvalid}}<p class="form-help">That path isn't an absolute, existing folder — not saved.</p>{{end}}
-  {{if eq .Saved "mediaroot"}}<p class="form-help">Media folder saved — restart Hespera to apply.</p>{{end}}
+  {{if and (eq .Saved "mediaroot") (not .MediaRoot.Next)}}<p class="form-help">Media folder saved.</p>{{end}}
+  {{template "media-root-pending" .MediaRoot}}
 
   <form method="post" action="/libraries/media-root" class="form-card">
     <div class="form-group">
       <label for="media_root">Media folder</label>
-      <small class="form-help">Libraries live under this folder. Currently: <code>{{.MediaRoot}}</code></small>
-      <input type="text" id="media_root" name="media_root" class="input" value="{{.MediaRoot}}" placeholder="/absolute/path/to/media" />
+      <small class="form-help">Every library has to be inside this folder. In use now: <code>{{.MediaRoot.Current}}</code></small>
+      <input type="text" id="media_root" name="media_root" class="input" value="{{.MediaRoot.Field}}" placeholder="/absolute/path/to/media" />
       <small class="form-help">An absolute path to an existing folder. Submit blank to revert to the default. <strong>Applies after you restart Hespera.</strong></small>
     </div>
     <div class="form-actions">

@@ -3,30 +3,37 @@
   <h1>Add Library</h1>
 </div>
 
+{{template "media-root-pending" .MediaRoot}}
+
 <form method="post" action="/libraries/new" class="form-card">
   <div class="form-group">
     <label for="name">Name</label>
-    <input type="text" id="name" name="name" class="input" required placeholder="My Music" />
+    <input type="text" id="name" name="name" class="input" required placeholder="My Music" value="{{.Name}}" />
   </div>
 
   <div class="form-group">
     <label for="type">Type</label>
     <select id="type" name="type" class="input" required>
-      <option value="music">Music</option>
-      <option value="tv">TV Shows</option>
-      <option value="movies">Movies</option>
-      <option value="home_media">Home Media</option>
-      <option value="books">Books</option>
-      <option value="audiobooks">Audiobooks</option>
+      <option value="music"{{if eq .Type "music"}} selected{{end}}>Music</option>
+      <option value="tv"{{if eq .Type "tv"}} selected{{end}}>TV Shows</option>
+      <option value="movies"{{if eq .Type "movies"}} selected{{end}}>Movies</option>
+      <option value="home_media"{{if eq .Type "home_media"}} selected{{end}}>Home Media</option>
+      <option value="books"{{if eq .Type "books"}} selected{{end}}>Books</option>
+      <option value="audiobooks"{{if eq .Type "audiobooks"}} selected{{end}}>Audiobooks</option>
     </select>
   </div>
 
   <div class="form-group">
     <label for="root_path">Root Path</label>
-    <input type="text" id="root_path" name="root_path" class="input" required placeholder="{{.MediaRoot}}/music" />
-    <small class="form-help">Must be under <code>{{.MediaRoot}}</code></small>
+    <input type="text" id="root_path" name="root_path" class="input" required placeholder="{{.MediaRoot.Current}}/music" value="{{.RootPath}}"{{if .Outside}} aria-invalid="true" aria-describedby="root_path_error"{{end}} />
+    {{if .Outside}}
+    <p class="form-error" role="alert" id="root_path_error"><code>{{.RootPath}}</code> isn't inside your media folder, <code>{{.MediaRoot.Current}}</code>. {{if .NeedsRestart}}Restart Hespera first, then add it.{{else}}To use it, <a href="/settings?open=libraries">change the media folder</a> to one that holds all your libraries, then restart Hespera.{{end}}</p>
+    {{else}}
+    <small class="form-help">Has to be inside your media folder, <code>{{.MediaRoot.Current}}</code>. Media somewhere else, like a second drive? <a href="/settings?open=libraries">Change the media folder</a> first.</small>
+    {{end}}
   </div>
 
+  {{if and .Refused (not .Outside)}}<p class="form-error" role="alert">Fill in a name, a type and a folder.</p>{{end}}
   <div class="form-actions">
     <button type="submit" class="btn btn-primary">Create Library</button>
     <a href="/settings?open=libraries" class="btn">Cancel</a>

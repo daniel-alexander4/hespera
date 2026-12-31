@@ -8,3 +8,13 @@
   {{end}}
 </nav>
 {{end}}{{end}}
+
+{{/* A media folder saved but not in force yet (web.mediaRootState), on Settings
+     → Libraries, Add Library and home's first steps. */}}
+{{define "media-root-pending"}}
+{{if .Next}}
+<p class="media-root-note" role="status"><strong>Restart Hespera to use <code>{{.Next}}</code> as the media folder.</strong>{{if .AppMode}} Close this window, then open Hespera again.{{end}}{{with .Outside}} {{if eq (len .) 1}}This library is outside it and will stop working{{else}}These libraries are outside it and will stop working{{end}}: {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}.{{end}}</p>
+{{else if .Unusable}}
+<p class="media-root-note" role="status">The saved media folder <code>{{.Unusable}}</code> can't be opened, so Hespera is using <code>{{.Current}}</code>.</p>
+{{end}}
+{{end}}

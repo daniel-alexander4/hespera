@@ -688,6 +688,15 @@ html[data-scale="tv"] .breadcrumb { display: none; }
   margin-top: 0.25rem;
 }
 
+/* A saved media folder that waits for a restart (media-root-pending). */
+.media-root-note {
+  margin: 1rem 0;
+  padding: 0.6rem 0.8rem;
+  border-left: 0.2rem solid var(--badge-warn-fg);
+  border-radius: 0.3rem;
+  background: var(--surface-card);
+}
+
 /* Paginated browse-list controls (partials_pagination.html). */
 .pagination {
   display: flex;

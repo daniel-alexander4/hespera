@@ -109,7 +109,7 @@ func (h *Handler) settings(w http.ResponseWriter, r *http.Request) {
 			"SubtitleBg":              h.effectiveSubtitleBg(ctx),
 			"SubtitlePosition":        h.effectiveSubtitlePosition(ctx),
 			"Libraries":               libs,
-			"MediaRoot":               h.cfg.MediaRoot,
+			"MediaRoot":               h.mediaRootStatus(ctx),
 			"MediaRootInvalid":        r.URL.Query().Get("mediaroot") == "invalid",
 			"Flagged":                 h.integrityStatusCounts(ctx, "flagged"),
 			"Degraded":                h.integrityStatusCounts(ctx, "degraded"),
@@ -747,6 +747,10 @@ type badRequestError string
 
 func (e badRequestError) Error() string { return string(e) }
 
+// errOutsideMediaRoot: the folder isn't inside the media folder. hescli prints
+// it as it is; the web form explains it in place.
+const errOutsideMediaRoot = badRequestError("root_path must be under the media folder (change it with `hescli config set media_root <folder>`, then restart Hespera)")
+
 // createLibrary validates and inserts a library row, returning the new id. It is
 // the single source of truth for library-creation rules (required fields, valid
 // type, and the pathguard containment check that root_path sits under MediaRoot),
@@ -766,7 +770,7 @@ func (h *Handler) createLibrary(ctx context.Context, name, libType, root string)
 	// pathguard.WithinRoot Cleans both sides, so an absolute path that only
 	// lexically starts with the media root ("<root>/../etc") can't escape.
 	if !pathguard.WithinRoot(root, h.cfg.MediaRoot) {
-		return 0, badRequestError("root_path must be under the configured media root")
+		return 0, errOutsideMediaRoot
 	}
 	res, err := h.db.ExecContext(ctx,
 		"INSERT INTO libraries (name, type, root_path) VALUES (?, ?, ?)", name, libType, root)
@@ -825,11 +829,7 @@ func (h *Handler) librariesMediaRoot(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) librariesNew(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		h.render(w, "libraries_new.html", map[string]any{
-			"Breadcrumb": []crumb{bcHome, bcSettings, {Label: "Libraries", Href: "/settings?open=libraries"}},
-			"Title":      "New Library",
-			"MediaRoot":  h.cfg.MediaRoot,
-		})
+		h.renderLibraryForm(w, r, http.StatusOK, nil)
 	case http.MethodPost:
 		if err := r.ParseForm(); err != nil {
 			httpError(w, 400, "bad request", "parse form failed", "handler", "librariesNew", "err", err)
@@ -839,7 +839,8 @@ func (h *Handler) librariesNew(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			var bre badRequestError
 			if errors.As(err, &bre) {
-				http.Error(w, bre.Error(), 400)
+				// The form again, with what was typed and what is wrong.
+				h.renderLibraryForm(w, r, http.StatusBadRequest, err)
 				return
 			}
 			httpError(w, 500, "internal server error", "db insert failed", "handler", "librariesNew", "err", err)
@@ -849,6 +850,25 @@ func (h *Handler) librariesNew(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
+}
+
+// renderLibraryForm is the Add Library page; refused is why createLibrary
+// turned the posted form down.
+func (h *Handler) renderLibraryForm(w http.ResponseWriter, r *http.Request, status int, refused error) {
+	root := h.mediaRootStatus(r.Context())
+	typed := strings.TrimSpace(r.FormValue("root_path"))
+	h.renderStatus(w, status, "libraries_new.html", map[string]any{
+		"Breadcrumb": []crumb{bcHome, bcSettings, {Label: "Libraries", Href: "/settings?open=libraries"}},
+		"Title":      "New Library",
+		"MediaRoot":  root,
+		"Name":       strings.TrimSpace(r.FormValue("name")),
+		"Type":       strings.TrimSpace(r.FormValue("type")),
+		"RootPath":   typed,
+		"Outside":    errors.Is(refused, errOutsideMediaRoot),
+		// The folder is inside the one saved for the next start.
+		"NeedsRestart": root.Next != "" && pathguard.WithinRoot(typed, root.Next),
+		"Refused":      refused != nil,
+	})
 }
 
 // errUnsupportedLibraryType marks a scan request against a library type with
