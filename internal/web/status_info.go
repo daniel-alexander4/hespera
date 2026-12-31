@@ -264,3 +264,36 @@ func (h *Handler) tvStatus(w http.ResponseWriter, r *http.Request) {
 	info.Checked = h.checkedLine(ctx, seriesID, today)
 	h.renderFragment(w, "tv_series.html", "tv-status", info)
 }
+
+// filmPillInfoURL is the popup of a Recently Released film's New pill.
+func filmPillInfoURL(tmdbID int) string { return "/movie/status?id=" + strconv.Itoa(tmdbID) }
+
+// filmStatus serves that popup: a film that isn't here, from the releases row
+// its card was made of.
+func (h *Handler) filmStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	id, err := strconv.Atoi(r.URL.Query().Get("id"))
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	var title, date, group string
+	if err := h.db.QueryRowContext(r.Context(), `
+SELECT title, release_date, group_name FROM releases WHERE kind = 'movie' AND item_id = ? LIMIT 1`, id).Scan(&title, &date, &group); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	info := statusInfo{Title: title, Pills: pills(pillNew), Meanings: []pillMeaning{{pillNew,
+		fmt.Sprintf("It came out in the last %d days and isn't in your library.", releaseWindowMovies)}}}
+	today := h.today()
+	if d, ok := parseAirDate(date, today); ok {
+		info.Lines = append(info.Lines, "Released "+releasedWhen(d, today)+".")
+	}
+	if group != "" {
+		info.Lines = append(info.Lines, "You have another film from "+group+".")
+	}
+	h.renderFragment(w, "home.html", "tv-status", info)
+}

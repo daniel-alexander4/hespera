@@ -92,6 +92,7 @@ func (h *Handler) Router() http.Handler {
 	mux.HandleFunc("/tv/series/", h.tvSeriesDetail)
 	mux.HandleFunc("/tv/season/", h.tvSeasonDetail)
 	mux.HandleFunc("/tv/status", h.tvStatus)
+	mux.HandleFunc("/movie/status", h.filmStatus)
 	mux.HandleFunc("/tv/match", h.tvMatch)
 	mux.HandleFunc("/tv/match/review", h.tvMatchReview)
 	mux.HandleFunc("/tv/match/approve", h.tvMatchApprove)

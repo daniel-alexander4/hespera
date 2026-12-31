@@ -105,3 +105,36 @@ func TestPillPopupCapsSeasons(t *testing.T) {
 		t.Errorf("season Missing isn't explained apart from the show's:\n%s", body)
 	}
 }
+
+// A Recently Released film's New pill opens a popup too: what New means for a
+// film, when it came out, and why it is on the page.
+func TestFilmPillPopup(t *testing.T) {
+	h := newScheduleHandler(t)
+	lib := seedLibrary(t, h.db, "Films", "movies", "")
+	seedFilm(t, h.db, lib, 150)
+	if _, err := h.db.Exec(`INSERT INTO releases (kind, owner_id, item_id, title, release_date, group_name)
+VALUES ('movie', '150', 151, 'Part Two', '2026-12-01', 'The Part Collection'), ('episode', '9', 152, 'An episode', '2026-12-01', '')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, home := getBody(t, h, "/"); !strings.Contains(home, `data-pill-info="/movie/status?id=151"`) {
+		t.Fatal("the film card's New pill names no popup")
+	}
+	code, body := getBody(t, h, "/movie/status?id=151")
+	if code != 200 {
+		t.Fatalf("popup = %d", code)
+	}
+	w := words(body)
+	for _, want := range []string{"Part Two", "It came out in the last 180 days and isn't in your library.", "Released Dec 1.", "You have another film from The Part Collection."} {
+		if !strings.Contains(w, want) {
+			t.Errorf("popup lacks %q:\n%s", want, w)
+		}
+	}
+	if strings.Contains(body, "<html") {
+		t.Error("the popup is a whole page")
+	}
+	for _, q := range []string{"152", "999", "x", ""} {
+		if code, _ := getBody(t, h, "/movie/status?id="+q); code != 404 {
+			t.Errorf("id=%q = %d, want 404", q, code)
+		}
+	}
+}

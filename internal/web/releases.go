@@ -281,7 +281,7 @@ type releaseItem struct {
 	PosterURL string
 	Hotlink   bool // a TMDB poster for a film not in the library
 	Pills     []pill
-	PillInfo  string // a show's card: its season's popup (status_info.go)
+	PillInfo  string // the pill's popup (status_info.go): a show's season, or the film
 	date      string
 }
 
@@ -411,7 +411,7 @@ LIMIT 100`)
 		seen[item] = true
 		d, _ := parseAirDate(date, today)
 		it := releaseItem{Kind: "movie", Title: title, Label: "Released " + releasedWhen(d, today),
-			Href: "/movie/" + owner, date: date, Pills: pills(pillNew)}
+			Href: "/movie/" + owner, date: date, Pills: pills(pillNew), PillInfo: filmPillInfoURL(item)}
 		if group != "" {
 			it.Sub = "New in " + group
 		}
