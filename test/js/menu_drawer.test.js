@@ -10,9 +10,8 @@ const { loadController } = require('./harness');
 const PAGE = `<main>
 <button id="menu-btn" aria-expanded="false">Menu</button>
 <div id="menu-drawer" data-couch-overlay hidden>
-  <div id="shade" data-menu-drawer-close></div>
+  <div id="shade" data-menu-drawer-close data-couch-dismiss></div>
   <nav class="menu-drawer-panel" id="panel">
-    <button id="x" data-menu-drawer-close data-couch-dismiss>x</button>
     <a id="music" class="card" href="/music">Music</a>
     <a id="tv" class="card" href="/tv">TV</a>
   </nav>
@@ -22,7 +21,7 @@ const PAGE = `<main>
 </main><input id="search">`;
 const BOXES = {
   'menu-btn': [24, 0, 80, 30], 'menu-drawer': [0, 0, 1280, 800], panel: [0, 0, 300, 800],
-  x: [260, 5, 30, 30], music: [10, 50, 280, 40], tv: [10, 100, 280, 40],
+  music: [10, 50, 280, 40], tv: [10, 100, 280, 40],
   c1: [24, 200, 100, 150], c2: [140, 200, 100, 150], prev: [24, 250, 36, 48],
 };
 

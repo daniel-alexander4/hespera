@@ -5,10 +5,8 @@
      window quits Hespera (cmd/hespera/main.go). */}}
 <div class="page-header home-header">
   {{template "menu-button"}}
-  <h1 class="home-brand">
-    <img class="home-brand-logo" src="{{staticv "/static/hespera-icon.svg"}}" alt="" width="36" height="36" />
-    <span>Hespera</span>
-  </h1>
+  {{/* The logo and name are at the top of the drawer (Dan, 2026-12-31). */}}
+  <h1 class="visually-hidden">Home</h1>
   <div class="home-utils">
     {{/* Live clock (clock.js). Server-rendered empty — the client fills it on
          load, so no server time leaks into a cached page. */}}
@@ -91,25 +89,11 @@
 </script>
 {{end}}
 
-{{if or .HasMusic (or (gt .Stats.Series 0) (or (gt .Stats.Movies 0) (or (gt .Stats.Books 0) (gt .Stats.Audiobooks 0))))}}
-<div class="home-stats text-muted">
-  {{if .HasMusic}}{{.Stats.Artists}} artists · {{.Stats.Albums}} albums{{end}}
-  {{if and .HasMusic (gt .Stats.Series 0)}} · {{end}}
-  {{if gt .Stats.Series 0}}{{.Stats.Series}} series · {{.Stats.Episodes}} episodes{{end}}
-  {{if and (or .HasMusic (gt .Stats.Series 0)) (gt .Stats.Movies 0)}} · {{end}}
-  {{if gt .Stats.Movies 0}}{{.Stats.Movies}} movies{{end}}
-  {{if and (or .HasMusic (or (gt .Stats.Series 0) (gt .Stats.Movies 0))) (gt .Stats.Books 0)}} · {{end}}
-  {{if gt .Stats.Books 0}}{{.Stats.Books}} books{{end}}
-  {{if and (or .HasMusic (or (gt .Stats.Series 0) (or (gt .Stats.Movies 0) (gt .Stats.Books 0)))) (gt .Stats.Audiobooks 0)}} · {{end}}
-  {{if gt .Stats.Audiobooks 0}}{{.Stats.Audiobooks}} audiobooks{{end}}
-</div>
-{{end}}
-
 {{if .HasMusic}}
-<h3 class="section-title">Quick Play</h3>
+<h3 class="section-title">Music Quick Play</h3>
 <div class="quick-playlists" style="display:flex; flex-wrap:wrap; align-items:center; gap:0.6rem;">
-  <a class="btn btn-primary" href="/music/player?source=all&amp;shuffle=1&amp;library={{.MusicLibraryID}}" data-play>Shuffle All</a>
   <a class="btn btn-primary" href="/music/player?source=popular&amp;shuffle=1&amp;library={{.MusicLibraryID}}" data-play>Shuffle Most Popular</a>
+  <a class="btn btn-primary" href="/music/player?source=all&amp;shuffle=1&amp;library={{.MusicLibraryID}}" data-play>Shuffle All</a>
 </div>
 {{with .EraPicker}}{{template "era-picker" .}}{{end}}
 {{end}}

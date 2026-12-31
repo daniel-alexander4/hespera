@@ -266,25 +266,8 @@ input[type="range"] {
   line-height: 1;
 }
 
-/* Home's masthead — the logo and the wordmark ARE the page title, so it reads a
-   size up from the generic .page-header h1. */
-.home-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-size: 1.75rem;
-  font-weight: 700;
-}
-.home-brand-logo {
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 9px;
-  display: block;
-  flex-shrink: 0;
-}
-
 /* Home's utility cluster — clock + version pill + settings + search + reload +
-   full screen, sitting opposite the masthead in the home page header. These rode
+   full screen, at the right of the home page header. These rode
    the topbar before it was removed; home is the hub now, so they live here.
    Settings is a gear here rather than a media card, so the card grid is purely
    the four libraries. (No quit button: closing the app window quits Hespera.) */
@@ -455,7 +438,6 @@ html[data-scale="tv"] .page-nav .menu-btn { display: none; }
   font-size: 0.95rem;
   font-weight: 600;
 }
-.home-header .home-brand { margin-right: auto; }
 .menu-drawer { position: fixed; inset: 0; z-index: 290; }
 .menu-drawer-shade {
   position: absolute;
@@ -479,12 +461,15 @@ html[data-scale="tv"] .page-nav .menu-btn { display: none; }
 }
 .menu-drawer.is-open .menu-drawer-shade { opacity: 1; }
 .menu-drawer.is-open .menu-drawer-panel { transform: none; }
-.menu-drawer-head {
+.menu-brand {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 0.75rem;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+  font-size: 1.5rem;
+  font-weight: 700;
 }
+.menu-brand img { width: 2.25rem; height: 2.25rem; border-radius: 9px; flex-shrink: 0; }
 .menu-drawer .card-grid { grid-template-columns: 1fr; gap: 0.6rem; }
 .menu-drawer .card { padding: 0.65rem 0.9rem; }
 .menu-drawer .card h3 { margin-bottom: 0.1rem; }
@@ -494,13 +479,6 @@ html[data-scale="tv"] .menu-drawer .card p { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .menu-drawer-shade, .menu-drawer-panel { transition: none; }
 }
-/* Home's stats sit under the header now — the header's right side is the
-   utility cluster. */
-.home-stats {
-  font-size: 0.85rem;
-  margin: -0.75rem 0 1.5rem;
-}
-
 /* Cards */
 .card-grid {
   display: grid;

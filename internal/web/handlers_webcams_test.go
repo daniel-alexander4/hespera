@@ -83,6 +83,13 @@ func newWebcamsHandler(t *testing.T, dataDir string) (*Handler, *fakeWebcams) {
 // 1 volcano), California 4 (1 park, 3 roads), Hawaii, Oregon, Texas and
 // Washington 1 each.
 
+// pageContent is the page without the shell after it: the menu drawer's logo is
+// a picture on every page.
+func pageContent(body string) string {
+	content, _, _ := strings.Cut(body, "<footer")
+	return content
+}
+
 func TestWebcamsListsFiltersAndKeepsTheList(t *testing.T) {
 	dir := t.TempDir()
 	h, f := newWebcamsHandler(t, dir)
@@ -91,7 +98,7 @@ func TestWebcamsListsFiltersAndKeepsTheList(t *testing.T) {
 	}
 	// Webcams opens on a pill per state, by name, with no pictures.
 	code, body := getPage(t, h, "/webcams")
-	if code != 200 || !strings.Contains(body, "13 cameras in 6 states and territories") || strings.Contains(body, "band-album-card") || strings.Contains(body, "<img") {
+	if code != 200 || !strings.Contains(body, "13 cameras in 6 states and territories") || strings.Contains(body, "band-album-card") || strings.Contains(pageContent(body), "<img") {
 		t.Fatalf("states %d: %s", code, body)
 	}
 	pill := func(body, href string) int { return strings.Index(body, `class="webcam-pill" href="`+href+`"`) }
@@ -103,7 +110,7 @@ func TestWebcamsListsFiltersAndKeepsTheList(t *testing.T) {
 	// in the sources' order, and climbs to Webcams.
 	_, body = getPage(t, h, "/webcams?state=ak")
 	parks, weather, volc := pill(body, "/webcams?src=nps&amp;state=AK"), pill(body, "/webcams?src=weather&amp;state=AK"), pill(body, "/webcams?src=volcanoes&amp;state=AK")
-	if parks < 0 || !(parks < weather && weather < volc) || strings.Contains(body, "Brooks Falls") || strings.Contains(body, "<img") ||
+	if parks < 0 || !(parks < weather && weather < volc) || strings.Contains(body, "Brooks Falls") || strings.Contains(pageContent(body), "<img") ||
 		!strings.Contains(body, `>FAA weather <span class="webcam-pill-count">3</span>`) || !strings.Contains(body, "Alaska <span") {
 		t.Fatalf("the Alaska pills: %s", body)
 	}
@@ -301,7 +308,7 @@ func TestWeatherCamsListByPlace(t *testing.T) {
 			t.Fatalf("missing %q", want)
 		}
 	}
-	if strings.Contains(body, "Brooks Falls") || strings.Contains(body, "<img") {
+	if strings.Contains(body, "Brooks Falls") || strings.Contains(pageContent(body), "<img") {
 		t.Fatal("the places show a park or a picture")
 	}
 	_, body = getPage(t, h, "/webcams?state=AK&src=weather&place=anchor+point")

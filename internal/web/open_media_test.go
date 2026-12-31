@@ -252,9 +252,6 @@ func TestOpenMediaIsListedOnlyOnItsOwnPage(t *testing.T) {
 	if err != nil || len(col) != 1 || col[0].title != "Emma Gutenberg" {
 		t.Fatalf("collection books = %+v %v", col, err)
 	}
-	if s := h.loadHomeStats(ctx, 0); s.Books != 1 {
-		t.Fatalf("home counts %d books", s.Books)
-	}
 	_, body := getPage(t, h, "/books")
 	if !strings.Contains(body, "My Own Book") || strings.Contains(body, "Emma Gutenberg") {
 		t.Fatal("My books lists Free Resources, or not the user's own book")

@@ -131,10 +131,6 @@ func TestKeepAFolderAsALocalShow(t *testing.T) {
 			t.Errorf("%s = %+v, %v", name, rows, err)
 		}
 	}
-	if s := h.loadHomeStats(ctx, 0); s.Series != 1 || s.Episodes != 3 {
-		t.Errorf("home stats = %d series, %d episodes", s.Series, s.Episodes)
-	}
-
 	// Up Next walks the lectures in order.
 	if prev, next := h.findAdjacentEpisode(ctx, "local-1", 1, "2", l2); prev != l1 || next != l10 {
 		t.Errorf("Up Next from Lecture 2 = prev %d next %d, want %d %d", prev, next, l1, l10)

@@ -56,3 +56,41 @@ func TestMenuOnEveryPageButPlayersAndReaders(t *testing.T) {
 		t.Errorf("%d pages with the menu and %d without, want 40+ and 8", with, without)
 	}
 }
+
+// The drawer opens with the logo and name, and has no title or Close button:
+// Back presses its shade. Home shows neither the name nor the library's counts,
+// and its first button is Shuffle Most Popular.
+func TestDrawerCarriesTheNameAndHomeDoesNot(t *testing.T) {
+	dir := t.TempDir()
+	db := openTestDB(t)
+	h, err := New(Deps{Cfg: config.Config{DataDir: dir, MediaRoot: dir}, DB: db, AssetsFS: hespera.WebFS()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedMusicData(t, db)
+	_, body := getPage(t, h, "/")
+	at := strings.Index(body, `id="menu-drawer"`)
+	end := strings.Index(body[max(at, 0):], "</nav>")
+	if at < 0 || end < 0 {
+		t.Fatal("no drawer on home")
+	}
+	drawer, page := body[at:at+end], body[:at]+body[at+end:]
+	page = page[strings.Index(page, `class="page-header`):strings.Index(page, "<footer")] // not the tab's title or the footer
+	name, grid := strings.Index(drawer, "<span>Hespera</span>"), strings.Index(drawer, `class="card-grid"`)
+	if name < 0 || name > grid || !strings.Contains(drawer[:grid], "hespera-icon.svg") {
+		t.Error("the logo and name aren't at the top of the drawer")
+	}
+	if strings.Contains(drawer, "<button") || strings.Contains(drawer, ">Menu<") {
+		t.Error("the drawer has a Close button or a Menu title")
+	}
+	if strings.Count(drawer, "data-couch-dismiss") != 1 {
+		t.Error("Back has nothing to press in the drawer")
+	}
+	if strings.Contains(page, ">Hespera<") || strings.Contains(page, " artists · ") {
+		t.Error("home still shows the name or the counts")
+	}
+	popular, all := strings.Index(page, ">Shuffle Most Popular<"), strings.Index(page, ">Shuffle All<")
+	if !strings.Contains(page, ">Music Quick Play<") || popular < 0 || all < popular {
+		t.Error("want Music Quick Play, with Shuffle Most Popular first")
+	}
+}

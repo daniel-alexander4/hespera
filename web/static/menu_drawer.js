@@ -11,7 +11,7 @@
 // start; opening takes a press of its own.
 //
 // Open, it is a couch.js overlay: the ring stays inside it and Back presses its
-// Close. Listeners are on document, once; the drawer is looked up per event, so
+// shade. Listeners are on document, once; the drawer is looked up per event, so
 // Turbo swaps need no re-binding.
 (() => {
   const EDGE_PX = 8;         // every ‹ starts further in, at any scale and size

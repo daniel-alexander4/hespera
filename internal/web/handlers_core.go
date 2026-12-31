@@ -11,17 +11,6 @@ import (
 	"strings"
 )
 
-// homeStats is the compact library summary shown under the landing-page cards.
-type homeStats struct {
-	Artists    int
-	Albums     int
-	Series     int
-	Episodes   int
-	Movies     int
-	Books      int
-	Audiobooks int
-}
-
 func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
@@ -65,8 +54,6 @@ func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
 		slog.Warn("home: load recently-added audiobooks failed", "err", err)
 	}
 
-	stats := h.loadHomeStats(ctx, musicLib)
-
 	hasActivity := len(continueWatching) > 0 || len(recentlyReleased) > 0 || len(recentlyPlayed) > 0 ||
 		len(recentlyAddedAlbums) > 0 || len(recentlyAddedTV) > 0 || len(recentlyAddedMovies) > 0 ||
 		len(recentlyAddedBooks) > 0 || len(recentlyAddedAudiobooks) > 0
@@ -89,7 +76,6 @@ func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
 		"RecentlyAddedMovies":     recentlyAddedMovies,
 		"RecentlyAddedBooks":      recentlyAddedBooks,
 		"RecentlyAddedAudiobooks": recentlyAddedAudiobooks,
-		"Stats":                   stats,
 		"HasActivity":             hasActivity,
 		"NeedsSetup":              libCount == 0,
 		// Both halves matter: the setting is the owner's opt-in, and the loopback
@@ -171,33 +157,6 @@ func (h *Handler) loadContinueWatching(ctx context.Context, limit int) []continu
 		items = items[:limit]
 	}
 	return items
-}
-
-// loadHomeStats returns a best-effort library summary for the landing page; any
-// individual count that fails is left at zero.
-func (h *Handler) loadHomeStats(ctx context.Context, musicLib int64) homeStats {
-	var s homeStats
-	if musicLib > 0 {
-		_ = h.db.QueryRowContext(ctx,
-			"SELECT COUNT(*) FROM music_artists WHERE library_id=?", musicLib,
-		).Scan(&s.Artists)
-		_ = h.db.QueryRowContext(ctx,
-			"SELECT COUNT(*) FROM music_albums WHERE library_id=? AND COALESCE(is_compilation,0)=0", musicLib,
-		).Scan(&s.Albums)
-	}
-	// The user's own libraries only: Free Resources is counted on its own pages.
-	count := func(dst *int, q string) {
-		q, args := ownLibraries.scoped(q)
-		_ = h.db.QueryRowContext(ctx, q, args...).Scan(dst)
-	}
-	const matched = "i.status='matched' AND i.provider IN ('tmdb','local') AND i.series_id != ''/*libscope*/"
-	const tvFrom = "FROM tv_series_identities i JOIN tv_series_files f ON f.id = i.file_id WHERE "
-	count(&s.Series, "SELECT COUNT(DISTINCT i.series_id) "+tvFrom+matched)
-	count(&s.Episodes, "SELECT COUNT(*) "+tvFrom+matched)
-	count(&s.Movies, "SELECT COUNT(DISTINCT f.tmdb_id) FROM movie_files f WHERE f.match_status='matched' AND f.tmdb_id != 0/*libscope*/")
-	count(&s.Books, "SELECT COUNT(*) FROM books f WHERE 1=1/*libscope*/")
-	count(&s.Audiobooks, "SELECT COUNT(*) FROM audiobooks f WHERE 1=1/*libscope*/")
-	return s
 }
 
 func (h *Handler) healthz(w http.ResponseWriter, r *http.Request) {

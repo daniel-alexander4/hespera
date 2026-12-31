@@ -9,11 +9,12 @@
 
 {{define "menu"}}
 <div id="menu-drawer" class="menu-drawer" data-couch-overlay hidden>
-<div class="menu-drawer-shade" data-menu-drawer-close></div>
+{{/* The shade is also what Back presses: the drawer has no Close button. */}}
+<div class="menu-drawer-shade" data-menu-drawer-close data-couch-dismiss></div>
 <nav class="menu-drawer-panel" role="dialog" aria-modal="true" aria-label="Menu">
-<div class="menu-drawer-head">
-  <strong>Menu</strong>
-  <button type="button" class="util-btn" data-menu-drawer-close data-couch-dismiss aria-label="Close menu" title="Close">{{template "icon-x"}}</button>
+<div class="menu-brand">
+  <img src="{{staticv "/static/hespera-icon.svg"}}" alt="" width="36" height="36" />
+  <span>Hespera</span>
 </div>
 <div class="card-grid">
   <a href="/music" class="card">

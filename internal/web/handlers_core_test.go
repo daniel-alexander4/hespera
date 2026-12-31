@@ -61,19 +61,3 @@ func TestLoadRecentlyPlayedArtists(t *testing.T) {
 		t.Fatalf("loadRecentlyPlayedArtists = %+v, want one [Test Artist]", got)
 	}
 }
-
-func TestLoadHomeStats(t *testing.T) {
-	h, db := newTestHandler(t)
-	libID, _, _, _ := seedMusicData(t, db)
-
-	s := h.loadHomeStats(context.Background(), libID)
-	if s.Artists != 1 {
-		t.Errorf("Artists = %d, want 1", s.Artists)
-	}
-	if s.Albums != 1 {
-		t.Errorf("Albums = %d, want 1", s.Albums)
-	}
-	if s.Series != 0 || s.Episodes != 0 {
-		t.Errorf("TV counts = %d/%d, want 0/0", s.Series, s.Episodes)
-	}
-}
