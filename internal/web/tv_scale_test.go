@@ -64,7 +64,7 @@ func TestScreenSizeScalesEverything(t *testing.T) {
 		{`.eq-band input[type="range"]`, "width: calc(1.1rem / var(--px-scale, 1));"},
 		{`.eq-band input[type="range"]`, "height: calc(6rem / var(--px-scale, 1));"},
 		// A table row that can't break runs past the window at the TV's text.
-		{".actions-cell", "flex-wrap: wrap;"},
+		{".table .actions-cell > *", "display: inline-block;"},
 		{".table code", "overflow-wrap: anywhere;"},
 		{".podcast-cover", "width: calc(180px * var(--px-scale, 1)); height: calc(180px * var(--px-scale, 1));"},
 	} {

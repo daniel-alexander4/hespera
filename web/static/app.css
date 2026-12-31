@@ -818,10 +818,11 @@ html.using-mouse .grid-pager-btn,
 /* A library's folder breaks anywhere and its buttons wrap, so a row never runs
    past the window at the TV's text size. */
 .table code { overflow-wrap: anywhere; }
-.actions-cell {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+/* The cell stays a table cell: as a flex box it is only as tall as its buttons,
+   and the row's rule breaks where another cell is taller. */
+.table .actions-cell > * {
+  display: inline-block;
+  margin: 0.15rem 0.5rem 0.15rem 0;
 }
 .inline-form {
   display: inline;
