@@ -24,3 +24,17 @@ test('the app logic, against the server sample answers', () => {
   assert.ok(shapes.length > 15);
   for (const n of shapes) assert.ok(fs.existsSync(path.join(root, 'images', n + '.9.png')), 'no shape ' + n);
 });
+
+test('focus is asked about before anything that may hold it is removed', () => {
+  const dir = path.join(__dirname, '..', 'components');
+  let asked = 0;
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.brs'))) {
+    for (const body of fs.readFileSync(path.join(dir, f), 'utf8').split(/^end (?:sub|function)$/m)) {
+      const at = body.indexOf('isInFocusChain()');
+      if (at < 0) continue;
+      asked++;
+      assert.doesNotMatch(body.slice(0, at), /\.removeChild/, f + ': the focus is gone with the removed node');
+    }
+  }
+  assert.ok(asked > 0);
+});

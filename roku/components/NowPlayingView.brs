@@ -119,6 +119,7 @@ sub onAction(event as object)
     else if action = "showqueue"
         openQueue()
     else if parts[0] = "jump"
+        closePanel()
         player.jump = parts[1].ToInt()
     else if action = "back"
         closePanel()
@@ -133,13 +134,15 @@ sub openQueue()
 end sub
 
 sub openPanel(page as object, showing as string)
-    m.over.removeChildrenIndex(m.over.getChildCount(), 0)
     m.showing = showing
     m.shade.visible = showing = "queue"
     m.panel = m.over.CreateChild("PageView")
     m.panel.data = { page: page, server: "" }
     m.panel.observeField("action", "onAction")
+    ' The panel this one replaces may hold the focus, and takes it along when it
+    ' goes: hand it over first, or the remote is left with nothing to move.
     if m.top.isInFocusChain() then m.panel.callFunc("takeFocus")
+    m.over.removeChildrenIndex(m.over.getChildCount() - 1, 0)
 end sub
 
 sub closePanel()

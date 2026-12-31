@@ -307,6 +307,7 @@ sub push(page as object)
     page.observeField("action", "onAction")
     m.pages.appendChild(page)
     m.stack.Push(page)
+    m.top.findNode("drawer").visible = false
     lookAtTop()
     page.callFunc("takeFocus")
     onNowPlaying()
@@ -419,6 +420,10 @@ sub onDialogButton(event as object)
 end sub
 
 sub onDialogClosed()
+    if m.top.findNode("drawer").visible
+        m.menu.callFunc("takeFocus")
+        return
+    end if
     if m.stack.Count() > 0 then topPage().callFunc("takeFocus")
 end sub
 

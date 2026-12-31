@@ -500,8 +500,11 @@ function QueuePage(tracks as object, index as integer) as object
     for i = 0 to tracks.Count() - 1
         t = tracks[i]
         text = t.title
-        if t.album <> "" then text = t.album + " " + Chr(8212) + " " + t.title
-        row = { kind: "queued", x: 739, w: 518, h: 39, text: text, playing: i = index, stripe: i mod 2 = 0, action: "jump:" + i.ToStr() }
+        if t.artist <> "" then text = t.artist + " - " + t.title
+        mark = ""
+        if i < index then mark = "check"
+        if i = index then mark = "play"
+        row = { kind: "queued", x: 739, w: 518, h: 39, text: text, icon: mark, stripe: i mod 2 = 0, action: "jump:" + i.ToStr() }
         if i = index then row.start = true
         AddLine(page, [row], 39, 0)
     end for

@@ -212,7 +212,14 @@ sub lists()
 
     q = QueuePage(sample("queue").tracks, 1)
     eq("queue", actions(q), ["back", "jump:0", "jump:1"])
-    eq("the song playing", [q.lines[1].items[0].playing, q.lines[2].items[0].start], [false, true])
+    row = q.lines[1].items[0]
+    eq("a song already played", [row.icon, row.text], ["check", "Test Artist - Test Song"])
+    row = q.lines[2].items[0]
+    eq("the song playing", [row.icon, row.start], ["play", true])
+    loose = sample("queue").tracks
+    loose[1].artist = ""
+    row = QueuePage(loose, 0).lines[2].items[0]
+    eq("a song to come, with no artist", [row.icon, row.text], ["", "Track 2"])
 end sub
 
 sub years()
@@ -251,7 +258,7 @@ end sub
 sub icons()
     home = sample("home")
     home.unmatched = 1
-    for each page in [HomePage(sample("front"), "1"), MusicPage(home, "recent"), ArtistPage(sample("artist")), AlbumPage(sample("album")), SearchPage("", invalid), SettingsPage(""), SectionPage("tv", sample("front")), MenuPage(), ControlsPage(), PlaylistMenuPage(), QueuePage(sample("queue").tracks, 0)]
+    for each page in [HomePage(sample("front"), "1"), MusicPage(home, "recent"), ArtistPage(sample("artist")), AlbumPage(sample("album")), SearchPage("", invalid), SettingsPage(""), SectionPage("tv", sample("front")), MenuPage(), ControlsPage(), PlaylistMenuPage(), QueuePage(sample("queue").tracks, 1)]
         for each line in page.lines
             for each item in line.items
                 prefix = "i_"

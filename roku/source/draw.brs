@@ -336,8 +336,8 @@ sub drawEntry(d as object)
     if item.kind = "track"
         AddText(spot, item.number, 18, false, "muted", 0, 0, 41, item.h, "right")
         at = 52
-    else if item.playing = true
-        AddIcon(spot, "i_", "play", "accent", 8, (item.h - 17) / 2, 17)
+    else if item.icon <> invalid and item.icon <> ""
+        AddIcon(spot, "i_", item.icon, "accent", 8, (item.h - 17) / 2, 17)
         at = 32
     end if
     room = item.w - at - 10

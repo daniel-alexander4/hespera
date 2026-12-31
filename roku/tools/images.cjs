@@ -14,7 +14,7 @@ const logo = fs.readFileSync(path.join(root, 'web/static/hespera-icon.svg'), 'ut
 // Shown at about 20px, so drawn at twice that; BIG ones at about 36 to 60px.
 const ICONS = ['play', 'shuffle', 'radio', 'user-check', 'image', 'pencil', 'list-plus', 'music', 'tv', 'film', 'book',
   'headphones', 'audio-lines', 'gift', 'settings', 'search', 'rotate-cw', 'maximize', 'mic-vocal', 'list-music',
-  'sliders-vertical', 'chevron-down', 'x', 'pause'];
+  'sliders-vertical', 'chevron-down', 'x', 'pause', 'check'];
 const BIG = ['play', 'pause', 'skip-back', 'skip-forward', 'rewind', 'fast-forward', 'disc', 'book', 'headphones', 'tv', 'film', 'music'];
 
 // Two the full app writes as letters, which the app's font doesn't have.
