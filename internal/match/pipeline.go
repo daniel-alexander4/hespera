@@ -968,7 +968,9 @@ func (m *Matcher) matchAlbums(ctx context.Context, jobID, libraryID int64, force
 }
 
 func (m *Matcher) matchAlbum(ctx context.Context, albumID int64, title, artist string, year int) error {
-	if strings.TrimSpace(title) == "" || strings.TrimSpace(artist) == "" {
+	// The scanner's placeholders are not names to look up: MusicBrainz has its own
+	// catch-all "[unknown]" artist, and a match with it would rename the album.
+	if t, a := strings.TrimSpace(title), strings.TrimSpace(artist); t == "" || a == "" || t == "Unknown Album" || a == "Unknown Artist" {
 		_, _ = m.db.ExecContext(ctx,
 			"UPDATE music_albums SET match_status='unmatched' WHERE id=?", albumID)
 		return nil

@@ -127,6 +127,13 @@ they only parse filenames/tags and probe streams. Matchers
 - `ScanFile` reads tags (`music.ReadTrackMeta`), `ensureArtist` /`ensureAlbum`
   (conflict-update touches only `album_artist_id`/`is_compilation` — it **never**
   overwrites curated album fields), then upserts the track.
+- A file whose tags name **neither artist nor album** (an MP3 with no tag at all
+  included; one with no MPEG audio in it is refused) is filed by its path
+  (`fillFromPath`, `internal/scan/pathmeta.go`), after the walk's other files:
+  the album most of its folder is on, else the folder as album and the folder
+  above as artist. A folder holding 3+ acts' tagged music is nobody's name, and
+  a lone folder is an artist only if the library has one of that name; what is
+  not established stays Unknown Artist, which is never matched or tidied.
 - `finalizeCompilations` infers a compilation only when **no single track-artist
   holds a strict majority** of the album's tracks (so a mis-tagged single-artist
   album with an outlier track is *not* promoted to "Various Artists"). It judges

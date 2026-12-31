@@ -808,10 +808,15 @@ func (h *Handler) musicAlbumEditPOST(w http.ResponseWriter, r *http.Request, alb
 	type trackInfo struct {
 		ID      int64
 		AbsPath string
+		// The row's own title, artist and numbers: what a file without tags is
+		// known by.
+		Title, Artist   string
+		TrackNo, DiscNo int
 	}
 	var affectedTracks []trackInfo
 	rows, err := h.db.QueryContext(r.Context(),
-		"SELECT id, abs_path FROM music_tracks WHERE album_id=?", albumID)
+		`SELECT t.id, t.abs_path, t.title, ar.name, t.track_no, t.disc_no
+		FROM music_tracks t JOIN music_artists ar ON ar.id = t.artist_id WHERE t.album_id=?`, albumID)
 	if err != nil {
 		httpError(w, 500, "internal server error", "db query failed", "handler", "musicAlbumEditPOST", "err", err)
 		return
@@ -819,7 +824,7 @@ func (h *Handler) musicAlbumEditPOST(w http.ResponseWriter, r *http.Request, alb
 	defer rows.Close()
 	for rows.Next() {
 		var t trackInfo
-		if err := rows.Scan(&t.ID, &t.AbsPath); err != nil {
+		if err := rows.Scan(&t.ID, &t.AbsPath, &t.Title, &t.Artist, &t.TrackNo, &t.DiscNo); err != nil {
 			httpError(w, 500, "internal server error", "row scan failed", "handler", "musicAlbumEditPOST", "err", err)
 			return
 		}
@@ -864,6 +869,16 @@ func (h *Handler) musicAlbumEditPOST(w http.ResponseWriter, r *http.Request, alb
 			Artist:  meta.Artist,
 			TrackNo: meta.Track,
 			DiscNo:  meta.Disc,
+		}
+		if scan.FiledByPath(meta) {
+			// The file says nothing of its own, and this edit is about to give
+			// it an album: write what the library shows for the rest, or the
+			// next read would lose it. An unknown artist stays unwritten, so the
+			// track is credited to the album artist.
+			fields.Title, fields.Artist, fields.TrackNo, fields.DiscNo = t.Title, t.Artist, t.TrackNo, t.DiscNo
+			if fields.Artist == "Unknown Artist" {
+				fields.Artist = ""
+			}
 		}
 
 		if err := music.WriteTrackTags(t.AbsPath, fields); err != nil {

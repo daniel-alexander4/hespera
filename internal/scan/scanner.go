@@ -105,6 +105,10 @@ func (s *Scanner) ScanMusic(ctx context.Context, jobID, libraryID int64) error {
 
 	processed := 0
 	scanErrors := 0
+	// Files with no artist or album tag are filed by their folders and by what
+	// the library already holds there, so they wait until the rest are in: the
+	// result must not depend on walk order.
+	untagged := []string{}
 	for _, p := range audioPaths {
 		select {
 		case <-ctx.Done():
@@ -112,7 +116,7 @@ func (s *Scanner) ScanMusic(ctx context.Context, jobID, libraryID int64) error {
 		default:
 		}
 
-		if err := s.scanFile(ctx, libraryID, p, thumbDir, true); err != nil {
+		if err := s.scanFile(ctx, libraryID, p, thumbDir, true, &untagged); err != nil {
 			scanErrors++
 			slog.Warn("scan file error", "path", p, "err", err)
 			// Continue scanning -- one file's error should not abort the library scan.
@@ -122,6 +126,19 @@ func (s *Scanner) ScanMusic(ctx context.Context, jobID, libraryID int64) error {
 		if processed%50 == 0 || processed == totalFiles {
 			_, _ = s.DB.ExecContext(ctx, "UPDATE scan_jobs SET progress_current=? WHERE id=?", processed, jobID)
 		}
+	}
+
+	for _, p := range untagged {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := s.scanFile(ctx, libraryID, p, thumbDir, true, nil); err != nil {
+			scanErrors++
+			slog.Warn("scan file error", "path", p, "err", err)
+		}
+	}
+	if len(untagged) > 0 {
+		slog.Info("scan: files without artist or album tags filed by folder", "library_id", libraryID, "files", len(untagged))
 	}
 
 	// Final progress update.
@@ -166,10 +183,13 @@ func (s *Scanner) ScanMusic(ctx context.Context, jobID, libraryID int64) error {
 // haven't changed (re-extract art, apply just-written tags), so they must never
 // take the unchanged fast-path the library walk uses.
 func (s *Scanner) ScanFile(ctx context.Context, libraryID int64, absPath string, thumbDir string) error {
-	return s.scanFile(ctx, libraryID, absPath, thumbDir, false)
+	return s.scanFile(ctx, libraryID, absPath, thumbDir, false, nil)
 }
 
-func (s *Scanner) scanFile(ctx context.Context, libraryID int64, absPath string, thumbDir string, skipUnchanged bool) error {
+// scanFile is ScanFile with the library walk's two differences: skipUnchanged,
+// and untagged, which when set receives a file that must be filed by its path
+// instead of the file being filed now.
+func (s *Scanner) scanFile(ctx context.Context, libraryID int64, absPath string, thumbDir string, skipUnchanged bool, untagged *[]string) error {
 	mediaRoot := filepath.Clean(s.Cfg.MediaRoot)
 	resolvedPath, err := pathguard.ResolveExistingUnderRoot(mediaRoot, absPath)
 	if err != nil {
@@ -212,6 +232,15 @@ func (s *Scanner) scanFile(ctx context.Context, libraryID int64, absPath string,
 		}
 		slog.Warn("scan read meta recovered via ffprobe", "path", resolvedPath, "err", err)
 		meta = fallback
+	}
+	if FiledByPath(meta) {
+		if untagged != nil {
+			*untagged = append(*untagged, absPath)
+			return nil
+		}
+		if err := s.fillFromPath(ctx, libraryID, resolvedPath, &meta); err != nil {
+			return fmt.Errorf("file by folder: %w", err)
+		}
 	}
 
 	checksumSHA, err := s.resolveTrackChecksum(ctx, libraryID, resolvedPath, fileSize, mtimeUnix)

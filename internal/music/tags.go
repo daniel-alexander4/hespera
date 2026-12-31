@@ -47,6 +47,10 @@ type TrackMeta struct {
 	ArtBytes []byte
 }
 
+// ReadTrackMeta reads a file's tags, with "Unknown Artist", "Unknown Album" and
+// the file name as title where they are silent. An MP3 with no tag at all is
+// audio like any other and gets just those; one that holds no MPEG audio either
+// is an error.
 func ReadTrackMeta(path string) (TrackMeta, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -59,6 +63,9 @@ func ReadTrackMeta(path string) (TrackMeta, error) {
 		if strings.EqualFold(filepath.Ext(path), ".mp3") {
 			if fallback, ferr := readTrackMetaMP3Fallback(path); ferr == nil {
 				return fallback, nil
+			}
+			if hasMPEGAudio(path) {
+				return TrackMetaFromTags(nil, path), nil
 			}
 		}
 		return TrackMeta{}, err
