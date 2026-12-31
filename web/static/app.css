@@ -438,6 +438,57 @@ html[data-scale="tv"] .breadcrumb { display: none; }
   font-size: 1.5rem;
   font-weight: 600;
 }
+/* Home's Menu button and the drawer it opens (home_drawer.js): the media cards
+   in one column, over the left of the page. Above the chips and the players'
+   bars, below the dialogs (300). [hidden] when closed, so the remote's ring
+   can't wander into it. */
+.home-menu-btn {
+  width: auto;
+  gap: 0.45rem;
+  padding: 0 0.75rem;
+  color: var(--page-fg);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.home-header .home-brand { margin-right: auto; }
+.home-drawer { position: fixed; inset: 0; z-index: 290; }
+.home-drawer-shade {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transition: opacity 0.18s;
+}
+.home-drawer-panel {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(22rem, 88vw);
+  padding: 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg-deep);
+  border-right: 1px solid var(--border-default);
+  box-shadow: 0 0 2rem rgba(0, 0, 0, 0.5);
+  transform: translateX(-100%);
+  transition: transform 0.18s ease-out;
+}
+.home-drawer.is-open .home-drawer-shade { opacity: 1; }
+.home-drawer.is-open .home-drawer-panel { transform: none; }
+.home-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+.home-drawer .card-grid { grid-template-columns: 1fr; gap: 0.6rem; }
+.home-drawer .card { padding: 0.65rem 0.9rem; }
+.home-drawer .card h3 { margin-bottom: 0.1rem; }
+/* On the TV the names alone, so all nine fit the screen at once. */
+html[data-scale="tv"] .home-drawer .card h3 { margin-bottom: 0; }
+html[data-scale="tv"] .home-drawer .card p { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .home-drawer-shade, .home-drawer-panel { transition: none; }
+}
 /* Home's stats sit under the header now — the header's right side is the
    utility cluster. */
 .home-stats {
@@ -451,10 +502,6 @@ html[data-scale="tv"] .breadcrumb { display: none; }
   grid-template-columns: repeat(auto-fill, minmax(calc(220px * var(--px-scale, 1)), 1fr));
   gap: 1rem;
 }
-/* Home's Free Resources card (home.html): the last card, held to the grid's
-   last column, so it sits bottom right at every width; a full row above it
-   gives it a row of its own. Otherwise a card like the rest. */
-.card.card--free { grid-column: -2 / -1; }
 .card {
   display: block;
   background: var(--surface-card);

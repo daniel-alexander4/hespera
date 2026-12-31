@@ -81,7 +81,7 @@ func TestAccentIsNotForFocus(t *testing.T) {
 				t.Errorf("%q uses the accent: %s", sel, r.body)
 			}
 		}
-		for _, sel := range []string{".btn-primary", ".card.card--free", ".btn", ".card"} {
+		for _, sel := range []string{".btn-primary", ".btn", ".card"} {
 			if r.sel == sel {
 				t.Errorf("%q uses the accent though nothing is on: %s", sel, r.body)
 			}

@@ -443,12 +443,9 @@ function stubLayout(env) {
   proto.getBoundingClientRect = function () { return { width: 10, height: 10, top: 0, left: 0, right: 10, bottom: 10 }; };
 }
 
-test('focusFirst anchors the home dashboard on the Music card at any scale, modality-gated', () => {
-  // Mirrors the real home.html: the utility cluster (clock, version pill,
-  // search) precedes the cards inside <main>, so a generic first-in-content rule
-  // would land the ring on the pill. The fixture carries it for that reason.
+test('focusFirst anchors the home dashboard on the Menu button at any scale, modality-gated', () => {
   const homeBody = '<main>' +
-    '<div class="page-header home-header"><div class="home-utils">' +
+    '<div class="page-header home-header"><button id="home-menu-btn">Menu</button><div class="home-utils">' +
     '<button id="update-pill">v0</button>' +
     '<button data-search-open>search</button>' +
     '</div></div>' +
@@ -456,12 +453,12 @@ test('focusFirst anchors the home dashboard on the Music card at any scale, moda
     '<a href="/music" class="card"><h3>Music</h3></a>' +
     '<a href="/tv" class="card"><h3>TV Shows</h3></a></div></main>';
 
-  // Desktop scale (no subtab bar) + keyboard modality → the Music card gets the
+  // Desktop scale (no subtab bar) + keyboard modality → the Menu button gets the
   // ring, even though non-home pages only auto-focus content at tv scale.
   const key = boot({ body: homeBody, url: 'http://localhost/', couch: false });
   stubLayout(key);
   key.document.dispatchEvent(new key.window.Event('turbo:load'));
-  assert.strictEqual(key.document.activeElement.getAttribute('href'), '/music', 'Music card focused on a keyboard/remote home start');
+  assert.strictEqual(key.document.activeElement.id, 'home-menu-btn', 'Menu button focused on a keyboard/remote home start');
 
   // A mouse-driven session returning home is never focus-stolen.
   const mouse = boot({ body: homeBody, url: 'http://localhost/', couch: false });
@@ -482,7 +479,7 @@ test('focusFirst anchors the home dashboard on the Music card at any scale, moda
 // The remote's Home button. The Flirc emits Alt+Home (key 'Home'); other dongles
 // send BrowserHome/GoHome, so all three are handled, modifiers ignored.
 const homeMarkup = '<main>' +
-  '<div class="page-header home-header"><div class="home-utils"><button id="update-pill">v0</button></div></div>' +
+  '<div class="page-header home-header"><div class="home-utils"><button id="update-pill">v0</button></div><button id="home-menu-btn">Menu</button><div></div></div>' +
   '<div class="card-grid"><a href="/music" class="card">Music</a><a href="/tv" class="card">TV</a></div></main>';
 
 test('every home keycode goes Home in one press, from anywhere', () => {
@@ -504,12 +501,12 @@ test('Home skips the Back ladder: it leaves a subtab panel for home, not the men
   assert.deepStrictEqual(env.visited, ['/'], 'one press goes home from inside a panel');
 });
 
-test('Home already on the root page focuses the Music card without navigating', () => {
+test('Home already on the root page focuses the Menu button without navigating', () => {
   const env = boot({ body: homeMarkup, url: 'http://localhost/' });
   env.document.getElementById('update-pill').focus();
   pressKey(env, 'Home', env.document.getElementById('update-pill'));
   assert.deepStrictEqual(env.visited, [], 'no duplicate history entry when already home');
-  assert.strictEqual(env.document.activeElement.getAttribute('href'), '/music', 'ring lands on the Music card');
+  assert.strictEqual(env.document.activeElement.id, 'home-menu-btn', 'ring lands on the Menu button');
 });
 
 test('Home inside a text field moves the caret, never navigates', () => {

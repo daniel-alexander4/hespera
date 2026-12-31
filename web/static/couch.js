@@ -18,7 +18,7 @@
 // climb at every scale. Never a history retrace.
 //
 // Home (the remote's own Home button) skips the ladder entirely: one press goes
-// to / from anywhere and leaves the ring on the Music card.
+// to / from anywhere and leaves the ring on home's Menu button.
 //
 // Overlay contract: an element tagged [data-couch-overlay] that is currently
 // visible (any hide mechanism — display:none via class, attribute, or inline
@@ -125,7 +125,7 @@
   // A dense band-album card grid (the paged browse grids AND the cast/similar/
   // compilation card strips) keeps the Netflix-style spatial behavior below —
   // up/down track the column, left/right the row, with a nearest fallback so
-  // every card stays reachable. Everything else (the home nav cards, the
+  // every card stays reachable. Everything else (home's drawer, the
   // stacked home carousels, vertical lists, the player transport, the settings
   // accordion) uses the row-locked model.
   const inGrid = (el) => !!(el && el.closest && el.closest('.band-albums-grid'));
@@ -139,7 +139,7 @@
   //     within the current row (no cross-row fallback; a row end is a no-op,
   //     grid_pager owns any real grid edge), and up/down jump to the LEFTMOST
   //     item of the nearest row in that direction.
-  const move = (dir) => {
+  const move = (dir, repeat) => {
     const all = candidates();
     if (!all.length) return;
     const active = document.activeElement;
@@ -184,6 +184,11 @@
         if (gap <= 1) continue; // not in the press direction
         if (gap < bestGap) { bestGap = gap; best = el; }
       }
+      // Nothing further: say so, for home's drawer (home_drawer.js). Not on a
+      // held key, which is running back along a row.
+      if (!best && !repeat) {
+        document.dispatchEvent(new CustomEvent('couch:row-end', { detail: { dir, overlay: openOverlay() } }));
+      }
       focusMoved(best);
       return;
     }
@@ -222,10 +227,9 @@
   // reason — the dongle picks them, not the user.
   const HOME_KEYS = new Set(['Home', 'BrowserHome', 'GoHome']);
 
-  // Home's nav cards are its primary controls, and Music is the first of them.
-  // The ring belongs there rather than on the utility cluster (clock, version
-  // pill, search) that precedes the cards in the DOM.
-  const homeCard = () => document.querySelector('.card-grid a.card');
+  // Where the ring starts on home: the Menu button, which opens the drawer of
+  // media cards (home_drawer.js) in one press, with the rows one Down below it.
+  const homeStart = () => document.getElementById('home-menu-btn');
 
   // The page's parent, for the TV's Back: the breadcrumb's last link (the trail
   // ends at the immediate parent, and it stays in the DOM when CSS hides it), or
@@ -332,7 +336,7 @@
       if (isEngageable(target) && isEngaged(target)) return; // engaged: the control owns the arrows
       html.classList.remove('using-mouse');
       e.preventDefault(); // also stops an unengaged select/range from adjusting
-      move(DIRS[e.key]);
+      move(DIRS[e.key], e.repeat);
       return;
     }
     // Enter on a parked field: start typing (and don't submit its form — the
@@ -370,8 +374,8 @@
       park(target);
       return;
     }
-    // Home goes straight to the landing page and lands the ring on the Music
-    // card, from anywhere and in one press — no ladder, unlike Back. An open
+    // Home goes straight to the landing page and lands the ring on its Menu
+    // button, from anywhere and in one press — no ladder, unlike Back. An open
     // overlay is dismissed on the way out rather than left floating over home.
     // Skipped while typing (Home moves the caret) and on an engaged control
     // (it owns its keys until released).
@@ -385,10 +389,10 @@
       }
       // Already home: no navigation (it would stack a duplicate history entry) —
       // just move the ring, which is the whole point of the press. Otherwise the
-      // Turbo visit lands there and focusFirst anchors the card.
+      // Turbo visit lands there and focusFirst anchors the button.
       if (window.location.pathname === '/') {
-        const card = homeCard();
-        if (card) card.focus();
+        const start = homeStart();
+        if (start) start.focus();
         return;
       }
       visit('/');
@@ -525,19 +529,16 @@
     // default tab is what gets the ring.
     const tab = document.querySelector('.subtab.active') || document.querySelector('.subtab');
     if (tab && !html.classList.contains('using-mouse')) { tab.focus(); return; }
-    // The home dashboard has no subtab bar, but its nav cards ARE the primary
-    // controls — anchor the ring on the first (Music) for a keyboard/remote start
+    // The home dashboard has no subtab bar; its Menu button is the way to
+    // everything — anchor the ring there for a keyboard/remote start
     // at ANY scale (elsewhere only tv scale auto-focuses content, so a desk mouse
     // user isn't stolen from every load). Modality-gated like the subtab branch, so
     // a mouse user returning home mid-session is never focus-stolen.
     const isHome = location.pathname === '/';
     if (isHome ? html.classList.contains('using-mouse') : !isTVScale()) return;
-    // Home anchors on the Music card explicitly: the generic first-in-<main>
-    // rule below would land on the utility cluster (version pill), which sits
-    // above the cards in the DOM.
     if (isHome) {
-      const card = homeCard();
-      if (card) { card.focus(); return; }
+      const start = homeStart();
+      if (start) { start.focus(); return; }
     }
     const all = candidates();
     if (!all.length) return;

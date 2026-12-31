@@ -1,9 +1,10 @@
 {{define "content"}}
 {{/* There is no topbar — home IS the hub. The app utilities that used to ride
      the bar (version pill, settings, search, reload, full screen) live here;
-     the cards below are the media nav. Quit is not among them: closing the app
+     the media nav is the drawer behind the Menu button. Quit is not among them: closing the app
      window quits Hespera (cmd/hespera/main.go). */}}
 <div class="page-header home-header">
+  <button type="button" id="home-menu-btn" class="util-btn home-menu-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="home-drawer">{{template "icon-panel-left"}}<span>Menu</span></button>
   <h1 class="home-brand">
     <img class="home-brand-logo" src="{{staticv "/static/hespera-icon.svg"}}" alt="" width="36" height="36" />
     <span>Hespera</span>
@@ -104,6 +105,15 @@
 </div>
 {{end}}
 
+{{/* The media nav, in a drawer from the left (home_drawer.js): the mouse at the
+     window's left edge, the remote's Left at the start of a row, or Menu. */}}
+<div id="home-drawer" class="home-drawer" data-couch-overlay hidden>
+<div class="home-drawer-shade" data-home-drawer-close></div>
+<nav class="home-drawer-panel" role="dialog" aria-modal="true" aria-label="Menu">
+<div class="home-drawer-head">
+  <strong>Menu</strong>
+  <button type="button" class="util-btn" data-home-drawer-close data-couch-dismiss aria-label="Close menu" title="Close">{{template "icon-x"}}</button>
+</div>
 <div class="card-grid">
   <a href="/music" class="card">
     <h3>{{template "icon-music"}}Music</h3>
@@ -160,12 +170,13 @@
   {{end}}
   {{/* Free Resources: every free collection, grouped by what it's for (/free).
        Not your media but things to add. A card like the others, always last
-       and always in the bottom right corner, even when that leaves gaps in the
-       row (Dan, 2026-12-30; .card--free in app.css places it). */}}
-  <a href="/free" class="card card--free">
+       (Dan, 2026-12-30). */}}
+  <a href="/free" class="card">
     <h3>{{template "icon-gift"}}Free Resources</h3>
     <p>Free books, films, courses and music to add</p>
   </a>
+</div>
+</nav>
 </div>
 
 {{if .HasMusic}}
