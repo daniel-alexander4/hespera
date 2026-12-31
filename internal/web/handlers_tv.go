@@ -43,7 +43,7 @@ type tvSeriesRow struct {
 	// straight to that season's episode list. Zero/unused for other rows.
 	SeasonNumber int
 	// Pills: the show's status and whether you have it (seriesCardPills),
-	// set only on the TV grid. PillInfo: their popup (status_info.go).
+	// set on the TV grid and the Recently Added rows. PillInfo: their popup (status_info.go).
 	Pills    []pill
 	PillInfo string
 	// RecencyUnix is the row's sort timestamp (unix seconds): last-watched for the
@@ -317,6 +317,12 @@ func (h *Handler) recentTVSeries(ctx context.Context, scope libScope, query stri
 			RecencyUnix:  it.recency,
 			IsMatched:    true,
 		})
+	}
+	// Recently Added cards lead to the show, like the grid's, and carry its
+	// pills. Continue Watching cards lead to a season or an episode, and a
+	// show's pill there would read as that season's.
+	if query == tvRecentlyAddedQuery {
+		h.seriesCardPills(ctx, out)
 	}
 	return out, nil
 }

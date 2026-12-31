@@ -164,3 +164,43 @@ SELECT id, 'tmdb', '974', 'matched', 'Show', 1, '1,2' FROM tv_series_files WHERE
 		t.Error("the TV home's grid lacks the pills")
 	}
 }
+
+// The Recently Added cards (the TV Recent tab, home) say what the show's card
+// on the grid says; the Continue Watching ones, which lead to a season, carry
+// no show pill.
+func TestRecentlyAddedShowPills(t *testing.T) {
+	h := newScheduleHandler(t)
+	seedShow(t, h.db, "970", `{"name":"A Whole","status":"Ended","seasons":[{"season_number":1,"air_date":"2020-01-01"}]}`, [2]int{1, 1}, [2]int{1, 2})
+	seedCache(t, h.db, "show:970:season:1", `{"episodes":[{"episode_number":1,"air_date":"2020-01-01"},{"episode_number":2,"air_date":"2020-01-08"}]}`, daysAgo(1))
+	if err := h.rebuildShowReleases(context.Background(), "970"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.Exec(`INSERT INTO tv_playback_progress (file_id, position_seconds, duration_seconds, completed)
+SELECT MIN(file_id), 60, 1000, 0 FROM tv_series_identities WHERE series_id='970'`); err != nil {
+		t.Fatal(err)
+	}
+	want := pillMarkup("Ended", "Complete")
+	for _, c := range []struct{ path, added string }{
+		{"/tv", "Recently Added</h3>"}, {"/", "Recently Added Shows</h3>"},
+	} {
+		_, body := getBody(t, h, c.path)
+		watching := strings.Index(body, "Continue Watching</h3>")
+		added := strings.Index(body, c.added)
+		if watching < 0 || added < watching {
+			t.Fatalf("%s: rows at %d and %d", c.path, watching, added)
+		}
+		if strings.Contains(body[watching:added], "status-pill") {
+			t.Errorf("%s: a Continue Watching card carries the show's pills", c.path)
+		}
+		row := body[added:]
+		row = row[:strings.Index(row, "</a>")]
+		if !strings.Contains(row, want) || !strings.Contains(row, `data-pill-info="/tv/status?series=970"`) {
+			t.Errorf("%s: the Recently Added card lacks %s or its popup:\n%s", c.path, want, row)
+		}
+	}
+	// Not looked up for them either.
+	rows, err := h.recentTVSeries(context.Background(), ownLibraries, tvContinueWatchingQuery, 5)
+	if err != nil || len(rows) != 1 || rows[0].Pills != nil {
+		t.Errorf("Continue Watching rows = %+v, %v; want one without pills", rows, err)
+	}
+}
