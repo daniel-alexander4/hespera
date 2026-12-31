@@ -199,6 +199,9 @@ func TestFreeMoviesAddOutlivesTheRequestAndRunsOnce(t *testing.T) {
 	f := withTestFilms(t, body)
 	fake.bodies[f.File] = body
 	fake.started, fake.gate = make(chan struct{}), make(chan struct{})
+	// Wait on a local copy: the fake clears fake.started once a download starts,
+	// and a wait on the cleared field never ends.
+	started := fake.started
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan addResult, 1)
@@ -206,7 +209,7 @@ func TestFreeMoviesAddOutlivesTheRequestAndRunsOnce(t *testing.T) {
 		_, res := postMovieAdd(t, h, ctx, f.ArchiveID)
 		done <- res
 	}()
-	<-fake.started
+	<-started
 	if code, res := postMovieAdd(t, h, context.Background(), f.ArchiveID); code != http.StatusConflict {
 		t.Fatalf("second add while one runs = %d %+v", code, res)
 	}
