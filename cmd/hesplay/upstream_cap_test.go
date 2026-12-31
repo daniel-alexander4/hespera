@@ -105,7 +105,7 @@ func TestUpstreamRedirectsStayOnTheHost(t *testing.T) {
 	if err := c.getJSON("/music/queue", nil, &queue{}); err == nil || strings.Contains(err.Error(), "router admin") {
 		t.Errorf("getJSON: %v, want a refusal without the other machine's text", err)
 	}
-	if err := newBrowseIndex().build(srv.URL); err == nil || strings.Contains(err.Error(), "403") {
+	if err := newBrowseIndex().build(srv.URL); err == nil || !strings.Contains(err.Error(), "redirects to another host") {
 		t.Errorf("browse build: %v, want a refusal", err)
 	}
 	if asked != 0 {
