@@ -1,10 +1,11 @@
 {{/* The media nav: a drawer from the left on every page (layout.html) but the
      players, the readers and the slideshow, where web.New blanks both blocks
      (noMenuPages). menu_drawer.js opens it: the mouse at the window's left edge,
-     the remote's Left at the start of a row, or the Menu button. */}}
+     the remote's Left at the start of a row, or #menu-btn: the Menu button, or
+     home's logo. */}}
 {{define "menu-button"}}<button type="button" id="menu-btn" class="util-btn menu-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-drawer">{{template "icon-panel-left"}}<span>Menu</span></button>{{end}}
 
-{{/* The button beside the breadcrumb. Home has its own in its header. */}}
+{{/* The button beside the breadcrumb. Home has its logo instead. */}}
 {{define "page-menu"}}{{template "menu-button"}}{{end}}
 
 {{define "menu"}}

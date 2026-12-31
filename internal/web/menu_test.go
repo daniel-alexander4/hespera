@@ -58,9 +58,10 @@ func TestMenuOnEveryPageButPlayersAndReaders(t *testing.T) {
 }
 
 // The drawer opens with the logo and name, and has no title or Close button:
-// Back presses its shade. Home shows neither the name nor the library's counts,
-// and its first button is Shuffle Most Popular.
-func TestDrawerCarriesTheNameAndHomeDoesNot(t *testing.T) {
+// Back presses its shade. Home shows them too, in a button that opens the
+// drawer, with no Menu button and no library counts, and its first shuffle is
+// Shuffle Most Popular.
+func TestTheNameIsOnHomeAndInTheDrawer(t *testing.T) {
 	dir := t.TempDir()
 	db := openTestDB(t)
 	h, err := New(Deps{Cfg: config.Config{DataDir: dir, MediaRoot: dir}, DB: db, AssetsFS: hespera.WebFS()})
@@ -86,8 +87,13 @@ func TestDrawerCarriesTheNameAndHomeDoesNot(t *testing.T) {
 	if strings.Count(drawer, "data-couch-dismiss") != 1 {
 		t.Error("Back has nothing to press in the drawer")
 	}
-	if strings.Contains(page, ">Hespera<") || strings.Contains(page, " artists · ") {
-		t.Error("home still shows the name or the counts")
+	_, brand, _ := strings.Cut(page, `<button type="button" id="menu-btn"`)
+	brand, _, _ = strings.Cut(brand, "</button>")
+	if !strings.Contains(brand, "<span>Hespera</span>") || !strings.Contains(brand, "hespera-icon.svg") {
+		t.Error("home's logo and name don't open the drawer")
+	}
+	if strings.Contains(page, "<span>Menu</span>") || strings.Contains(page, " artists · ") {
+		t.Error("home still shows a Menu button or the counts")
 	}
 	popular, all := strings.Index(page, ">Shuffle Most Popular<"), strings.Index(page, ">Shuffle All<")
 	if !strings.Contains(page, ">Music Quick Play<") || popular < 0 || all < popular {

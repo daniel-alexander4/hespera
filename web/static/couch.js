@@ -18,7 +18,7 @@
 // climb at every scale. Never a history retrace.
 //
 // Home (the remote's own Home button) skips the ladder entirely: one press goes
-// to / from anywhere and leaves the ring on home's Menu button.
+// to / from anywhere and leaves the ring on home's logo (#menu-btn).
 //
 // Overlay contract: an element tagged [data-couch-overlay] that is currently
 // visible (any hide mechanism — display:none via class, attribute, or inline
@@ -232,7 +232,7 @@
   // reason — the dongle picks them, not the user.
   const HOME_KEYS = new Set(['Home', 'BrowserHome', 'GoHome']);
 
-  // Where the ring starts on home: the Menu button, which opens the drawer of
+  // Where the ring starts on home: the logo (#menu-btn), which opens the drawer of
   // media cards (menu_drawer.js) in one press, with the rows one Down below it.
   const homeStart = () => document.getElementById('menu-btn');
 
@@ -534,7 +534,7 @@
     // default tab is what gets the ring.
     const tab = document.querySelector('.subtab.active') || document.querySelector('.subtab');
     if (tab && !html.classList.contains('using-mouse')) { tab.focus(); return; }
-    // The home dashboard has no subtab bar; its Menu button is the way to
+    // The home dashboard has no subtab bar; its logo is the way to
     // everything — anchor the ring there for a keyboard/remote start
     // at ANY scale (elsewhere only tv scale auto-focuses content, so a desk mouse
     // user isn't stolen from every load). Modality-gated like the subtab branch, so

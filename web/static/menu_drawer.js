@@ -1,8 +1,8 @@
 // menu_drawer.js — the media cards, in a drawer that slides in from the left on
 // every page but the players and readers (partials_menu.html; Dan, 2026-12-31).
 // It opens when the mouse touches the window's left edge, on
-// the remote's Left with nothing further left in the row, and from the Menu
-// button (a phone has neither).
+// the remote's Left with nothing further left in the row, and from #menu-btn,
+// the Menu button or home's logo (a phone has neither).
 //
 // It must not cover a ‹ (a row's, carousel.js; a paged grid's, grid_pager.js; the picture viewer's)
 // when someone is going for one. So the edge is only the outermost EDGE_PX, which lies outside every ‹,

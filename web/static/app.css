@@ -469,6 +469,18 @@ html[data-scale="tv"] .page-nav .menu-btn { display: none; }
   font-size: 1.5rem;
   font-weight: 700;
 }
+/* Home's logo and name: a button that opens the drawer, dressed as the title. */
+.home-brand {
+  margin: 0;
+  padding: 0.2rem 0.5rem 0.2rem 0.2rem;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: 1.75rem;
+  cursor: pointer;
+}
 .menu-brand img { width: 2.25rem; height: 2.25rem; border-radius: 9px; flex-shrink: 0; }
 .menu-drawer .card-grid { grid-template-columns: 1fr; gap: 0.6rem; }
 .menu-drawer .card { padding: 0.65rem 0.9rem; }

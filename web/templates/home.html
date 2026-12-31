@@ -1,12 +1,16 @@
 {{define "content"}}
 {{/* There is no topbar — home IS the hub. The app utilities that used to ride
      the bar (version pill, settings, search, reload, full screen) live here;
-     the media nav is the drawer behind the Menu button. Quit is not among them: closing the app
+     the media nav is the drawer the logo opens. Quit is not among them: closing the app
      window quits Hespera (cmd/hespera/main.go). */}}
 <div class="page-header home-header">
-  {{template "menu-button"}}
-  {{/* The logo and name are at the top of the drawer (Dan, 2026-12-31). */}}
-  <h1 class="visually-hidden">Home</h1>
+  {{/* The logo and name stand where a Menu button was (Dan, 2026-12-31) and
+       open the drawer: a phone has no edge to touch and no Left to press, and the
+       remote's ring starts here. */}}
+  <h1><button type="button" id="menu-btn" class="menu-brand home-brand" title="Open the menu" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-drawer">
+    <img src="{{staticv "/static/hespera-icon.svg"}}" alt="" width="36" height="36" />
+    <span>Hespera</span>
+  </button></h1>
   <div class="home-utils">
     {{/* Live clock (clock.js). Server-rendered empty — the client fills it on
          load, so no server time leaks into a cached page. */}}
