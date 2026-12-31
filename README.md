@@ -263,6 +263,7 @@ White marks what is selected, and the color marks what is on.
 The Large and TV layouts are drawn for a 1080p screen and keep the same
 proportions on any other, so a 4K or 720p set shows the same page at its own
 resolution.
+The text of an EPUB follows the layout and size too.
 On the server's own screen,
 **just launch Hespera from the app menu as usual** — when a running instance
 is detected (the service), the launcher *attaches*: it opens the same

@@ -68,27 +68,39 @@ func (h *Handler) comicSeries(ctx context.Context, b bookRow) ([]seriesEp, error
 	return eps, rows.Err()
 }
 
-// comicNeighbors returns the comics before and after b in its series (0 where
-// there is none).
-func (h *Handler) comicNeighbors(ctx context.Context, b bookRow) (prev, next int64) {
+// comicPlace is where a comic stands in its series: the comics before and after
+// it (0 where there is none), and its place among them. pos is a count of the
+// files in the folder, not an episode number: a series can have gaps, so its
+// fourth comic may be Episode 5. All zero for a comic on its own.
+type comicPlace struct {
+	prev, next int64
+	pos, count int
+}
+
+// comicNeighbors returns b's place in its series.
+func (h *Handler) comicNeighbors(ctx context.Context, b bookRow) (p comicPlace) {
 	eps, err := h.comicSeries(ctx, b)
 	if err != nil {
 		slog.Warn("book reader: series lookup failed", "book_id", b.id, "err", err)
-		return 0, 0
+		return p
+	}
+	if len(eps) < 2 {
+		return p
 	}
 	for i, e := range eps {
 		if e.id != b.id {
 			continue
 		}
 		if i > 0 {
-			prev = eps[i-1].id
+			p.prev = eps[i-1].id
 		}
 		if i+1 < len(eps) {
-			next = eps[i+1].id
+			p.next = eps[i+1].id
 		}
+		p.pos, p.count = i+1, len(eps)
 		break
 	}
-	return prev, next
+	return p
 }
 
 // bookListRow is one books row as the grids need it.

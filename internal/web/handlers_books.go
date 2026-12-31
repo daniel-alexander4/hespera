@@ -177,7 +177,8 @@ func (h *Handler) bookView(w http.ResponseWriter, r *http.Request) {
 //
 // A comic is read as part of its series: the comics either side of it in the
 // same folder (comicNeighbors) are handed to the page, and paging past either
-// end of this one carries on into them.
+// end of this one carries on into them. The page names the comic and its place
+// in the series, since nothing else on it does.
 func (h *Handler) bookReader(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("id")), 10, 64)
 	if err != nil || id <= 0 {
@@ -236,14 +237,16 @@ func (h *Handler) bookReader(w http.ResponseWriter, r *http.Request) {
 			fileVersion = bookFileVersion(fi)
 		}
 	}
-	var prevBook, nextBook int64
+	var series comicPlace
 	if isComic(b.format) {
-		prevBook, nextBook = h.comicNeighbors(r.Context(), b)
+		series = h.comicNeighbors(r.Context(), b)
 	}
 	entriesJSON, _ := json.Marshal(entries)
 	h.render(w, "book_reader.html", map[string]any{
-		"PrevBook": prevBook,
-		"NextBook": nextBook,
+		"PrevBook":    series.prev,
+		"NextBook":    series.next,
+		"SeriesPos":   series.pos,
+		"SeriesCount": series.count,
 		// Every book opens straight into the reader from where it is listed,
 		// so that is what it climbs back to; the detail page (Start over) is
 		// the bar's Details link.

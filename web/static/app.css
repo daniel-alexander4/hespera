@@ -2990,7 +2990,10 @@ code {
 .book-unreadable { color: var(--text-muted); }
 
 .book-reader { display: flex; flex-direction: column; gap: 0.6rem; }
-.book-reader-bar { display: flex; align-items: center; justify-content: center; gap: 1rem; }
+/* Wraps rather than running off the screen (a TV at a large size step). */
+.book-reader-bar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.6rem 1rem; }
+/* A comic in a series: which one this is, since paging carries on into the next. */
+.book-reader-series { margin: 0; text-align: center; color: var(--text); }
 /* A link styled as a button (Cover) takes the page's line height; a button
    has the UA's normal one, so match it or the link stands 4px taller. */
 .book-reader-bar a.btn { line-height: normal; }
@@ -3000,8 +3003,13 @@ code {
 .book-reader-pos { color: var(--text-muted); font-variant-numeric: tabular-nums; min-width: 5rem; text-align: center; }
 /* EPUB documents assume a light page and rarely set a background — give the
    frame one so dark-theme chrome never bleeds black-on-black text. */
-.book-reader-frame { width: 100%; height: calc(100vh - 13rem); border: 0; border-radius: 8px; background: #fff; }
-.book-reader-stage { max-height: calc(100vh - 13rem); overflow: auto; text-align: center; outline: none; }
+/* The font size is not the frame's own: book_reader.js reads it as the size
+   of the book's text (16px, the size a book is written for, at this scale). */
+.book-reader-frame { font-size: calc(16px * var(--px-scale, 1)); width: 100%; height: calc(100vh - 13rem); border: 0; border-radius: 8px; background: #fff; }
+/* The series line above the bar takes its height back from the page, so the
+   whole reader still fits the screen without a scrollbar. */
+.book-reader-series ~ .book-reader-stage { --series-line: 1rem; }
+.book-reader-stage { max-height: calc(100vh - 13rem - var(--series-line, 0rem)); overflow: auto; text-align: center; outline: none; }
 .book-reader-stage:focus-visible { outline: 0.2rem solid var(--ring); outline-offset: 0.15rem; border-radius: 8px; }
 .book-reader-page { max-width: 100%; height: auto; }
 .book-reader-stage--epub { max-height: none; overflow: visible; text-align: initial; }
@@ -3011,22 +3019,20 @@ code {
    is scaled down to fit inside it, so nothing scrolls. Off, the page fills the
    width and the stage scrolls, as before. */
 .book-reader[data-fit="page"] .book-reader-stage {
-  height: calc(100vh - 13rem); overflow: hidden;
+  height: calc(100vh - 13rem - var(--series-line, 0rem)); overflow: hidden;
   display: flex; align-items: center; justify-content: center;
 }
 .book-reader[data-fit="page"] .book-reader-page { max-width: 100%; max-height: 100%; width: auto; height: auto; }
 /* A zoom level (book_reader.js sets the page's width): the stage keeps the
    fit-page height and scrolls both ways. */
-.book-reader[data-fit="zoom"] .book-reader-stage { height: calc(100vh - 13rem); overflow: auto; }
+.book-reader[data-fit="zoom"] .book-reader-stage { height: calc(100vh - 13rem - var(--series-line, 0rem)); overflow: auto; }
 .book-reader[data-fit="zoom"] .book-reader-page { max-width: none; max-height: none; height: auto; }
 .book-zoom { display: inline-flex; gap: 0.35rem; align-items: center; flex-wrap: wrap; }
 .book-zoom-pct { min-width: 4.2em; justify-content: center; font-variant-numeric: tabular-nums; }
 .book-reader-fit.is-on { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
 .book-reader-fit.is-on:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--text-on-accent); }
 /* PDF (pdf_reader.js on nib's pdf.js). pdf.js insists its scroll container be
-   absolutely positioned, so the wrap gives the box and the stage fills it.
-   The toolbar wraps on a narrow window rather than overflowing it. */
-.book-reader[data-kind="pdf"] .book-reader-bar { flex-wrap: wrap; gap: 0.6rem 1rem; }
+   absolutely positioned, so the wrap gives the box and the stage fills it. */
 .pdf-tools { display: inline-flex; gap: 0.6rem; flex-wrap: wrap; }
 .pdf-tools .btn.is-on, .book-reader-bar .btn[data-pdf-tool][aria-pressed="true"] {
   background: var(--accent); border-color: var(--accent); color: var(--text-on-accent);

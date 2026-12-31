@@ -234,9 +234,19 @@
     // one column per page so lines stay a readable length. A chapter that
     // can't be paged (no <body>, e.g. an SVG spine item, or a fixed-layout
     // document — those carry a viewport <meta>) stays a scrolling chapter.
-    const PAD = 40;          // px, horizontal page margin; the column gap is 2*PAD
-    const PAD_V = 28;        // px, top and bottom margin
-    const MIN_COL_EM = 30;   // a column is at least this many ems wide
+    // The text and its margins follow the display scale (Settings -> This
+    // screen): app.css gives the frame element a font size of 16px times the
+    // scale, 16px being the size a book is written for. The book's own root and
+    // body sizes are multiplied by it rather than replaced, so a book that sets
+    // either keeps its proportions; at scale 1 neither is touched.
+    let textScale = 1;
+    let ownRoot = 16; // the chapter's own sizes, read before the page style goes in
+    let ownBody = 16;
+    const PAD = 40;          // px at scale 1, horizontal page margin; the column gap is twice it
+    const PAD_V = 28;        // px at scale 1, top and bottom margin
+    const MIN_COL_EM = 26;   // a column is at least this many ems wide: two on a 1080p TV
+    const padH = () => Math.round(PAD * textScale);
+    const padV = () => Math.round(PAD_V * textScale);
     let paged = false;
     let page = 0;
     let pages = 1;
@@ -248,14 +258,14 @@
     const scroller = (d) => d.scrollingElement || d.documentElement;
 
     const pageCSS = (n) => `
-html { height: 100% !important; overflow: hidden !important; }
-body { position: relative !important; margin: 0 !important; padding: ${PAD_V}px ${PAD}px !important; height: 100% !important;
+html { height: 100% !important; overflow: hidden !important;${textScale === 1 ? '' : ` font-size: ${ownRoot * textScale}px !important;`} }
+body { position: relative !important; margin: 0 !important; padding: ${padV()}px ${padH()}px !important;${textScale === 1 ? '' : ` font-size: ${ownBody * textScale}px !important;`} height: 100% !important;
   box-sizing: border-box !important; width: auto !important; max-width: none !important;
-  column-count: ${n} !important; column-gap: ${2 * PAD}px !important; column-fill: auto !important;
+  column-count: ${n} !important; column-gap: ${2 * padH()}px !important; column-fill: auto !important;
   overflow-wrap: break-word; }
-img, video { max-width: 100% !important; max-height: calc(100vh - ${2 * PAD_V}px) !important;
+img, video { max-width: 100% !important; max-height: calc(100vh - ${2 * padV()}px) !important;
   object-fit: contain; break-inside: avoid; }
-svg { max-width: 100% !important; max-height: calc(100vh - ${2 * PAD_V}px) !important; }
+svg { max-width: 100% !important; max-height: calc(100vh - ${2 * padV()}px) !important; }
 table, pre { max-width: 100%; }
 pre { white-space: pre-wrap !important; }
 #hespera-pages-end { position: absolute !important; top: 0 !important; width: 1px !important; height: 1px !important;
@@ -266,16 +276,18 @@ pre { white-space: pre-wrap !important; }
       const d = frameDoc();
       paged = false;
       if (!d || !d.body || d.querySelector('meta[name="viewport"]')) return;
+      const view = d.defaultView || window;
+      textScale = (parseFloat(window.getComputedStyle(frame).fontSize) || 16) / 16;
       let style = d.getElementById('hespera-pages');
       if (!style) {
+        ownRoot = parseFloat(view.getComputedStyle(d.documentElement).fontSize) || 16;
+        ownBody = parseFloat(view.getComputedStyle(d.body).fontSize) || 16;
         style = d.createElementNS(d.documentElement.namespaceURI || 'http://www.w3.org/1999/xhtml', 'style');
         style.setAttribute('id', 'hespera-pages');
         (d.head || d.documentElement).appendChild(style);
       }
       const width = scroller(d).clientWidth;
-      const view = d.defaultView || window;
-      const em = parseFloat(view.getComputedStyle(d.body).fontSize) || 16;
-      const cols = Math.max(1, Math.floor((width - 2 * PAD + 2 * PAD) / (MIN_COL_EM * em + 2 * PAD)));
+      const cols = Math.max(1, Math.floor(width / (MIN_COL_EM * ownBody * textScale + 2 * padH())));
       style.textContent = pageCSS(cols);
       paged = true;
       measure();
@@ -306,7 +318,7 @@ pre { white-space: pre-wrap !important; }
     // it a resize falls back to the fraction.
     const topOfPage = (d) => {
       if (typeof d.caretRangeFromPoint !== 'function') return null;
-      const r = d.caretRangeFromPoint(PAD + 2, PAD_V + 2);
+      const r = d.caretRangeFromPoint(padH() + 2, padV() + 2);
       if (!r || !r.startContainer || r.startContainer.nodeType !== 3) return null;
       const len = r.startContainer.length;
       if (r.startOffset < len) r.setEnd(r.startContainer, r.startOffset + 1); // a collapsed range has no box

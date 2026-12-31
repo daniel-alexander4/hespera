@@ -284,6 +284,38 @@ test('EPUB: the chapter is padded out to whole pages, so a partly filled last pa
   assert.strictEqual(end.parentNode.lastChild, end, 'after all the content');
 });
 
+// The frame element's font size is 16px times the display scale (app.css); the
+// book's text, margins and columns follow it.
+const pageStyle = (d) => d.getElementById('hespera-pages').textContent;
+test('EPUB: the text follows the display scale, on top of the sizes the book sets itself', async () => {
+  const env = await bootEpub({});
+  env.frame.style.fontSize = '28.8px'; // the TV layout: 1.8
+  const real = env.frame.contentWindow.getComputedStyle;
+  env.frame.contentWindow.getComputedStyle = (el, ...a) => {
+    // This book's root is 10px and its body 15px, until the page style is in.
+    if (el.localName === 'html') return { fontSize: '10px' };
+    if (el.localName === 'body') return { fontSize: '15px' };
+    return real.call(env.frame.contentWindow, el, ...a);
+  };
+  const { d } = env.load({ pages: 3, width: 1826 });
+  assert.match(pageStyle(d), /html \{[^}]*font-size: 18px !important/, 'root 10px x 1.8');
+  assert.match(pageStyle(d), /body \{[^}]*font-size: 27px !important/, 'body 15px x 1.8');
+  assert.match(pageStyle(d), /padding: 50px 72px !important/, 'the margins grow with it');
+  assert.match(pageStyle(d), /column-gap: 144px !important/, 'the gap stays twice the margin, so a page is one frame width');
+});
+
+test('EPUB: a 1080p TV page is two columns, and the desktop keeps the book\'s own size', async () => {
+  let env = await bootEpub({});
+  env.frame.style.fontSize = '28.8px';
+  let { d } = env.load({ pages: 3, width: 1826 });
+  assert.match(pageStyle(d), /column-count: 2 /, 'not one 60em line, not three');
+  env = await bootEpub({});
+  env.frame.style.fontSize = '16px';
+  ({ d } = env.load({ pages: 3, width: 1158 }));
+  assert.match(pageStyle(d), /column-count: 2 /);
+  assert.doesNotMatch(pageStyle(d), /font-size/, 'nothing overridden at scale 1');
+});
+
 // A comic in a series: paging past either end carries on into the next or
 // previous episode — forward onto its first page, back onto its last.
 async function bootSeries(opts) {

@@ -35,19 +35,28 @@ func TestComicNeighborsOrderTheFolder(t *testing.T) {
 
 	cases := []struct {
 		id, prev, next int64
+		pos            int
 	}{
-		{ep1, 0, ep2},
-		{ep2, ep1, ep10},
-		{ep10, ep2, 0},
+		{ep1, 0, ep2, 1},
+		{ep2, ep1, ep10, 2},
+		{ep10, ep2, 0, 3},
 	}
 	for _, c := range cases {
 		b, err := h.loadBook(context.Background(), c.id)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p, n := h.comicNeighbors(context.Background(), b); p != c.prev || n != c.next {
-			t.Fatalf("%s: neighbours = %d,%d want %d,%d", b.title, p, n, c.prev, c.next)
+		if p, want := h.comicNeighbors(context.Background(), b), (comicPlace{c.prev, c.next, c.pos, 3}); p != want {
+			t.Fatalf("%s: place = %+v want %+v", b.title, p, want)
 		}
+	}
+	alone := insertBook(t, db, "/b/Comics/One/Only.cbz", "cbz", "Only", "", 3)
+	b, err := h.loadBook(context.Background(), alone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := h.comicNeighbors(context.Background(), b); p != (comicPlace{}) {
+		t.Fatalf("a comic on its own is not a series: %+v", p)
 	}
 }
 
@@ -88,6 +97,16 @@ func TestBookReaderCarriesTheSeries(t *testing.T) {
 	body := read(ids["Episode 2.cbz"], "")
 	if !strings.Contains(body, attr("data-prev-book", ids["Episode 1.cbz"])) || !strings.Contains(body, attr("data-next-book", ids["Episode 10.cbz"])) {
 		t.Fatalf("episode 2 must know both neighbours: %s", body)
+	}
+	// The comic is named by its own title: a series can have gaps, so its place
+	// in the folder is not its episode number.
+	if want := `id="bookSeries">Episode 10.cbz · comic 3 of 3<`; !strings.Contains(read(ids["Episode 10.cbz"], ""), want) {
+		t.Fatalf("the reader must say which comic this is (%s)", want)
+	}
+	lone := filepath.Join(media, "Lone.cbz")
+	writeTestCBZ(t, lone)
+	if body := read(insertBook(t, db, lone, "cbz", "Lone", "", 2), ""); strings.Contains(body, "bookSeries") {
+		t.Fatal("a comic on its own shows no series line")
 	}
 	if body := read(ids["Episode 1.cbz"], ""); strings.Contains(body, "data-prev-book") {
 		t.Fatal("the first episode has nothing before it")
