@@ -295,10 +295,10 @@ func (h *Handler) musicHome(w http.ResponseWriter, r *http.Request) {
 	// "see all" link.
 	const compPreview = 24
 	compRows, err := h.db.QueryContext(r.Context(), `
-SELECT id, title, year, art_path
-FROM music_albums
-WHERE library_id=? AND COALESCE(is_compilation,0)=1
-ORDER BY year, lower(title)
+SELECT al.id, al.title, `+albumYearSQL+`, al.art_path
+FROM music_albums al
+WHERE al.library_id=? AND COALESCE(al.is_compilation,0)=1
+ORDER BY `+albumYearSQL+`, lower(al.title)
 LIMIT ?
 `, libraryID, compPreview+1)
 	if err != nil {
@@ -383,7 +383,7 @@ type eraPickerData struct {
 func (h *Handler) eraPicker(ctx context.Context, libraryID int64) *eraPickerData {
 	var minY, maxY int
 	err := h.db.QueryRowContext(ctx,
-		"SELECT COALESCE(MIN(year), 0), COALESCE(MAX(year), 0) FROM music_albums WHERE library_id=? AND year BETWEEN 1900 AND ?",
+		"SELECT COALESCE(MIN("+albumYearSQL+"), 0), COALESCE(MAX("+albumYearSQL+"), 0) FROM music_albums al WHERE al.library_id=? AND "+albumYearSQL+" BETWEEN 1900 AND ?",
 		libraryID, time.Now().Year()+1).Scan(&minY, &maxY)
 	if err != nil || minY <= 0 || maxY <= 0 {
 		return nil
@@ -396,7 +396,7 @@ func (h *Handler) loadRecentlyAddedAlbums(ctx context.Context, libraryID int64, 
 		return []musicHomeAlbumRow{}, nil
 	}
 	rows, err := h.db.QueryContext(ctx, `
-SELECT al.id, al.title, al.year, al.art_path, ar.name
+SELECT al.id, al.title, `+albumYearSQL+`, al.art_path, ar.name
 FROM music_albums al
 JOIN music_artists ar ON ar.id = CASE
   WHEN al.album_artist_id > 0 THEN al.album_artist_id
@@ -500,12 +500,12 @@ func (h *Handler) musicArtistAlbums(w http.ResponseWriter, r *http.Request) {
 
 	// Albums by this artist (non-compilation)
 	rows, err := h.db.QueryContext(r.Context(), `
-SELECT al.id, al.title, al.year, al.art_path, COALESCE(al.is_compilation,0),
+SELECT al.id, al.title, `+albumYearSQL+`, al.art_path, COALESCE(al.is_compilation,0),
        (SELECT COUNT(*) FROM music_tracks t WHERE t.album_id=al.id) AS track_count,
        (SELECT COUNT(*) FROM play_history ph WHERE ph.album_id=al.id) AS play_count
 FROM music_albums al
 WHERE al.album_artist_id=? AND COALESCE(al.is_compilation,0)=0
-ORDER BY CASE WHEN al.year > 0 THEN 0 ELSE 1 END, al.year DESC, lower(al.title)
+ORDER BY CASE WHEN `+albumYearSQL+` > 0 THEN 0 ELSE 1 END, `+albumYearSQL+` DESC, lower(al.title)
 `, artistID)
 	if err != nil {
 		httpError(w, 500, "internal server error", "db query failed", "handler", "musicArtistAlbums", "err", err)
@@ -533,11 +533,11 @@ ORDER BY CASE WHEN al.year > 0 THEN 0 ELSE 1 END, al.year DESC, lower(al.title)
 
 	// Compilations that include this artist's tracks
 	compRows, err := h.db.QueryContext(r.Context(), `
-SELECT DISTINCT al.id, al.title, al.year, al.art_path
+SELECT DISTINCT al.id, al.title, `+albumYearSQL+`, al.art_path
 FROM music_albums al
 JOIN music_tracks t ON t.album_id=al.id
 WHERE t.artist_id=? AND COALESCE(al.is_compilation,0)=1
-ORDER BY al.year, lower(al.title)
+ORDER BY `+albumYearSQL+`, lower(al.title)
 `, artistID)
 	if err != nil {
 		httpError(w, 500, "internal server error", "db query failed", "handler", "musicArtistAlbums", "err", err)
@@ -563,12 +563,12 @@ ORDER BY al.year, lower(al.title)
 
 	// All tracks by this artist for queue building
 	trackRows, err := h.db.QueryContext(r.Context(), `
-SELECT t.id, t.album_id, al.title, al.year, t.title, ar.name, t.track_no, t.disc_no, COALESCE(NULLIF(t.mime_type,''), 'application/octet-stream')
+SELECT t.id, t.album_id, al.title, `+albumYearSQL+`, t.title, ar.name, t.track_no, t.disc_no, COALESCE(NULLIF(t.mime_type,''), 'application/octet-stream')
 FROM music_tracks t
 JOIN music_albums al ON al.id=t.album_id
 JOIN music_artists ar ON ar.id=t.artist_id
 WHERE al.album_artist_id=? AND COALESCE(al.is_compilation,0)=0
-ORDER BY al.year, lower(al.title), `+discOrder+`, t.track_no, lower(t.title)
+ORDER BY `+albumYearSQL+`, lower(al.title), `+discOrder+`, t.track_no, lower(t.title)
 `, artistID)
 	if err != nil {
 		httpError(w, 500, "internal server error", "db query failed", "handler", "musicArtistAlbums", "err", err)
@@ -637,7 +637,7 @@ func (h *Handler) musicAlbumTracks(w http.ResponseWriter, r *http.Request) {
 	var artistName string
 	var compInt int
 	if err := h.db.QueryRowContext(r.Context(), `
-SELECT al.title, al.year, al.art_path, ar.id, ar.name, COALESCE(al.is_compilation,0)
+SELECT al.title, `+albumYearSQL+`, al.art_path, ar.id, ar.name, COALESCE(al.is_compilation,0)
 FROM music_albums al
 JOIN music_artists ar ON ar.id = al.album_artist_id
 WHERE al.id=?
@@ -1363,7 +1363,9 @@ func (h *Handler) musicAlbumUnmatch(w http.ResponseWriter, r *http.Request) {
 			matched_at='',
 			art_path='',
 			art_checked_at='',
-			match_checked_at=''
+			match_checked_at='',
+			release_year=0,
+			release_year_checked_at=''
 		WHERE id=?
 	`, albumID); err != nil {
 		httpError(w, 500, "internal server error", "db update failed", "handler", "musicAlbumUnmatch", "err", err)
@@ -1416,7 +1418,9 @@ func (h *Handler) musicAlbumReassign(w http.ResponseWriter, r *http.Request) {
 			musicbrainz_id=?,
 			match_status='matched',
 			art_path='',
-			art_checked_at=''
+			art_checked_at='',
+			release_year=0,
+			release_year_checked_at=''
 		WHERE id=?
 	`, rgMBID, albumID); err != nil {
 		httpError(w, 500, "internal server error", "db update failed", "handler", "musicAlbumReassign", "err", err)
@@ -1532,8 +1536,8 @@ WHERE al.library_id=?`
 	nav.Query = libraryQuery(libraryID)
 
 	rows, err := h.db.QueryContext(r.Context(),
-		"SELECT al.id, al.title, al.year, al.art_path, ar.name, ar.id, COALESCE(al.is_compilation,0) "+
-			albumsFrom+" ORDER BY lower(ar.name), al.year, lower(al.title) LIMIT ? OFFSET ?",
+		"SELECT al.id, al.title, "+albumYearSQL+", al.art_path, ar.name, ar.id, COALESCE(al.is_compilation,0) "+
+			albumsFrom+" ORDER BY lower(ar.name), "+albumYearSQL+", lower(al.title) LIMIT ? OFFSET ?",
 		append(args, listPageSize, offset)...)
 	if err != nil {
 		httpError(w, 500, "internal server error", "db query failed", "handler", "musicAlbums", "err", err)
@@ -1599,8 +1603,8 @@ func (h *Handler) musicCompilations(w http.ResponseWriter, r *http.Request) {
 	nav.Query = libraryQuery(libraryID)
 
 	rows, err := h.db.QueryContext(r.Context(),
-		"SELECT id, title, year, art_path FROM music_albums WHERE library_id=? AND COALESCE(is_compilation,0)=1"+
-			" ORDER BY year, lower(title) LIMIT ? OFFSET ?",
+		"SELECT al.id, al.title, "+albumYearSQL+", al.art_path FROM music_albums al WHERE al.library_id=? AND COALESCE(al.is_compilation,0)=1"+
+			" ORDER BY "+albumYearSQL+", lower(al.title) LIMIT ? OFFSET ?",
 		libraryID, listPageSize, offset)
 	if err != nil {
 		httpError(w, 500, "internal server error", "db query failed", "handler", "musicCompilations", "err", err)
@@ -1653,11 +1657,17 @@ const popularIncludeAllMaxTracks = 4
 // started on track 2.
 const discOrder = "MAX(t.disc_no, 1)"
 
+// albumYearSQL is the year an album is shown, sorted and picked by: the files' own
+// year tag, else the matched release group's first-release year. The query must
+// alias music_albums as al. The tag editor forms and Tidy names read al.year
+// itself: they work on what the file says.
+const albumYearSQL = "CASE WHEN al.year > 0 THEN al.year ELSE al.release_year END"
+
 // playerTrackSelect is the shared column list + joins for building a player
 // queue; callers append their own WHERE/ORDER/LIMIT. Column order matches
 // queryPlayerTracks' scan.
 const playerTrackSelect = `
-SELECT t.id, t.album_id, al.title, al.year, t.title, ar.name, ar.id, t.track_no, t.disc_no, COALESCE(NULLIF(t.mime_type,''), 'application/octet-stream'), t.loudness_lufs, t.loudness_tp
+SELECT t.id, t.album_id, al.title, ` + albumYearSQL + `, t.title, ar.name, ar.id, t.track_no, t.disc_no, COALESCE(NULLIF(t.mime_type,''), 'application/octet-stream'), t.loudness_lufs, t.loudness_tp
 FROM music_tracks t
 JOIN music_albums al ON al.id=t.album_id
 JOIN music_artists ar ON ar.id=t.artist_id`
@@ -1743,7 +1753,7 @@ func (h *Handler) buildPlayerQueue(r *http.Request) (q playerQueue, notFound boo
 		}
 		q.BackURL = fmt.Sprintf("/music/artist/%d", artistID)
 		q.Tracks, err = h.queryPlayerTracks(r.Context(),
-			playerTrackSelect+` WHERE t.artist_id=? ORDER BY al.year, lower(al.title), `+discOrder+`, t.track_no`, artistID)
+			playerTrackSelect+` WHERE t.artist_id=? ORDER BY `+albumYearSQL+`, lower(al.title), `+discOrder+`, t.track_no`, artistID)
 	case "track":
 		// One song on its own — hesplay's `song` verb. Its own source rather
 		// than a client-side filter over the album queue: this function stays
@@ -1771,7 +1781,7 @@ func (h *Handler) buildPlayerQueue(r *http.Request) (q playerQueue, notFound boo
 	case "all":
 		libraryID := h.resolveMusicLibraryID(r)
 		q.Tracks, err = h.queryPlayerTracks(r.Context(),
-			playerTrackSelect+` WHERE t.library_id=? ORDER BY al.year, lower(al.title), `+discOrder+`, t.track_no`, libraryID)
+			playerTrackSelect+` WHERE t.library_id=? ORDER BY `+albumYearSQL+`, lower(al.title), `+discOrder+`, t.track_no`, libraryID)
 		q.Title = "All Songs"
 	case "popular":
 		// Each artist's most popular songs (global ListenBrainz listen counts,
@@ -1799,7 +1809,7 @@ ORDER BY t.popularity DESC, t.id`, libraryID, popularIncludeAllMaxTracks, popula
 			return q, true, nil
 		}
 		q.Tracks, err = h.queryPlayerTracks(r.Context(),
-			playerTrackSelect+` WHERE t.library_id=? AND al.year BETWEEN ? AND ? ORDER BY al.year, lower(al.title), `+discOrder+`, t.track_no`, libraryID, from, to)
+			playerTrackSelect+` WHERE t.library_id=? AND `+albumYearSQL+` BETWEEN ? AND ? ORDER BY `+albumYearSQL+`, lower(al.title), `+discOrder+`, t.track_no`, libraryID, from, to)
 		q.Title = fmt.Sprintf("%d–%d", from, to)
 	default: // single album
 		albumID, perr := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("album")), 10, 64)

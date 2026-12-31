@@ -269,7 +269,11 @@ type Candidate struct {
 	PrimaryType    string
 	SecondaryTypes []string
 	Year           int
-	MBScore        int
+	// FirstReleaseYear is the release group's first-release year, 0 when the
+	// search didn't say. A release search only gives the year of the edition it
+	// found (Year), which may be a reissue.
+	FirstReleaseYear int
+	MBScore          int
 	// Aliases holds the release-group's alternate titles (e.g. a US/UK retitle).
 	// Empty unless populated by a LookupReleaseGroupAliases enrichment pass;
 	// search responses do not include aliases. Scoring credits the best title
@@ -559,6 +563,51 @@ func (c *MBClient) LookupReleaseGroupAliases(ctx context.Context, rgid string) (
 	return out, nil
 }
 
+// releaseYearBatch is how many release groups one ReleaseGroupYears search
+// names: enough that a library's backfill is a handful of requests, few enough
+// that the URL stays under 4 KB.
+const releaseYearBatch = 50
+
+// ReleaseGroupYears returns the first-release year of each of up to
+// releaseYearBatch release groups, asked for in one search. A release group the
+// search found but has no date for maps to 0; one it didn't find (MusicBrainz
+// merged it into another) is absent. Keys are lowercase MBIDs.
+func (c *MBClient) ReleaseGroupYears(ctx context.Context, rgids []string) (map[string]int, error) {
+	terms := make([]string, len(rgids))
+	for i, id := range rgids {
+		terms[i] = fmt.Sprintf(`rgid:"%s"`, id)
+	}
+	path := fmt.Sprintf("/release-group?query=%s&limit=100&fmt=json", url.QueryEscape(strings.Join(terms, " OR ")))
+	body, err := c.get(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	var result mbReleaseGroupSearchResult
+	if err := json.Unmarshal(body, &result); err != nil {
+		return nil, fmt.Errorf("parse release-group years: %w", err)
+	}
+	out := make(map[string]int, len(result.ReleaseGroups))
+	for _, rg := range result.ReleaseGroups {
+		out[strings.ToLower(rg.ID)] = parseYear(rg.FirstRelease)
+	}
+	return out, nil
+}
+
+// LookupReleaseGroupYear returns one release group's first-release year (0 when
+// it has none). The lookup follows a merged MBID to its new release group,
+// which the search doesn't.
+func (c *MBClient) LookupReleaseGroupYear(ctx context.Context, rgid string) (int, error) {
+	body, err := c.get(ctx, fmt.Sprintf("/release-group/%s?fmt=json", url.PathEscape(rgid)))
+	if err != nil {
+		return 0, err
+	}
+	var rg MBReleaseGroup
+	if err := json.Unmarshal(body, &rg); err != nil {
+		return 0, fmt.Errorf("parse release-group: %w", err)
+	}
+	return parseYear(rg.FirstRelease), nil
+}
+
 // --- helpers ---
 
 func rgToCandidate(rg MBReleaseGroup) Candidate {
@@ -569,6 +618,8 @@ func rgToCandidate(rg MBReleaseGroup) Candidate {
 		SecondaryTypes: rg.SecondaryTypes,
 		MBScore:        rg.Score,
 		Year:           parseYear(rg.FirstRelease),
+
+		FirstReleaseYear: parseYear(rg.FirstRelease),
 	}
 	if len(rg.ArtistCredit) > 0 {
 		c.ArtistName = rg.ArtistCredit[0].Name

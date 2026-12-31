@@ -659,6 +659,18 @@ func Migrate(db *sql.DB) error {
 	if err := ensureColumn(db, "music_albums", "match_checked_at", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
+	// music_albums.release_year: the matched release group's first-release year
+	// (0 = unknown), what a reader shows and sorts by when the file's own year
+	// tag is empty. It is never written to `year`: that column is the tag's year
+	// and part of the album's identity (UNIQUE(library_id, artist_id, title,
+	// year)), so filling it would make the next read of the file start a second
+	// album. release_year_checked_at: when MusicBrainz was last asked for it.
+	if err := ensureColumn(db, "music_albums", "release_year", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "music_albums", "release_year_checked_at", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
 	// external_artists: when a Similar Artists card's picture was last looked
 	// for (datetime('now') format, like fetched_at), so an artist no source has a
 	// picture for isn't asked again on every artist-page view.

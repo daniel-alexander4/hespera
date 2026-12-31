@@ -116,6 +116,10 @@ they only parse filenames/tags and probe streams. Matchers
 - Track: `UNIQUE(library_id, abs_path)`.
 - Album: `UNIQUE(library_id, artist_id, title, year)` — **re-derived from tags**.
 - Artist: `UNIQUE(library_id, name)` — **re-derived from tags**.
+- `music_albums.year` is the **tag's** year and nothing else writes it. A matched
+  release's first-release year lives in `release_year`, which readers use when
+  `year` is 0 (`albumYearSQL` in `internal/web`); copying it into `year` would make
+  the next read of an untagged file start a second album.
 
 ### Scan logic (`internal/scan/scanner.go`)
 - `ScanMusic` → walk → `ScanFile` per file → `finalizeCompilations` →
@@ -150,7 +154,10 @@ they only parse filenames/tags and probe streams. Matchers
 ### Match logic (`internal/match`)
 - `RunMusicMatch` = enrich artists → match `''`/`unmatched` albums →
   `refetchMissingArt` (cover-art-only third pass for already-`matched` albums
-  lacking `art_path`, gated by a 30-day `art_checked_at` TTL).
+  lacking `art_path`, gated by a 30-day `art_checked_at` TTL). Between the last
+  two, `fillReleaseYears` fills `release_year` for matched albums with neither
+  year, 50 release groups to a request (`release_year_checked_at`, 30 days).
+  Unmatch, rematch, reject and reassign clear it with the match.
 - Threshold `matchThreshold = 80`. Art writers are **empty-only-guarded**, so a
   manual cover survives rescan/rematch.
 

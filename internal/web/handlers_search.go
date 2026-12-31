@@ -107,7 +107,7 @@ func (h *Handler) searchSections(ctx context.Context, q string, limit int) []sea
 			ctxStr = fmt.Sprintf("%s · %d", artist, year)
 		}
 		return searchRow{Href: fmt.Sprintf("/music/album/%d", id), Text: title, Context: ctxStr}, nil
-	}, `SELECT al.id, al.title, ar.name, al.year FROM music_albums al JOIN music_artists ar ON ar.id = al.artist_id
+	}, `SELECT al.id, al.title, ar.name, `+albumYearSQL+` FROM music_albums al JOIN music_artists ar ON ar.id = al.artist_id
 WHERE lower(al.title) LIKE ?`+fmt.Sprintf(rank, "lower(al.title)", "lower(al.title)"), like, prefix, limit))
 
 	// Songs — the one section that ACTS: Enter starts playback at the track.

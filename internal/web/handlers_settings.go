@@ -1343,7 +1343,7 @@ func (h *Handler) settingsTagEditor(w http.ResponseWriter, r *http.Request) {
 	var results []tagSearchResult
 	if q != "" {
 		rows, err := h.db.QueryContext(r.Context(), `
-			SELECT al.id, al.title, al.year, al.art_path, ar.name,
+			SELECT al.id, al.title, `+albumYearSQL+`, al.art_path, ar.name,
 			       (SELECT COUNT(*) FROM music_tracks t WHERE t.album_id=al.id)
 			FROM music_albums al
 			JOIN music_artists ar ON ar.id = CASE
@@ -1351,7 +1351,7 @@ func (h *Handler) settingsTagEditor(w http.ResponseWriter, r *http.Request) {
 			  ELSE al.artist_id
 			END
 			WHERE al.title LIKE ?
-			ORDER BY lower(ar.name), al.year, lower(al.title)
+			ORDER BY lower(ar.name), `+albumYearSQL+`, lower(al.title)
 			LIMIT 50
 		`, "%"+q+"%")
 		if err != nil {

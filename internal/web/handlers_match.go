@@ -221,7 +221,9 @@ func (h *Handler) musicMatchReject(w http.ResponseWriter, r *http.Request) {
 			match_status='skipped',
 			musicbrainz_id='',
 			artist_musicbrainz_id='',
-			match_confidence=0
+			match_confidence=0,
+			release_year=0,
+			release_year_checked_at=''
 		WHERE id=?
 	`, albumID)
 	if err != nil {
@@ -301,7 +303,9 @@ func (h *Handler) musicMatchRematch(w http.ResponseWriter, r *http.Request) {
 			musicbrainz_id='',
 			artist_musicbrainz_id='',
 			match_confidence=0,
-			matched_at=''
+			matched_at='',
+			release_year=0,
+			release_year_checked_at=''
 		WHERE id=?
 	`, albumID)
 	if err != nil {

@@ -193,6 +193,11 @@ func (m *Matcher) RunMusicMatch(ctx context.Context, jobID, libraryID int64, for
 		return err
 	}
 
+	// --- Phase 2b: Release year for matched albums whose files carry none ---
+	if err := m.fillReleaseYears(ctx, jobID, libraryID, force); err != nil {
+		return err
+	}
+
 	// --- Phase 3: Re-fetch cover art for matched albums that still have none ---
 	if err := m.refetchMissingArt(ctx, jobID, libraryID); err != nil {
 		return err
@@ -233,6 +238,8 @@ const (
 	// move slowly — slower than listen counts — so they sit with the 30-day
 	// group rather than popularity's 7.
 	similarRecheckTTL = 30 * 24 * time.Hour
+	// A release group with no date rarely gains one.
+	releaseYearRecheckTTL = 30 * 24 * time.Hour
 )
 
 // recheckCutoff renders the TTL comparison value for a checked-at column, and
@@ -377,6 +384,112 @@ func (m *Matcher) refetchMissingArt(ctx context.Context, jobID, libraryID int64)
 	return nil
 }
 
+// fillReleaseYears stores the first-release year of every matched album whose
+// files carry no year and whose match didn't bring one (matched before release
+// years were stored, or found through a release rather than a release group).
+// The release groups are asked for releaseYearBatch at a time in one search
+// each; only one the search doesn't know costs a lookup of its own.
+func (m *Matcher) fillReleaseYears(ctx context.Context, jobID, libraryID int64, force bool) error {
+	cutoff := recheckCutoff(releaseYearRecheckTTL)
+	if force {
+		cutoff = forceCutoff
+	}
+	rows, err := m.db.QueryContext(ctx, `
+		SELECT id, musicbrainz_id
+		FROM music_albums
+		WHERE library_id = ?
+		  AND match_status = 'matched'
+		  AND musicbrainz_id != ''
+		  AND year = 0
+		  AND release_year = 0
+		  AND (release_year_checked_at = '' OR release_year_checked_at < ?)
+		ORDER BY id
+	`, libraryID, cutoff)
+	if err != nil {
+		return fmt.Errorf("query yearless albums: %w", err)
+	}
+	defer rows.Close()
+	type albumRG struct {
+		id   int64
+		rgID string
+	}
+	var albums []albumRG
+	for rows.Next() {
+		var a albumRG
+		if err := rows.Scan(&a.id, &a.rgID); err != nil {
+			return err
+		}
+		albums = append(albums, a)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(albums) == 0 {
+		return nil
+	}
+
+	base := m.progressAddTotal(ctx, jobID, len(albums))
+	filled := 0
+	for start := 0; start < len(albums); start += releaseYearBatch {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if m.mbGaveUp("release years", len(albums)-start) {
+			return nil
+		}
+		batch := albums[start:min(start+releaseYearBatch, len(albums))]
+		ids := make([]string, len(batch))
+		for i, a := range batch {
+			ids[i] = a.rgID
+		}
+		years, err := m.mb.ReleaseGroupYears(ctx, ids)
+		m.noteMB(err)
+		if err != nil {
+			// No answer about any of them: unstamped, so the next run asks.
+			slog.Warn("release year search failed", "albums", len(batch), "err", err)
+			m.progressSet(ctx, jobID, base+start+len(batch))
+			continue
+		}
+		for i, a := range batch {
+			year, found := years[strings.ToLower(a.rgID)]
+			if !found {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				if m.mbGaveUp("release years", len(albums)-start-i) {
+					return nil
+				}
+				year, err = m.mb.LookupReleaseGroupYear(ctx, a.rgID)
+				m.noteMB(err)
+				if err != nil {
+					slog.Warn("release year lookup failed", "album_id", a.id, "release_group", a.rgID, "err", err)
+					if errors.Is(err, ErrMBUnavailable) || ctx.Err() != nil {
+						continue
+					}
+				}
+			}
+			m.storeReleaseYear(ctx, a.id, a.rgID, year)
+			if year > 0 {
+				filled++
+			}
+			m.progressSet(ctx, jobID, base+start+i+1)
+		}
+	}
+	if filled > 0 {
+		slog.Info("release years filled", "library_id", libraryID, "albums", filled, "asked", len(albums))
+	}
+	return nil
+}
+
+// storeReleaseYear records a matched album's release year (0: MusicBrainz has
+// none) and that it was asked for. Guarded on the release group, so an album
+// unmatched or reassigned meanwhile keeps its own state.
+func (m *Matcher) storeReleaseYear(ctx context.Context, albumID int64, rgID string, year int) {
+	_, _ = m.db.ExecContext(ctx,
+		"UPDATE music_albums SET release_year=?, release_year_checked_at=? WHERE id=? AND match_status='matched' AND musicbrainz_id=?",
+		year, stampNow(), albumID, rgID)
+}
+
 // RefetchAlbumArt re-fetches cover art for a single album, anchored to its
 // STORED MusicBrainz release-group identity, and saves it. It is the art half of
 // the manual release-group reassignment control: the caller re-points the
@@ -407,6 +520,14 @@ func (m *Matcher) RefetchAlbumArt(ctx context.Context, albumID int64) error {
 				"UPDATE music_albums SET art_checked_at=? WHERE id=? AND musicbrainz_id=?", now, albumID, rgID)
 		}
 		return fmt.Errorf("release-group search: %w", err)
+	}
+
+	// The reassignment cleared the release year; the search usually has it.
+	for _, c := range candidates {
+		if c.FirstReleaseYear > 0 && strings.EqualFold(c.ReleaseGroupID, rgID) {
+			m.storeReleaseYear(ctx, albumID, rgID, c.FirstReleaseYear)
+			break
+		}
 	}
 
 	// Anchor art to the album's STORED identity: re-search supplies only candidate
@@ -894,9 +1015,11 @@ func (m *Matcher) matchAlbum(ctx context.Context, albumID int64, title, artist s
 			matched_at = ?,
 			musicbrainz_id = ?,
 			artist_musicbrainz_id = ?,
+			release_year = ?,
+			release_year_checked_at = '',
 			title = CASE WHEN ? <> '' THEN ? ELSE title END
 		WHERE id = ?
-	`, status, int(score), now, best.ReleaseGroupID, best.ArtistMBID, best.Title, best.Title, albumID)
+	`, status, int(score), now, best.ReleaseGroupID, best.ArtistMBID, best.FirstReleaseYear, best.Title, best.Title, albumID)
 	if err != nil {
 		return fmt.Errorf("update album: %w", err)
 	}
