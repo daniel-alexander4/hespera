@@ -19,8 +19,11 @@ import (
 )
 
 const (
-	mbBaseURL   = "https://musicbrainz.org/ws/2"
-	mbUserAgent = "hespera/1.0"
+	mbBaseURL = "https://musicbrainz.org/ws/2"
+	// mbUserAgent is what every service in this package is sent. MusicBrainz
+	// asks an app to name itself and give a way to reach its author, in this
+	// form; the project page is that contact (Dan, 2026-12-31).
+	mbUserAgent = "hespera/1.0 ( https://github.com/daniel-alexander4/hespera )"
 )
 
 // MBClient queries the MusicBrainz API with a shared 1 req/sec rate limiter.
