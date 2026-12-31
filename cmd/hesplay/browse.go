@@ -65,7 +65,7 @@ type browseIndex struct {
 }
 
 func newBrowseIndex() *browseIndex {
-	return &browseIndex{http: &http.Client{Timeout: browseFetchTimeout}}
+	return &browseIndex{http: &http.Client{Timeout: browseFetchTimeout, CheckRedirect: sameHostRedirect}}
 }
 
 // browseKey is the sort/bucket key: lowercased, with a leading article removed.

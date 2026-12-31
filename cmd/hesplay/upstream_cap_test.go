@@ -72,3 +72,48 @@ func TestUpstreamErrorTextIsCapped(t *testing.T) {
 		t.Fatalf("error text %q lost the server's message entirely", err)
 	}
 }
+
+// The upstream is repointable, so a redirect must not carry hesplay to a
+// machine it was not pointed at. One within the same host still works (a proxy
+// sending http to https).
+func TestUpstreamRedirectsStayOnTheHost(t *testing.T) {
+	asked := 0
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked++
+		w.Header().Set("X-Hespera", "1.0")
+		if r.URL.Path == "/healthz" {
+			_, _ = w.Write([]byte("ok"))
+			return
+		}
+		http.Error(w, "router admin page", http.StatusForbidden)
+	}))
+	defer other.Close()
+	target := strings.Replace(other.URL, "127.0.0.1", "localhost", 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/moved") {
+			_, _ = w.Write([]byte(queueOfSize(10)))
+			return
+		}
+		http.Redirect(w, r, target+r.URL.Path, http.StatusFound)
+	}))
+	defer srv.Close()
+	c := newClient(srv.URL)
+
+	if _, err := c.probe(); err == nil {
+		t.Error("another machine's health check passed for this one's")
+	}
+	if err := c.getJSON("/music/queue", nil, &queue{}); err == nil || strings.Contains(err.Error(), "router admin") {
+		t.Errorf("getJSON: %v, want a refusal without the other machine's text", err)
+	}
+	if err := newBrowseIndex().build(srv.URL); err == nil || strings.Contains(err.Error(), "403") {
+		t.Errorf("browse build: %v, want a refusal", err)
+	}
+	if asked != 0 {
+		t.Errorf("the other machine was asked %d times", asked)
+	}
+
+	target = srv.URL + "/moved"
+	if err := c.getJSON("/music/queue", nil, &queue{}); err != nil {
+		t.Errorf("a redirect on the same host: %v", err)
+	}
+}

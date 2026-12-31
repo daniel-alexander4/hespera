@@ -1155,7 +1155,22 @@ type client struct {
 
 func newClient(base string) *client {
 	// JSON calls only — the audio stream is fetched by the engine, not here.
-	return &client{base: base, http: &http.Client{Timeout: 15 * time.Second}}
+	return &client{base: base, http: &http.Client{Timeout: 15 * time.Second, CheckRedirect: sameHostRedirect}}
+}
+
+// sameHostRedirect follows a redirect only within the host that was asked: a
+// reverse proxy sending http to https is ordinary, but the upstream can be
+// repointed from the phone (PUT /api/server), and a server that bounced
+// hesplay to another machine would have it read that machine's answer back,
+// an error's text included (getJSON), or pass its health check off as its own.
+func sameHostRedirect(req *http.Request, via []*http.Request) error {
+	if !strings.EqualFold(req.URL.Hostname(), via[0].URL.Hostname()) {
+		return fmt.Errorf("%s redirects to another host", via[0].URL.Host)
+	}
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	return nil
 }
 
 // probe verifies a live Hespera answers at base — status 200, body "ok", AND
