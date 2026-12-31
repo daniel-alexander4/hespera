@@ -18,3 +18,6 @@
 </a>
 {{end}}
 {{end}}
+{{/* Why HEIC pictures have no image (web.heicBlock): Home Media says it above
+     the grid with the count, the viewer in the picture's place. */}}
+{{define "heic-blocked"}}{{if eq .Count 1}}This iPhone picture (HEIC) can't be shown{{else}}{{.Count}} iPhone pictures (HEIC) can't be shown{{end}}: {{if .FFmpeg}}ffmpeg {{.FFmpeg}} is too old{{else}}ffmpeg isn't installed{{end}}. Install ffmpeg 7 or newer, then scan the library again in <a href="/settings?open=libraries">Settings → Libraries</a>.{{end}}

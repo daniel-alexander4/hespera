@@ -8,6 +8,8 @@
   <div class="photo-view-stage">
     {{if .IsVideo}}
     <a href="/photo/player?file={{.ID}}{{if .Ctx}}&{{.Ctx}}{{end}}" class="photo-view-play btn btn-primary">{{template "icon-play"}} Play video</a>
+    {{else if .Blocked}}
+    <p class="photo-view-blocked">{{template "heic-blocked" .Blocked}}</p>
     {{else}}
     <img class="photo-view-img" src="/photos/full/{{.ID}}" alt="{{.Name}}" />
     {{end}}
@@ -24,7 +26,7 @@
   </div>
   <div class="photo-view-actions">
     <a class="photo-view-back btn btn-sm" href="{{.BackHref}}">{{.BackLabel}}</a>
-    {{if not .IsVideo}}<a class="btn btn-sm" href="/photos/slideshow?start={{.ID}}{{if .Ctx}}&{{.Ctx}}{{end}}">{{template "icon-play"}} Slideshow from here</a>{{end}}
+    {{if not (or .IsVideo .Blocked)}}<a class="btn btn-sm" href="/photos/slideshow?start={{.ID}}{{if .Ctx}}&{{.Ctx}}{{end}}">{{template "icon-play"}} Slideshow from here</a>{{end}}
     {{/* Deletes the file from the library folder; lands on the next one. */}}
     <form method="post" action="/photos/delete{{if .Ctx}}?{{.Ctx}}{{end}}" class="inline-form photo-delete"
           data-confirm="Delete {{.Name}}?" data-confirm-detail="{{if .IsVideo}}The clip is deleted from your library folder, with your place in it.{{else}}The picture is deleted from your library folder.{{end}} This can't be undone." data-confirm-ok="Delete">

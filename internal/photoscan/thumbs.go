@@ -2,11 +2,13 @@ package photoscan
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,12 +28,113 @@ const (
 	thumbMaxDim     = 480
 	renditionMaxDim = 2048
 	// thumbUnavailable marks a file whose thumbnail generation failed (e.g. a
-	// grid-HEIC this ffmpeg can't decode) so the job doesn't grind on it every
-	// scan. Reset to '' (retried) when the file's bytes change. A transient
+	// HEIC this ffmpeg can't decode) so the job doesn't grind on it every
+	// scan. Reset to '' (retried) when the file's bytes change, or when the
+	// installed ffmpeg does (retryAfterUpgrade). A transient
 	// ffmpeg-gate acquire failure (video.ErrBusy) never writes this — the row
 	// stays pending and the next thumb job retries it.
 	thumbUnavailable = "unavailable"
 )
+
+// noFFmpeg is what thumbStateKey records when no ffmpeg is installed.
+const noFFmpeg = "none"
+
+// heicDecoder numbers how this package reads HEIC. Raising it redoes every
+// HEIC thumbnail once: 2 = the whole picture (before, an ffmpeg 7 took one
+// tile of an iPhone picture and called it the picture).
+const heicDecoder = "2"
+
+// ThumbStateKey is the app_settings key holding what a library's thumbnails
+// were last made with, "<heicDecoder> <ffmpeg version>": a row marked
+// unavailable failed under that ffmpeg.
+func ThumbStateKey(libraryID int64) string {
+	return fmt.Sprintf("photo_thumbs:%d", libraryID)
+}
+
+// HEICBlockedBy explains a library's unavailable HEIC pictures from what
+// ThumbStateKey recorded: blocked when the ffmpeg they failed under can't open
+// HEIC, with its version ("" = none installed). It runs no process.
+func HEICBlockedBy(ctx context.Context, db *sql.DB, libraryID int64) (version string, blocked bool) {
+	var v string
+	_ = db.QueryRowContext(ctx, "SELECT value FROM app_settings WHERE key=?", ThumbStateKey(libraryID)).Scan(&v)
+	_, token, _ := strings.Cut(v, " ")
+	if token == noFFmpeg {
+		return "", true
+	}
+	return video.PlainVersion(token), video.TooOldForHEIC(token)
+}
+
+// retryAfterUpgrade puts back in line the files that failed under a different
+// ffmpeg than the one installed now, so an upgrade fixes them on the next
+// scan while a broken file is not tried again on every scan. It runs
+// `ffmpeg -version` only when the library has a file waiting or failed.
+func (s *Scanner) retryAfterUpgrade(ctx context.Context, libraryID int64) error {
+	var was string
+	err := s.DB.QueryRowContext(ctx, "SELECT value FROM app_settings WHERE key=?", ThumbStateKey(libraryID)).Scan(&was)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	decoder, wasVersion, _ := strings.Cut(was, " ")
+	var open bool
+	if err := s.DB.QueryRowContext(ctx, `
+SELECT EXISTS (SELECT 1 FROM photos WHERE library_id=?1 AND (thumb_path IN ('', ?2)
+  OR (?3 AND container IN ('heic','heif'))))`,
+		libraryID, thumbUnavailable, decoder != heicDecoder).Scan(&open); err != nil || !open {
+		return err
+	}
+	present, version, _ := video.FFmpegInfo(ctx)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	redo := "thumb_path=?2"
+	switch {
+	case !present:
+		// Nothing can be redone; the note keeps its decoder number, so
+		// that part still happens once an ffmpeg is there.
+		version, redo = noFFmpeg, "0"
+	case decoder == heicDecoder && version == wasVersion:
+		return nil
+	case decoder != heicDecoder:
+		decoder = heicDecoder
+		redo = "(thumb_path=?2 OR container IN ('heic','heif'))"
+		// The large rendition is a file nothing else refreshes.
+		if err := s.dropHEICRenditions(ctx, libraryID); err != nil {
+			return err
+		}
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "UPDATE photos SET thumb_path='' WHERE library_id=?1 AND "+redo,
+		libraryID, thumbUnavailable); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		"INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+		ThumbStateKey(libraryID), decoder+" "+version); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Scanner) dropHEICRenditions(ctx context.Context, libraryID int64) error {
+	rows, err := s.DB.QueryContext(ctx,
+		"SELECT id FROM photos WHERE library_id=? AND container IN ('heic','heif')", libraryID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		_ = os.Remove(filepath.Join(s.thumbsDir(), ThumbFileNames(id)[1]))
+	}
+	return rows.Err()
+}
 
 // ThumbFileNames returns every generated file a photo id may own (thumb +
 // rendition) — the prune pass and the library-delete path delete these.
@@ -66,6 +169,9 @@ func (s *Scanner) thumbsDir() string {
 // Failures mark the row unavailable (placeholder in the grid) rather than
 // erroring the job — one bad file must not starve the rest.
 func (s *Scanner) GenerateThumbsMissing(ctx context.Context, jobID, libraryID int64) error {
+	if err := s.retryAfterUpgrade(ctx, libraryID); err != nil {
+		return err
+	}
 	rows, err := s.DB.QueryContext(ctx,
 		`SELECT id, abs_path, kind, container, orientation FROM photos WHERE library_id=? AND thumb_path=''`, libraryID)
 	if err != nil {

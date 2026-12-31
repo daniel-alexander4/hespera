@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"html/template"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -213,12 +214,55 @@ func (h *Handler) photosHome(w http.ResponseWriter, r *http.Request) {
 	_ = h.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM photos WHERE library_id IN (SELECT id FROM libraries WHERE collection = '')").Scan(&total)
 	data["LibraryEmpty"] = total == 0
 
+	if f.Tab != "videos" {
+		data["Blocked"] = h.blockedHEIC(ctx, f)
+	}
 	years, err := h.loadPhotoYears(ctx, f.Lib)
 	if err == nil {
 		data["Years"] = years
 	}
 	data["Deleted"] = r.URL.Query().Get("deleted")
 	h.render(w, "photos_home.html", data)
+}
+
+// heicBlock is why HEIC pictures can't be shown: the installed ffmpeg is too
+// old for them, or there is none (FFmpeg "").
+type heicBlock struct {
+	Count  int
+	FFmpeg string
+}
+
+// blockedHEIC counts the filter's libraries' HEIC pictures that failed under
+// an ffmpeg that can't open HEIC; nil when there are none. The version is the
+// one the thumbnail job recorded, so a page view runs no ffmpeg.
+func (h *Handler) blockedHEIC(ctx context.Context, f photoFilters) *heicBlock {
+	cond, args := photoFilters{Coll: f.Coll, Lib: f.Lib}.where("photo")
+	rows, err := h.db.QueryContext(ctx, `SELECT library_id, COUNT(*) FROM photos
+WHERE container IN ('heic','heif') AND thumb_path='unavailable' AND `+cond+` GROUP BY library_id`, args...)
+	if err != nil {
+		slog.Warn("count unavailable heic", "err", err)
+		return nil
+	}
+	failed := map[int64]int{}
+	for rows.Next() {
+		var lib int64
+		var n int
+		if rows.Scan(&lib, &n) == nil {
+			failed[lib] = n
+		}
+	}
+	rows.Close()
+	var out *heicBlock
+	for lib, n := range failed {
+		if v, blocked := photoscan.HEICBlockedBy(ctx, h.db, lib); blocked {
+			if out == nil {
+				out = &heicBlock{}
+			}
+			out.Count += n
+			out.FFmpeg = v
+		}
+	}
+	return out
 }
 
 // loadPhotoCards returns one page of photo cards under the filters. On the By
@@ -339,11 +383,12 @@ func (h *Handler) photoView(w http.ResponseWriter, r *http.Request) {
 	}
 	f := parsePhotoFilters(r)
 
-	var kind, absPath, takenAt, container, dirRel, coll string
+	var kind, absPath, takenAt, container, dirRel, coll, thumb string
+	var libID int64
 	err = h.db.QueryRowContext(r.Context(), `
-SELECT p.kind, p.abs_path, p.taken_at, p.container, p.dir_rel, l.collection
+SELECT p.kind, p.abs_path, p.taken_at, p.container, p.dir_rel, l.collection, p.thumb_path, p.library_id
 FROM photos p JOIN libraries l ON l.id = p.library_id WHERE p.id=?`, id,
-	).Scan(&kind, &absPath, &takenAt, &container, &dirRel, &coll)
+	).Scan(&kind, &absPath, &takenAt, &container, &dirRel, &coll, &thumb, &libID)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -383,7 +428,14 @@ FROM photos p JOIN libraries l ON l.id = p.library_id WHERE p.id=?`, id,
 		name, caption = rest, h.artCaption(r.Context(), key)
 		when = ""
 	}
+	var blocked *heicBlock
+	if thumb == "unavailable" && (container == "heic" || container == "heif") {
+		if v, ok := photoscan.HEICBlockedBy(r.Context(), h.db, libID); ok {
+			blocked = &heicBlock{Count: 1, FFmpeg: v}
+		}
+	}
 	h.render(w, "photo_view.html", map[string]any{
+		"Blocked":     blocked,
 		"Breadcrumb":  crumbs,
 		"Title":       name,
 		"ID":          id,

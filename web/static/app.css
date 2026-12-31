@@ -2954,6 +2954,8 @@ code {
 }
 .photo-toolbar label { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--text-muted); font-size: 0.9rem; }
 
+.heic-blocked { margin: 0 0 1rem; }
+
 /* Full-screen viewer: image centered on a dark stage, caption + prev/next
    chrome below, Back floating top-left (couch Back also returns). */
 .photo-view { outline: none; display: flex; flex-direction: column; gap: 0.75rem; min-height: calc(100vh - 8rem); }
@@ -2964,6 +2966,7 @@ code {
   border-radius: 10px;
   min-height: 60vh;
 }
+.photo-view-blocked { max-width: 34rem; padding: 1rem; text-align: center; }
 .photo-view-img { max-width: 100%; max-height: calc(100vh - 14rem); object-fit: contain; display: block; }
 .photo-view-chrome { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .photo-view-nav { display: inline-flex; padding: 0.5rem; color: var(--text-muted); border-radius: 8px; }

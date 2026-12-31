@@ -20,6 +20,8 @@
   <a class="subtab{{if eq .Filters.Tab "videos"}} active{{end}}" href="/photos?{{index .TabQ "videos"}}">Videos</a>
 </div>
 
+{{with .Blocked}}<p class="form-help heic-blocked" role="note">{{template "heic-blocked" .}}</p>{{end}}
+
 {{if ne .Filters.Tab "folders"}}
 <form method="get" action="/photos" class="photo-toolbar">
   {{if ne .Filters.Tab "all"}}<input type="hidden" name="tab" value="{{.Filters.Tab}}" />{{end}}

@@ -1288,6 +1288,9 @@ func (h *Handler) librariesDelete(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 500, "internal server error", "db delete failed", "handler", "librariesDelete", "err", err)
 		return
 	}
+	if libType == "home_media" {
+		_, _ = h.db.ExecContext(r.Context(), "DELETE FROM app_settings WHERE key=?", photoscan.ThumbStateKey(id))
+	}
 	for _, p := range reapFiles {
 		_ = os.Remove(p)
 	}

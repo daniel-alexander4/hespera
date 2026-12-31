@@ -23,7 +23,7 @@ import (
 // version-sensitive feature is iPhone tile-grid HEIC decode (ffmpeg 7+);
 // everything else works on 4+. Below this the panel recommends (not demands)
 // an upgrade, naming that specific benefit.
-const ffmpegMinMajor = 7
+const ffmpegMinMajor = video.HEICMinMajor
 
 type healthRow struct {
 	Status  string `json:"status"` // ok | warn | missing | na

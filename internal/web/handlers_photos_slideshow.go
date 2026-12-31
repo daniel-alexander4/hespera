@@ -92,6 +92,8 @@ SELECT l.collection FROM photos p JOIN libraries l ON l.id = p.library_id WHERE 
 // names, dates and (for a museum's work) credit lines.
 func (h *Handler) loadSlides(ctx context.Context, f photoFilters) ([]slide, error) {
 	cond, args := f.where("photo")
+	// A HEIC that could not be decoded has nothing to put on the screen.
+	cond += " AND NOT (thumb_path='unavailable' AND container IN ('heic','heif'))"
 	rows, err := h.db.QueryContext(ctx,
 		"SELECT id, abs_path, taken_at FROM photos WHERE "+cond+" "+f.orderClause()+" LIMIT ?",
 		append(args, maxSlides)...)
