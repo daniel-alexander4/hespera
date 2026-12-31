@@ -134,6 +134,13 @@ they only parse filenames/tags and probe streams. Matchers
   above as artist. A folder holding 3+ acts' tagged music is nobody's name, and
   a lone folder is an artist only if the library has one of that name; what is
   not established stays Unknown Artist, which is never matched or tidied.
+- An inferred compilation exists only in the DB, so re-reading one of its files
+  splits it off. `rejoinCompilations` (`internal/scan/rejoin.go`) puts it back
+  when title and year still agree, no one act then holds more than half, and
+  neither the file nor the compilation's own tags say otherwise. Only the tag
+  editors (`ScanRetagged`) skip this: an album artist typed there stands.
+- Plays follow their track: `followPlays` re-points `play_history` before any
+  empty album or artist row is deleted (both references are ON DELETE CASCADE).
 - `finalizeCompilations` infers a compilation only when **no single track-artist
   holds a strict majority** of the album's tracks (so a mis-tagged single-artist
   album with an outlier track is *not* promoted to "Various Artists"). It judges

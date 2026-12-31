@@ -109,6 +109,7 @@ func (s *Scanner) ScanMusic(ctx context.Context, jobID, libraryID int64) error {
 	// the library already holds there, so they wait until the rest are in: the
 	// result must not depend on walk order.
 	untagged := []string{}
+	run := &fileRun{skipUnchanged: true, untagged: &untagged}
 	for _, p := range audioPaths {
 		select {
 		case <-ctx.Done():
@@ -116,7 +117,7 @@ func (s *Scanner) ScanMusic(ctx context.Context, jobID, libraryID int64) error {
 		default:
 		}
 
-		if err := s.scanFile(ctx, libraryID, p, thumbDir, true, &untagged); err != nil {
+		if err := s.scanFile(ctx, libraryID, p, thumbDir, run); err != nil {
 			scanErrors++
 			slog.Warn("scan file error", "path", p, "err", err)
 			// Continue scanning -- one file's error should not abort the library scan.
@@ -128,11 +129,12 @@ func (s *Scanner) ScanMusic(ctx context.Context, jobID, libraryID int64) error {
 		}
 	}
 
+	run.untagged = nil
 	for _, p := range untagged {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := s.scanFile(ctx, libraryID, p, thumbDir, true, nil); err != nil {
+		if err := s.scanFile(ctx, libraryID, p, thumbDir, run); err != nil {
 			scanErrors++
 			slog.Warn("scan file error", "path", p, "err", err)
 		}
@@ -164,6 +166,9 @@ func (s *Scanner) ScanMusic(ctx context.Context, jobID, libraryID int64) error {
 	}
 
 	// Post-scan: detect compilations and merge variants (order-independent).
+	if err := s.rejoinCompilations(ctx, run.left); err != nil {
+		return err
+	}
 	if err := s.finalizeCompilations(ctx, libraryID); err != nil {
 		return err
 	}
@@ -183,13 +188,11 @@ func (s *Scanner) ScanMusic(ctx context.Context, jobID, libraryID int64) error {
 // haven't changed (re-extract art, apply just-written tags), so they must never
 // take the unchanged fast-path the library walk uses.
 func (s *Scanner) ScanFile(ctx context.Context, libraryID int64, absPath string, thumbDir string) error {
-	return s.scanFile(ctx, libraryID, absPath, thumbDir, false, nil)
+	return s.scanFile(ctx, libraryID, absPath, thumbDir, &fileRun{})
 }
 
-// scanFile is ScanFile with the library walk's two differences: skipUnchanged,
-// and untagged, which when set receives a file that must be filed by its path
-// instead of the file being filed now.
-func (s *Scanner) scanFile(ctx context.Context, libraryID int64, absPath string, thumbDir string, skipUnchanged bool, untagged *[]string) error {
+// scanFile is ScanFile as part of a run.
+func (s *Scanner) scanFile(ctx context.Context, libraryID int64, absPath string, thumbDir string, run *fileRun) error {
 	mediaRoot := filepath.Clean(s.Cfg.MediaRoot)
 	resolvedPath, err := pathguard.ResolveExistingUnderRoot(mediaRoot, absPath)
 	if err != nil {
@@ -213,7 +216,7 @@ func (s *Scanner) scanFile(ctx context.Context, libraryID int64, absPath string,
 	// filename-derived identity to refresh, so a tag-NORMALIZATION improvement
 	// doesn't reconverge on unchanged files — the album Rescan button / tag
 	// editor (full-read ScanFile) are the targeted escape hatches.
-	if skipUnchanged {
+	if run.skipUnchanged {
 		var existingSize, existingMtime int64
 		if qErr := s.DB.QueryRowContext(ctx,
 			"SELECT file_size_bytes, mtime_unix FROM music_tracks WHERE library_id=? AND abs_path=?",
@@ -234,8 +237,8 @@ func (s *Scanner) scanFile(ctx context.Context, libraryID int64, absPath string,
 		meta = fallback
 	}
 	if FiledByPath(meta) {
-		if untagged != nil {
-			*untagged = append(*untagged, absPath)
+		if run.untagged != nil {
+			*run.untagged = append(*run.untagged, absPath)
 			return nil
 		}
 		if err := s.fillFromPath(ctx, libraryID, resolvedPath, &meta); err != nil {
@@ -281,6 +284,16 @@ func (s *Scanner) scanFile(ctx context.Context, libraryID int64, absPath string,
 		return err
 	}
 
+	// Where the track was: off a compilation, it may belong back there.
+	var was departure
+	var wasComp bool
+	if err := tx.QueryRowContext(ctx, `
+SELECT t.id, t.album_id, al.is_compilation FROM music_tracks t JOIN music_albums al ON al.id = t.album_id
+WHERE t.library_id=? AND t.abs_path=?`, libraryID, resolvedPath).Scan(&was.track, &was.from, &wasComp); err != nil && err != sql.ErrNoRows {
+		_ = tx.Rollback()
+		return err
+	}
+
 	_, err = tx.ExecContext(ctx, `
 INSERT INTO music_tracks (library_id, artist_id, album_id, title, track_no, disc_no, abs_path, mime_type, file_size_bytes, mtime_unix, checksum_sha256)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -322,18 +335,37 @@ ON CONFLICT(library_id, abs_path) DO UPDATE SET
 		_ = tx.Rollback()
 		return err
 	}
+	if wasComp && was.from != albumID && !meta.ExplicitNotCompilation {
+		run.left = append(run.left, was)
+	}
 	return nil
 }
 
 // ScanFiles rescans specific files and cleans up empty albums/artists.
-// Used after tag edits to sync DB with file metadata. Synchronous, not a background job.
+// Synchronous, not a background job.
 func (s *Scanner) ScanFiles(ctx context.Context, libraryID int64, absPaths []string) error {
+	return s.scanFiles(ctx, libraryID, absPaths, true)
+}
+
+// ScanRetagged is ScanFiles for files whose album tags a person has just set: a
+// track given an album artist of its own is not put back on its compilation.
+func (s *Scanner) ScanRetagged(ctx context.Context, libraryID int64, absPaths []string) error {
+	return s.scanFiles(ctx, libraryID, absPaths, false)
+}
+
+func (s *Scanner) scanFiles(ctx context.Context, libraryID int64, absPaths []string, rejoin bool) error {
 	thumbDir := filepath.Join(s.Cfg.DataDir, "thumbs", "music")
 	if err := os.MkdirAll(thumbDir, 0o755); err != nil {
 		return err
 	}
+	run := &fileRun{}
 	for _, p := range absPaths {
-		if err := s.ScanFile(ctx, libraryID, p, thumbDir); err != nil {
+		if err := s.scanFile(ctx, libraryID, p, thumbDir, run); err != nil {
+			return err
+		}
+	}
+	if rejoin {
+		if err := s.rejoinCompilations(ctx, run.left); err != nil {
 			return err
 		}
 	}
@@ -430,6 +462,10 @@ func (s *Scanner) finalizeCompilations(ctx context.Context, libraryID int64) err
 	}
 	defer tx.Rollback()
 
+	// promoteToVA drops an empty Various Artists album.
+	if err := followPlays(ctx, tx, libraryID); err != nil {
+		return fmt.Errorf("follow plays: %w", err)
+	}
 	clusters, err := compilationClusters(ctx, tx, libraryID)
 	if err != nil {
 		return fmt.Errorf("find compilations: %w", err)
@@ -686,9 +722,7 @@ UPDATE music_albums SET is_compilation = 1, album_artist_id = ? WHERE id = ?
 }
 
 // mergeAlbumsInto moves every track of the given albums onto target, and their
-// play history with them. The emptied rows are left for cleanupEmptyAlbums, and
-// play_history.album_id is ON DELETE CASCADE: without the second UPDATE the
-// cleanup would delete every play of the merged tracks.
+// play history with them. The emptied rows are left for cleanupEmptyAlbums.
 func mergeAlbumsInto(ctx context.Context, tx *sql.Tx, target int64, ids []int64) error {
 	args := []any{target}
 	for _, id := range ids {
@@ -1021,6 +1055,9 @@ func (s *Scanner) pruneMissingTracks(ctx context.Context, libraryID int64, root 
 }
 
 func (s *Scanner) cleanupEmptyAlbums(ctx context.Context, libraryID int64) error {
+	if err := followPlays(ctx, s.DB, libraryID); err != nil {
+		return fmt.Errorf("follow plays: %w", err)
+	}
 	if _, err := s.DB.ExecContext(ctx, `
 DELETE FROM music_albums
 WHERE library_id = ?

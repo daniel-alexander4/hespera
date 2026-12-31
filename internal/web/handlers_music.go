@@ -898,7 +898,7 @@ func (h *Handler) musicAlbumEditPOST(w http.ResponseWriter, r *http.Request, alb
 
 	// Rescan successfully-written files.
 	scanner := scan.New(h.cfg, h.db)
-	if err := scanner.ScanFiles(r.Context(), libraryID, successPaths); err != nil {
+	if err := scanner.ScanRetagged(r.Context(), libraryID, successPaths); err != nil {
 		slog.Error("edit: rescan failed", "err", err)
 	}
 
@@ -1021,7 +1021,7 @@ func (h *Handler) musicTrackEditPOST(w http.ResponseWriter, r *http.Request, tra
 	}
 
 	scanner := scan.New(h.cfg, h.db)
-	if err := scanner.ScanFiles(r.Context(), libraryID, []string{absPath}); err != nil {
+	if err := scanner.ScanRetagged(r.Context(), libraryID, []string{absPath}); err != nil {
 		slog.Error("track edit: rescan failed", "err", err)
 	}
 
