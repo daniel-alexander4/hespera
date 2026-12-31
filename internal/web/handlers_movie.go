@@ -353,7 +353,11 @@ func (h *Handler) movieDetail(w http.ResponseWriter, r *http.Request) {
 	var resumePct int
 	var completed bool
 	if fileID > 0 {
-		if pos, dur, done := h.loadMovieProgress(r.Context(), fileID); dur > 0 {
+		pos, dur, done, err := h.loadMovieProgress(r.Context(), fileID)
+		if err != nil {
+			notePlaceUnread(r.Context(), "movie", fileID, err)
+		}
+		if dur > 0 {
 			resumePct = int(pos * 100 / dur)
 			completed = done
 		}

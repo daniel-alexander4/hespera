@@ -135,10 +135,7 @@ func (h *Handler) moviePlaybackSession(w http.ResponseWriter, r *http.Request) {
 	// partial re-watch. resumePosition is the sole owner of "is there anything to
 	// resume" — it drops a position sitting at the end of a finished playthrough,
 	// which would otherwise seek to the credits and instantly auto-advance Up Next.
-	pos, dur, done := h.loadMovieProgress(r.Context(), fileID)
-	resp.ResumePosition = resumePosition(pos, dur)
-	resp.DurationSecs = maxf(resp.DurationSecs, dur)
-	resp.Completed = done
+	h.setResume(r.Context(), &resp, "movie", fileID, h.loadMovieProgress)
 	// Actual progressive stream start for the position the client is about to
 	// request (see tvPlaybackSession).
 	startReq := resp.ResumePosition
@@ -166,13 +163,9 @@ func movieStreamURL(d playback.Decision, fileID int64, aud int) string {
 	}
 }
 
-func (h *Handler) loadMovieProgress(ctx context.Context, fileID int64) (pos, dur float64, completed bool) {
-	var c int
-	_ = h.db.QueryRowContext(ctx,
-		"SELECT position_seconds, duration_seconds, completed FROM movie_playback_progress WHERE file_id=?",
-		fileID,
-	).Scan(&pos, &dur, &c)
-	return pos, dur, c == 1
+func (h *Handler) loadMovieProgress(ctx context.Context, fileID int64) (pos, dur float64, completed bool, err error) {
+	return scanProgress(h.db.QueryRowContext(ctx,
+		"SELECT position_seconds, duration_seconds, completed FROM movie_playback_progress WHERE file_id=?", fileID))
 }
 
 // streamMovieDirect serves the source file directly with range support (the

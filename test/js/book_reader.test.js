@@ -584,3 +584,25 @@ test('EPUB: leaving before the chapter is laid out saves the stored place, not i
   b = (await env.bodies()).pop();
   assert.deepStrictEqual([b.spine_index, b.scroll_fraction], [1, 1]);
 });
+
+test('pagehide saves the page on screen, and says nothing after a beforeunload that did', async () => {
+  const env = await bootEpub({ startIndex: 1, startFraction: 0 });
+  const fire = (name) => env.window.dispatchEvent(new env.window.Event(name));
+  env.load({ pages: 5 });
+  env.click('bookNextBtn'); // saves; the next turn is inside the 15 s between saves
+  env.click('bookNextBtn');
+  const start = (await env.bodies()).length;
+  fire('pagehide');
+  let sent = (await env.bodies()).slice(start);
+  assert.deepStrictEqual(sent.map((b) => b.scroll_fraction), [0.5], 'an iPhone, which fires only pagehide');
+  env.click('bookNextBtn');
+  const before = (await env.bodies()).length;
+  fire('beforeunload');
+  fire('pagehide');
+  sent = (await env.bodies()).slice(before);
+  assert.deepStrictEqual(sent.map((b) => b.scroll_fraction), [0.75], 'one save where both fire');
+  env.document.dispatchEvent(new env.window.Event('turbo:before-render'));
+  const left = (await env.bodies()).length;
+  fire('pagehide');
+  assert.strictEqual((await env.bodies()).length, left, 'nothing from a reader already left');
+});

@@ -95,6 +95,9 @@ type playbackSessionResponse struct {
 	AudioCodec     string            `json:"audio_codec"`
 	DurationSecs   float64           `json:"duration_seconds"`
 	ResumePosition float64           `json:"resume_position_seconds"`
+	// ResumeUnknown: the saved place could not be read, so ResumePosition says
+	// nothing. A player opening at the saved place must not start (setResume).
+	ResumeUnknown bool `json:"resume_unknown,omitempty"`
 	// StreamStart is where a progressive stream for the resume/seek position
 	// will actually begin: a remux stream-copies video, so its input -ss lands
 	// on the previous keyframe — up to one GOP before the requested position.
@@ -237,10 +240,7 @@ func (h *Handler) tvPlaybackSession(w http.ResponseWriter, r *http.Request) {
 	// partial re-watch. resumePosition is the sole owner of "is there anything to
 	// resume" — it drops a position sitting at the end of a finished playthrough,
 	// which would otherwise seek to the credits and instantly auto-advance Up Next.
-	pos, dur, done := h.loadTVProgress(r.Context(), fileID)
-	resp.ResumePosition = resumePosition(pos, dur)
-	resp.DurationSecs = maxf(resp.DurationSecs, dur)
-	resp.Completed = done
+	h.setResume(r.Context(), &resp, "tv", fileID, h.loadTVProgress)
 	// Where the progressive stream will actually begin, for the position the
 	// client is about to request: the seek target it sent (?start=, present on
 	// in-play seeks) else the resume position it will adopt from this response.
@@ -269,13 +269,9 @@ func streamURL(d playback.Decision, fileID int64, aud int) string {
 	}
 }
 
-func (h *Handler) loadTVProgress(ctx context.Context, fileID int64) (pos, dur float64, completed bool) {
-	var c int
-	_ = h.db.QueryRowContext(ctx,
-		"SELECT position_seconds, duration_seconds, completed FROM tv_playback_progress WHERE file_id=?",
-		fileID,
-	).Scan(&pos, &dur, &c)
-	return pos, dur, c == 1
+func (h *Handler) loadTVProgress(ctx context.Context, fileID int64) (pos, dur float64, completed bool, err error) {
+	return scanProgress(h.db.QueryRowContext(ctx,
+		"SELECT position_seconds, duration_seconds, completed FROM tv_playback_progress WHERE file_id=?", fileID))
 }
 
 // streamTVRemux repackages the source into a fragmented MP4 (codecs copied) and

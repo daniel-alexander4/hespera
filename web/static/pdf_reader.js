@@ -113,6 +113,7 @@
     let leaving = false;
     let version = root.dataset.fileVersion || '';
     let lastReport = 0;
+    let lastBody = ''; // the newest save
     let reachedEnd = false;
     let lastQuery = '';
     let resizeObs = null;
@@ -141,13 +142,15 @@
       if (posLabel) posLabel.textContent = numPages ? `Page ${pageNum} of ${numPages}` : '';
     };
 
-    const report = (force) => {
+    const report = (force, unloading) => {
       if (!ready) return;
       const now = Date.now();
       if (!force && now - lastReport < 15000) return;
-      lastReport = now;
       if (numPages && pageNum >= numPages) reachedEnd = true;
       const body = JSON.stringify({ book_id: bookID, spine_index: pageNum - 1, scroll_fraction: 0, completed: reachedEnd });
+      if (unloading && body === lastBody) return;
+      lastReport = now;
+      lastBody = body;
       if (navigator.sendBeacon) {
         navigator.sendBeacon('/book/reading-progress', new Blob([body], { type: 'application/json' }));
       } else {
@@ -491,9 +494,12 @@
       if (e.target && e.target.matches && e.target.matches('form[data-book-delete]')) setDirty(false);
     };
     const onUnload = (e) => {
-      report(true);
+      report(true, true);
       if (dirty) { e.preventDefault(); e.returnValue = ''; }
     };
+    // iPhones never fire beforeunload; where both do, the second has nothing new
+    // to say.
+    const onPageHide = () => report(true, true);
 
     if (prevBtn) prevBtn.addEventListener('click', onPrev);
     if (nextBtn) nextBtn.addEventListener('click', onNext);
@@ -513,6 +519,7 @@
     document.addEventListener('turbo:before-visit', onBeforeVisit);
     root.addEventListener('submit', onDeleteSubmit);
     window.addEventListener('beforeunload', onUnload);
+    window.addEventListener('pagehide', onPageHide);
     setDirty(false);
     show();
 
@@ -543,6 +550,7 @@
       document.removeEventListener('turbo:before-visit', onBeforeVisit);
       root.removeEventListener('submit', onDeleteSubmit);
       window.removeEventListener('beforeunload', onUnload);
+      window.removeEventListener('pagehide', onPageHide);
       if (resizeObs) resizeObs.disconnect();
       // A visit Turbo could not hold (history Back) still saves: the window
       // lives on across a Turbo visit, so the upload finishes. The document

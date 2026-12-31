@@ -97,10 +97,7 @@ func (h *Handler) audiobookPlaybackSession(w http.ResponseWriter, r *http.Reques
 	}
 	resp.Chapters = chapterMarks(&probe)
 
-	pos, dur, done := h.loadAudiobookProgress(r.Context(), fileID)
-	resp.ResumePosition = resumePosition(pos, dur)
-	resp.DurationSecs = maxf(resp.DurationSecs, dur)
-	resp.Completed = done
+	h.setResume(r.Context(), &resp, "audiobook", fileID, h.loadAudiobookProgress)
 	// The audio remux seeks exactly (accurate seek, no copied video keeping
 	// pre-roll), so the stream really does begin at the requested position —
 	// echo it; no keyframe-landing lookup applies.
@@ -113,13 +110,9 @@ func (h *Handler) audiobookPlaybackSession(w http.ResponseWriter, r *http.Reques
 	_ = json.NewEncoder(w).Encode(resp)
 }
 
-func (h *Handler) loadAudiobookProgress(ctx context.Context, fileID int64) (pos, dur float64, completed bool) {
-	var c int
-	_ = h.db.QueryRowContext(ctx,
-		"SELECT position_seconds, duration_seconds, completed FROM audiobook_playback_progress WHERE file_id=?",
-		fileID,
-	).Scan(&pos, &dur, &c)
-	return pos, dur, c == 1
+func (h *Handler) loadAudiobookProgress(ctx context.Context, fileID int64) (pos, dur float64, completed bool, err error) {
+	return scanProgress(h.db.QueryRowContext(ctx,
+		"SELECT position_seconds, duration_seconds, completed FROM audiobook_playback_progress WHERE file_id=?", fileID))
 }
 
 func (h *Handler) streamAudiobookDirect(w http.ResponseWriter, r *http.Request) {

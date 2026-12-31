@@ -584,3 +584,15 @@ test('a fresh visit to the same Play All URL plays it again; a Back/restore visi
   await flush();
   assert.strictEqual(queueCalls(), 2, 'the user asked for it again: it plays again');
 });
+
+test('leaving the page reports the listen once, whichever leave event the browser fires', async () => {
+  const routes = { '/music/queue': { title: 'All Songs', tracks: [{ id: 7, albumId: 3, album: 'A', title: 'T', artist: 'B' }] } };
+  for (const events of [['pagehide'], ['beforeunload'], ['beforeunload', 'pagehide']]) {
+    const env = boot({ autoload: 'source=all&library=1', routes });
+    await flush();
+    env.document.getElementById('hespera-audio').currentTime = 60;
+    events.forEach((ev) => env.window.dispatchEvent(new env.window.Event(ev)));
+    const sent = (env.window.__beacons || []).filter((b) => b.url.indexOf('/music/play-event') >= 0);
+    assert.strictEqual(sent.length, 1, events.join(' + '));
+  }
+});

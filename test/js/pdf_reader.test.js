@@ -497,3 +497,26 @@ test('begin=1 leaves the address with the first save (#135)', async () => {
   key(env, $('bookStage'), 'ArrowRight');
   assert.strictEqual(env.window.location.search, '?id=7');
 });
+
+test('pagehide saves the page on screen, and says nothing after a beforeunload that did', async () => {
+  const { env } = await boot();
+  const fire = (name) => env.window.dispatchEvent(new env.window.Event(name, { cancelable: true }));
+  const pages = async () => (await beacons(env)).map((b) => b.spine_index);
+  const step = () => env.document.getElementById('bookNextBtn').dispatchEvent(new env.window.Event('click'));
+  step(); // the first turn saves; the next is inside the 15 s between saves
+  step();
+  const from = await pages();
+  fire('pagehide');
+  const hidden = await pages();
+  assert.strictEqual(hidden.length, from.length + 1, 'an iPhone, which fires only pagehide');
+  assert.strictEqual(hidden.pop(), from.pop() + 1);
+  step();
+  const before = (await pages()).length;
+  fire('beforeunload');
+  fire('pagehide');
+  assert.strictEqual((await pages()).length, before + 1, 'one save where both fire');
+  env.document.dispatchEvent(new env.window.Event('turbo:before-render'));
+  const left = (await pages()).length;
+  fire('pagehide');
+  assert.strictEqual((await pages()).length, left, 'nothing from a reader already left');
+});

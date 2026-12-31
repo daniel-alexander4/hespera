@@ -107,12 +107,15 @@ func (h *Handler) loadBook(ctx context.Context, id int64) (bookRow, error) {
 	return b, err
 }
 
-func (h *Handler) loadBookProgress(ctx context.Context, id int64) (spine int, frac float64, completed bool) {
+func (h *Handler) loadBookProgress(ctx context.Context, id int64) (spine int, frac float64, completed bool, err error) {
 	var c int
-	_ = h.db.QueryRowContext(ctx,
+	err = h.db.QueryRowContext(ctx,
 		"SELECT spine_index, scroll_fraction, completed FROM book_reading_progress WHERE book_id=?", id,
 	).Scan(&spine, &frac, &c)
-	return spine, frac, c == 1
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil // never opened
+	}
+	return spine, frac, c == 1, err
 }
 
 // bookReadable reports whether the reader can open this format: parsed Tier-1
@@ -144,7 +147,10 @@ func (h *Handler) bookView(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	spine, frac, completed := h.loadBookProgress(r.Context(), id)
+	spine, frac, completed, err := h.loadBookProgress(r.Context(), id)
+	if err != nil {
+		notePlaceUnread(r.Context(), "book", id, err)
+	}
 	unitName := "Chapter"
 	if isComic(b.format) || b.format == "pdf" {
 		unitName = "Page"
@@ -224,7 +230,12 @@ func (h *Handler) bookReader(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("end") == "1" {
 		startIndex, startFrac = len(entries)-1, 1
 	} else if r.URL.Query().Get("begin") != "1" {
-		spine, frac, _ := h.loadBookProgress(r.Context(), id)
+		spine, frac, _, err := h.loadBookProgress(r.Context(), id)
+		if err != nil {
+			// Not the first page: the reader saves where it is, over the real place.
+			httpError(w, 500, "Couldn't read your place in this book. Try again.", "saved place not read", "handler", "bookReader", "kind", "book", "id", id, "err", err)
+			return
+		}
 		if spine >= 0 && (spine < len(entries) || b.format == "pdf") {
 			startIndex, startFrac = spine, frac
 		}
@@ -418,7 +429,7 @@ func (h *Handler) bookReadingProgress(w http.ResponseWriter, r *http.Request) {
 		completed = 1
 	}
 	if req.SpineIndex == 0 && req.ScrollFraction == 0 {
-		if spine, frac, _ := h.loadBookProgress(r.Context(), req.BookID); spine > 0 || frac > 0 {
+		if spine, frac, _, _ := h.loadBookProgress(r.Context(), req.BookID); spine > 0 || frac > 0 {
 			logProgressReset(r, "book", req.BookID, []any{spine, frac}, []any{0, 0})
 		}
 	}

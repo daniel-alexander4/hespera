@@ -1888,14 +1888,6 @@ WHERE f.id = ?
 		}
 	}
 
-	// Saved position.
-	var position, duration float64
-	var completed int
-	_ = h.db.QueryRowContext(r.Context(),
-		"SELECT position_seconds, duration_seconds, completed FROM tv_playback_progress WHERE file_id=?",
-		fileID,
-	).Scan(&position, &duration, &completed)
-
 	// Prev/next navigation. At the season's last episode, Up Next rolls into
 	// the next local season's first episode. Extras stand alone — no Up Next.
 	var prevFileID, nextFileID int64
@@ -1932,9 +1924,6 @@ WHERE f.id = ?
 		"EpName":               epName,
 		"EpCSV":                epCSV,
 		"IsExtra":              isExtra == 1,
-		"Position":             position,
-		"Duration":             duration,
-		"Completed":            completed,
 		"PrevFileID":           prevFileID,
 		"NextFileID":           nextFileID,
 		"NextAirs":             nextAirs,

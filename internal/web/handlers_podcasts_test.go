@@ -273,11 +273,11 @@ func TestPodcastProgressIsEarnOnly(t *testing.T) {
 	}
 
 	post(99, true) // finished it
-	if _, _, done := h.loadPodcastProgress(context.Background(), epID); !done {
+	if _, _, done, _ := h.loadPodcastProgress(context.Background(), epID); !done {
 		t.Fatal("completed was not recorded")
 	}
 	post(3, false) // re-opened it later
-	_, _, done := h.loadPodcastProgress(context.Background(), epID)
+	_, _, done, _ := h.loadPodcastProgress(context.Background(), epID)
 	if !done {
 		t.Fatal("re-opening a finished episode revoked its completed flag")
 	}

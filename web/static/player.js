@@ -954,8 +954,10 @@
   ['pointermove', 'pointerdown', 'keydown', 'touchstart'].forEach((ev) =>
     document.addEventListener(ev, revealTransport, { passive: true }));
 
-  // Final listen report when the tab actually closes (rare under Turbo).
-  window.addEventListener('beforeunload', () => reportCurrentTrack(false, { beacon: true }));
+  // Final listen report when the tab actually closes (rare under Turbo). iPhones
+  // fire only pagehide; where both fire, currentTrackReported stops the second.
+  ['beforeunload', 'pagehide'].forEach((ev) =>
+    window.addEventListener(ev, () => reportCurrentTrack(false, { beacon: true })));
 
   // The queue snapshot for "Save as playlist" (playlist_picker.js) — the
   // current play order's track ids. A tiny read-only bridge; this script is

@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -20,11 +19,11 @@ const (
 // noteProgressReset logs a playback save that moves a real place back to the
 // start. Call it before the upsert. load is the kind's own load*Progress; it
 // runs only for a save at the start, so ordinary ticks cost nothing.
-func noteProgressReset(r *http.Request, kind string, id int64, pos float64, load func(context.Context, int64) (pos, dur float64, completed bool)) {
+func noteProgressReset(r *http.Request, kind string, id int64, pos float64, load progressLoad) {
 	if pos >= progressStartSecs {
 		return
 	}
-	if old, _, _ := load(r.Context(), id); old >= progressPlaceSecs {
+	if old, _, _, _ := load(r.Context(), id); old >= progressPlaceSecs {
 		logProgressReset(r, kind, id, old, pos)
 	}
 }

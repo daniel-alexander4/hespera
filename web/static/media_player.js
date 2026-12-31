@@ -119,6 +119,14 @@ function initMediaPlayer() {
   // Whether currentAbsTime() means anything yet. Until the source is attached and
   // seeked it reads 0, and leaving in that gap saved 0 over the real place.
   let positionReady = false;
+  // Where the source was last asked to start: null = the saved place, which only the
+  // server knows. Until positionReady it stands in for the playhead (reloadAt).
+  let seekTarget = new URLSearchParams(location.search).get('begin') === '1' ? 0 : null;
+  // Where this page opened, and whether the viewer has since left it. A remux opens
+  // on the keyframe before the asked-for place, so its opening is that whole stretch.
+  let opened = null;  // {from, to}
+  let moved = false;
+  let lastSaved = -1; // the position the newest save carried
   const dropStartParam = window.hesperaStartParam();
 
   const nativeHLS = video.canPlayType('application/vnd.apple.mpegurl') !== '';
@@ -127,6 +135,10 @@ function initMediaPlayer() {
   // remux/burn-in streams are rebased to zero at their server-side start, so their
   // video.currentTime is relative — add the offset back to get the true position.
   const currentAbsTime = () => streamStartOffset + (video.currentTime || 0);
+
+  // Where a reload of the source should land: the playhead, or, while that still
+  // reads 0 (loading, or a start that failed), the place it was asked for.
+  const reloadAt = () => (positionReady ? currentAbsTime() : seekTarget);
 
   function teardownHLS() {
     if (hls) { hls.destroy(); hls = null; }
@@ -280,6 +292,8 @@ function initMediaPlayer() {
     } else {
       streamStartOffset = 0;
     }
+    seekTarget = seekTo;
+    if (!opened) opened = { from: progressive ? streamStartOffset : seekTo, to: seekTo };
     const clientSeek = progressive ? 0 : seekTo; // only the seekable paths seek the element
     // A progressive stream's position is its offset, known now; the others have
     // theirs once onReady has seeked the element.
@@ -578,6 +592,12 @@ function initMediaPlayer() {
     // now would attach hls.js to a detached <video> and play audio off-page.
     if (destroyed) return;
     if (!session || !session.ok) { modeLabel.textContent = 'Unable to start playback'; return; }
+    // Opening at the saved place, and the server couldn't read it: starting at 0
+    // would soon save that over the real one.
+    if (seekTo == null && session.resume_unknown) {
+      modeLabel.textContent = "Couldn't read your saved place — reload to try again";
+      return;
+    }
 
     // Adopt the server's applied ordinals so subsequent track changes ride the
     // resolved tracks. Explicit sub off (sub === -1) is kept as-is: adopting
@@ -646,7 +666,7 @@ function initMediaPlayer() {
   }
   const usingMouse = () => document.documentElement.classList.contains('using-mouse'); // couch.js owns the class
   const blurIfMouse = (el) => { if (usingMouse()) el.blur(); };
-  if (audioSelect) audioSelect.addEventListener('change', () => { saveTrackChoice({ kind: 'audio', ord: String(parseInt(audioSelect.value, 10) || 0) }); loadFromSession(parseInt(audioSelect.value, 10) || 0, currentSub, currentAbsTime()); blurIfMouse(audioSelect); });
+  if (audioSelect) audioSelect.addEventListener('change', () => { saveTrackChoice({ kind: 'audio', ord: String(parseInt(audioSelect.value, 10) || 0) }); loadFromSession(parseInt(audioSelect.value, 10) || 0, currentSub, reloadAt()); blurIfMouse(audioSelect); });
   if (subSelect) subSelect.addEventListener('change', () => {
     // The "Search subtitles…" action option: restore the previous selection
     // (picking an action must not switch subtitles off) and open the search
@@ -667,7 +687,7 @@ function initMediaPlayer() {
     saveTrackChoice({ kind: 'sub', ord: String(newSub) });
     // Picking Off sends -1 (explicit off): a plain 0 reads as "unpinned" to the
     // server, which would re-apply the subtitles-on default against the user.
-    loadFromSession(currentAud, newSub === 0 ? -1 : newSub, currentAbsTime(), !reload);
+    loadFromSession(currentAud, newSub === 0 ? -1 : newSub, reloadAt(), !reload);
     blurIfMouse(subSelect);
   });
 
@@ -818,7 +838,7 @@ function initMediaPlayer() {
   // Reload: re-fetch the session and replay at the current position — recovers a
   // wedged/desynced stream in place (same path a progressive seek uses).
   const reloadBtn = document.getElementById('tvReloadBtn');
-  if (reloadBtn) reloadBtn.addEventListener('click', () => loadFromSession(currentAud, currentSub, currentAbsTime()));
+  if (reloadBtn) reloadBtn.addEventListener('click', () => loadFromSession(currentAud, currentSub, reloadAt()));
 
   // Prev/next file (TV episodes, photo clips): shown when the page supplied an
   // adjacent file id (hidden on movies and at boundaries), navigating there.
@@ -1659,12 +1679,20 @@ function initMediaPlayer() {
   // a progressive stream doesn't expose the full length via video.duration.
   function reportProgress(completed) {
     if (!positionReady) return; // nothing true to say yet; the stored place stands
+    // Opening a file is not watching it: until playback or a seek has left the
+    // opening the stored place stands too, or Next pressed twice would save 0 over
+    // the episode passed by, and each look at a remux would move its place back to a
+    // keyframe.
+    const pos = currentAbsTime();
+    if (!moved) moved = pos >= opened.to + 1 || pos <= opened.from - 1;
+    if (!moved && !completed) return;
     const now = Date.now();
     if (!completed && now - lastReport < 15000) return;
     lastReport = now;
+    lastSaved = pos;
     const body = JSON.stringify({
       file_id: fileID,
-      position_seconds: currentAbsTime(),
+      position_seconds: pos,
       duration_seconds: sessionDuration || video.duration || 0,
       completed: !!completed,
     });
@@ -1801,8 +1829,15 @@ function initMediaPlayer() {
   video.addEventListener('seeking', () => hideUpNext());
   // Named so the onLeave teardown can remove it — otherwise a fresh
   // listener (closing over a detached video) accumulates on every player visit.
-  const onBeforeUnload = () => { lastReport = 0; reportProgress(false); };
-  window.addEventListener('beforeunload', onBeforeUnload);
+  // pagehide as well as beforeunload, which iPhones never fire; where both do, the
+  // second has nothing new to say.
+  const onUnload = () => {
+    if (Math.abs(currentAbsTime() - lastSaved) < 1) return;
+    lastReport = 0;
+    reportProgress(false);
+  };
+  window.addEventListener('beforeunload', onUnload);
+  window.addEventListener('pagehide', onUnload);
 
   // Turbo swaps the page without a full unload: send a final progress report,
   // stop playback, and tear down the hls.js worker before this page is
@@ -1817,14 +1852,15 @@ function initMediaPlayer() {
     destroyed = true;
     if (stallTimer) { clearInterval(stallTimer); stallTimer = null; }
     if (arrowTimer) { clearTimeout(arrowTimer); arrowTimer = null; }
-    lastReport = 0;
-    reportProgress(false);
+    onUnload();
+    positionReady = false; // the element is emptied below: its pause and its 0 are not the viewer's
     video.pause();
     teardownHLS();
     hideUpNext();
     if (audioCtx) { try { audioCtx.close(); } catch (e) {} }
     stopRVFC();
-    window.removeEventListener('beforeunload', onBeforeUnload);
+    window.removeEventListener('beforeunload', onUnload);
+    window.removeEventListener('pagehide', onUnload);
     video.removeAttribute('src');
     try { video.load(); } catch (e) {}
   });
@@ -1925,9 +1961,8 @@ function initMediaPlayer() {
   // paused=1 (the home "Continue Watching" cards) → resume the saved position but
   // start paused, so arriving from the dashboard doesn't blast audio.
   const bootParams = new URLSearchParams(location.search);
-  const beginAtStart = bootParams.get('begin') === '1';
   const startPaused = bootParams.get('paused') === '1';
-  loadFromSession(0, 0, beginAtStart ? 0 : null, false, startPaused);
+  loadFromSession(0, 0, seekTarget, false, startPaused);
 
   // Land keyboard/remote focus on play/pause, so the first Enter/OK (or Space)
   // after opening a player toggles playback instead of activating whatever

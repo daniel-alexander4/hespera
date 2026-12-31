@@ -1657,7 +1657,7 @@ const EXITS = {
   'OK twice': (env) => { for (let i = 0; i < 2; i++) env.document.getElementById('tvToggleBtn').dispatchEvent(new env.window.Event('click')); },
 };
 
-test('leaving before the media is ready saves nothing; once ready it saves the resumed place', async () => {
+test('opening a file saves nothing, before the media is ready or after; once it has played, the place it reached', async () => {
   for (const kind of ['tv', 'movie', 'photo', 'audiobook', 'podcast']) {
     for (const [name, exit] of Object.entries(EXITS)) {
       const opts = { fixtureOpts: { kind }, sessionData: session({ resume_position_seconds: 300 }) };
@@ -1666,19 +1666,30 @@ test('leaving before the media is ready saves nothing; once ready it saves the r
       assert.deepStrictEqual(await positions(env), [], `${kind}, ${name}: nothing before the media loads`);
       env = await boot(opts);
       exit(env);
+      assert.deepStrictEqual(await positions(env), [], `${kind}, ${name}: nothing while it sits where it opened`);
+      env.document.getElementById('tvVideo').currentTime = 305;
+      exit(env);
+      if (name === 'turbo') continue; // the first exit was the last
       const sent = await positions(env);
-      assert.ok(sent.length > 0 && sent.every((p) => p === 300), `${kind}, ${name}: the resumed place once ready, got ${sent}`);
+      assert.ok(sent.length > 0 && sent.every((p) => p === 305), `${kind}, ${name}: the place it reached, got ${sent}`);
     }
+    const env = await boot({ fixtureOpts: { kind }, sessionData: session({ resume_position_seconds: 300 }) });
+    env.document.getElementById('tvVideo').currentTime = 305;
+    EXITS.turbo(env);
+    assert.deepStrictEqual(await positions(env), [305], `${kind}, turbo: the place it reached`);
   }
 });
 
-test('leaving an HLS start before its manifest saves nothing; after it, the resumed place', async () => {
+test('leaving an HLS start before its manifest saves nothing; once it has played, the place it reached', async () => {
   const env = await boot({ sessionData: session(HLS_SESSION) });
   EXITS.close(env);
   assert.deepStrictEqual(await positions(env), [], 'before the manifest');
   env.window.Hls.instances[0].emit('hlsManifestParsed', {});
   EXITS.close(env);
-  assert.deepStrictEqual(await positions(env), [300], 'after it');
+  assert.deepStrictEqual(await positions(env), [], 'after it, untouched');
+  env.document.getElementById('tvVideo').currentTime = 302;
+  EXITS.close(env);
+  assert.deepStrictEqual(await positions(env), [302]);
 });
 
 test('leaving while the session is pending, or after it failed, saves nothing', async () => {
@@ -1689,10 +1700,120 @@ test('leaving while the session is pending, or after it failed, saves nothing', 
   }
 });
 
-test('a remux saves its offset as soon as the source is attached', async () => {
-  const env = await boot({ mediaLoads: false, sessionData: remux({ resume_position_seconds: 300, stream_start_seconds: 298 }) });
+test('a remux opened on the keyframe before the saved place never moves that place back to it', async () => {
+  const env = await boot({ sessionData: remux({ resume_position_seconds: 300, stream_start_seconds: 292 }) });
+  const video = env.document.getElementById('tvVideo');
+  for (const t of [0, 4, 8]) { // 292, 296, 300: seen before
+    video.currentTime = t;
+    video.dispatchEvent(new env.window.Event('timeupdate'));
+    EXITS.close(env);
+  }
+  assert.deepStrictEqual(await positions(env), []);
+  video.currentTime = 9.5;
   EXITS.close(env);
-  assert.deepStrictEqual(await positions(env), [298]);
+  assert.deepStrictEqual(await positions(env), [301.5], 'past it, the place moves on');
+});
+
+test('a seek back from the opening is saved', async () => {
+  const env = await boot({ sessionData: session({ resume_position_seconds: 300 }) });
+  env.document.getElementById('tvVideo').currentTime = 290;
+  EXITS.close(env);
+  assert.deepStrictEqual(await positions(env), [290]);
+});
+
+test('Next, then leaving at once, keeps the place that episode had', async () => {
+  for (const [name, s] of [['remux', remux({ resume_position_seconds: 300 })], ['direct', session({ resume_position_seconds: 300 })]]) {
+    const env = await boot({ url: 'http://localhost/tv/player?file=7&begin=1', sessionData: s });
+    EXITS.close(env);
+    EXITS.turbo(env);
+    assert.deepStrictEqual(await positions(env), [], name);
+  }
+});
+
+test('going back to the opening after watching is saved: a restart is deliberate', async () => {
+  const env = await boot({ url: 'http://localhost/tv/player?file=7&begin=1' });
+  const video = env.document.getElementById('tvVideo');
+  playTo(env, video, 20);
+  video.currentTime = 0;
+  EXITS.close(env);
+  assert.strictEqual((await positions(env)).pop(), 0);
+});
+
+test('pagehide saves on its own, and says nothing after a beforeunload that did', async () => {
+  const hide = (env) => env.window.dispatchEvent(new env.window.Event('pagehide'));
+  const at = async (sec) => {
+    const env = await boot({ sessionData: session({ resume_position_seconds: 300 }) });
+    env.document.getElementById('tvVideo').currentTime = sec;
+    return env;
+  };
+  let env = await at(400);
+  hide(env);
+  assert.deepStrictEqual(await positions(env), [400], 'an iPhone, which fires only pagehide');
+  env = await at(400);
+  EXITS.close(env);
+  hide(env);
+  assert.deepStrictEqual(await positions(env), [400], 'one save where both fire');
+  env.document.getElementById('tvVideo').currentTime = 404; // it played on while the next page was slow to answer
+  hide(env);
+  assert.deepStrictEqual(await positions(env), [400, 404]);
+  env = await at(400);
+  EXITS.turbo(env);
+  env.document.getElementById('tvVideo').currentTime = 0; // the emptied element
+  hide(env);
+  assert.deepStrictEqual(await positions(env), [400], 'nothing from a player already left');
+});
+
+test('a saved place the server could not read: no start at 0, nothing saved, Reload asks again', async () => {
+  let reply = session({ resume_unknown: true });
+  const calls = [];
+  const fetch = async (u) => { calls.push(String(u)); return { ok: true, json: async () => reply }; };
+  let env = await boot({ stubs: { fetch } });
+  const video = env.document.getElementById('tvVideo');
+  assert.strictEqual(video.getAttribute('src'), null, 'nothing plays');
+  assert.match(env.document.getElementById('playbackMode').textContent, /saved place/);
+  for (const exit of Object.values(EXITS).slice(1)) exit(env);
+  assert.deepStrictEqual(await positions(env), []);
+  reply = session({ resume_position_seconds: 300 });
+  env.document.getElementById('tvReloadBtn').click();
+  await flush();
+  assert.ok(!/start=/.test(calls.pop()), 'Reload still asks for the saved place, not for 0');
+  video.dispatchEvent(new env.window.Event('loadedmetadata'));
+  assert.strictEqual(video.currentTime, 300);
+
+  // An explicit start needs no saved place.
+  env = await boot({ url: 'http://localhost/tv/player?file=7&begin=1', sessionData: session({ resume_unknown: true }) });
+  assert.ok(env.document.getElementById('tvVideo').getAttribute('src'));
+});
+
+test('a track change or Reload while the media is loading keeps the place it was opening at', async () => {
+  const tracks = { audio_tracks: [{ ordinal: 1, language: 'eng', codec: 'aac' }, { ordinal: 2, language: 'fra', codec: 'aac' }],
+    subtitle_tracks: [{ ordinal: 1, language: 'eng', codec: 'pgs', text: false }], resume_position_seconds: 300 };
+  for (const change of [
+    (env) => env.document.getElementById('tvReloadBtn').click(),
+    (env) => { const el = env.document.getElementById('audioSelect'); el.value = '2'; el.dispatchEvent(new env.window.Event('change')); },
+    (env) => { const el = env.document.getElementById('subSelect'); el.value = '1'; el.dispatchEvent(new env.window.Event('change')); },
+  ]) {
+    const env = await boot({ mediaLoads: false, sessionData: session(tracks) });
+    const before = sessionURLs(env).length;
+    change(env);
+    await flush();
+    assert.strictEqual(sessionURLs(env).length, before + 1, `${change}: reloaded`);
+    const video = env.document.getElementById('tvVideo');
+    video.dispatchEvent(new env.window.Event('loadedmetadata'));
+    assert.strictEqual(video.currentTime, 300, String(change));
+  }
+});
+
+test('a second track change before the first has loaded still lands at the playhead', async () => {
+  const env = await boot({ sessionData: session({ audio_tracks: [{ ordinal: 1, language: 'eng', codec: 'aac' }, { ordinal: 2, language: 'fra', codec: 'aac' }], resume_position_seconds: 300 }) });
+  const video = env.document.getElementById('tvVideo');
+  const el = env.document.getElementById('audioSelect');
+  const pick = async (v) => { el.value = v; el.dispatchEvent(new env.window.Event('change')); await flush(); };
+  video.currentTime = 1000;
+  await pick('2');
+  video.currentTime = 0; // the reloading element, before its media arrives
+  await pick('1');
+  assert.ok(/[?&]start=1000\b/.test(sessionURLs(env).pop()), 'not 0, and not the older saved place');
 });
 
 test('begin=1 leaves the address with the first save, not before', async () => {

@@ -68,10 +68,7 @@ func (h *Handler) podcastPlaybackSession(w http.ResponseWriter, r *http.Request)
 		DurationSecs: durationSecs,
 	}
 
-	pos, dur, done := h.loadPodcastProgress(r.Context(), id)
-	resp.ResumePosition = resumePosition(pos, dur)
-	resp.DurationSecs = maxf(resp.DurationSecs, dur)
-	resp.Completed = done
+	h.setResume(r.Context(), &resp, "podcast", id, h.loadPodcastProgress)
 	// Nothing is re-encoded and nothing is seeked server-side, so the stream
 	// always begins at zero and the client seeks within it over byte ranges.
 	resp.StreamStart = 0
@@ -193,16 +190,9 @@ func podcastMediaType(upstream string) string {
 
 // --- progress --------------------------------------------------------------
 
-func (h *Handler) loadPodcastProgress(ctx context.Context, episodeID int64) (pos, dur float64, completed bool) {
-	var c int
-	err := h.db.QueryRowContext(ctx,
-		"SELECT position_seconds, duration_seconds, completed FROM podcast_playback_progress WHERE episode_id=?",
-		episodeID,
-	).Scan(&pos, &dur, &c)
-	if err != nil {
-		return 0, 0, false
-	}
-	return pos, dur, c == 1
+func (h *Handler) loadPodcastProgress(ctx context.Context, episodeID int64) (pos, dur float64, completed bool, err error) {
+	return scanProgress(h.db.QueryRowContext(ctx,
+		"SELECT position_seconds, duration_seconds, completed FROM podcast_playback_progress WHERE episode_id=?", episodeID))
 }
 
 // podcastPlaybackProgress records where the listener is.

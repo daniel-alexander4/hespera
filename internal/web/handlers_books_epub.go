@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -356,6 +357,8 @@ func (h *Handler) carryBookToEPUB(ctx context.Context, pdfID, epubID int64, titl
 		}
 		_, _ = h.db.ExecContext(ctx,
 			"INSERT OR IGNORE INTO book_reading_progress(book_id, spine_index, scroll_fraction) VALUES(?, 0, ?)", epubID, frac)
+	} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		notePlaceUnread(ctx, "book", pdfID, err)
 	}
 }
 

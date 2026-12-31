@@ -205,6 +205,7 @@
     let idx = Math.min(Math.max(parseInt(root.dataset.startIndex, 10) || 0, 0), entries.length - 1);
     let restoreFraction = parseFloat(root.dataset.startFraction) || 0;
     let lastReport = 0;
+    let lastBody = ''; // the newest save
     let reachedEnd = false;
     let laidOut = false; // the EPUB chapter in the frame is laid out at its place
     const dropStartParam = window.hesperaStartParam();
@@ -357,14 +358,16 @@ pre { white-space: pre-wrap !important; }
     const atBookEnd = () => idx === entries.length - 1 &&
       (kind !== 'epub' || (paged ? page >= pages - 1 : fraction() > 0.98));
 
-    const report = (force) => {
+    const report = (force, unloading) => {
       const now = Date.now();
       if (!force && now - lastReport < 15000) return;
-      lastReport = now;
       if (atBookEnd()) reachedEnd = true;
       const body = JSON.stringify({
         book_id: bookID, spine_index: idx, scroll_fraction: fraction(), completed: reachedEnd,
       });
+      if (unloading && body === lastBody) return;
+      lastReport = now;
+      lastBody = body;
       if (navigator.sendBeacon) {
         navigator.sendBeacon('/book/reading-progress', new Blob([body], { type: 'application/json' }));
       } else {
@@ -532,12 +535,16 @@ pre { white-space: pre-wrap !important; }
     if (nextBtn) nextBtn.addEventListener('click', onNext);
     if (stage) stage.addEventListener('keydown', onStageKey);
 
-    const onUnload = () => report(true);
+    // pagehide as well as beforeunload, which iPhones never fire; where both do,
+    // the second has nothing new to say.
+    const onUnload = () => report(true, true);
     window.addEventListener('beforeunload', onUnload);
+    window.addEventListener('pagehide', onUnload);
 
     teardown = () => {
       report(true);
       window.removeEventListener('beforeunload', onUnload);
+      window.removeEventListener('pagehide', onUnload);
       if (frame) frame.removeEventListener('load', onFrameLoad);
       if (resizeObs) resizeObs.disconnect();
       if (prevBtn) prevBtn.removeEventListener('click', onPrev);
