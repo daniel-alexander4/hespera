@@ -3,6 +3,7 @@ package web
 import (
 	"io/fs"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -109,6 +110,33 @@ func TestNoTextUnderTheFloor(t *testing.T) {
 		}
 		if regexp.MustCompile(`^0\.[0-9]+em$`).MatchString(v) {
 			t.Errorf("font-size: %s has no floor (write max(0.85rem, %s))", v, v)
+		}
+	}
+}
+
+// Without a picture the seek bar's preview is only the time, whose width
+// follows the text size while media_player.js places a box of a fixed width:
+// the time is centred on that box's middle.
+func TestScrubPreviewCentredWithoutPicture(t *testing.T) {
+	read := func(name string) string {
+		b, err := fs.ReadFile(hespera.WebFS(), "static/"+name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	m := regexp.MustCompile(`const frameW = .*tpManifest\.width : (\d+);`).FindStringSubmatch(read("media_player.js"))
+	if m == nil {
+		t.Fatal("media_player.js no longer places a fixed-width box without a picture; the rule in app.css has nothing to match")
+	}
+	w, _ := strconv.Atoi(m[1])
+	rule := regexp.MustCompile(`\.media-scrub-preview:has\(> \.media-scrub-preview-frame\[hidden\]\) \{([^}]*)\}`).FindStringSubmatch(read("app.css"))
+	if rule == nil {
+		t.Fatal("no rule for a preview without a picture")
+	}
+	for _, want := range []string{"width: 0;", "white-space: nowrap;", "transform: translateX(" + strconv.Itoa(w/2) + "px);"} {
+		if !strings.Contains(rule[1], want) {
+			t.Errorf("the rule lacks %q:%s", want, rule[1])
 		}
 	}
 }

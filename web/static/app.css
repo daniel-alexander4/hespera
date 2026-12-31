@@ -1683,6 +1683,14 @@ html.using-mouse .carousel-chevron.is-shown { display: inline-flex; }
   gap: 2px;
   z-index: 4;
 }
+/* With no picture (none made yet), media_player.js centres a box 60px wide on
+   the pointer. The time alone is wider or narrower than that by scale, so it
+   is centred on that box's middle, overflowing both sides alike. */
+.media-scrub-preview:has(> .media-scrub-preview-frame[hidden]) {
+  width: 0;
+  white-space: nowrap;
+  transform: translateX(30px);
+}
 .media-scrub-preview-frame {
   background-repeat: no-repeat;
   border: 1px solid rgba(255, 255, 255, 0.55);
