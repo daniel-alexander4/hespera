@@ -362,6 +362,16 @@ sub takeFocus(_unused = invalid as dynamic)
     m.top.setFocus(true)
 end sub
 
+sub renew(page as object)
+    m.page = page
+    m.lines = page.lines
+    for each key in m.drawn.Keys()
+        forget(key.ToInt())
+    end for
+    drawNear()
+    if m.line >= 0 then paint(true)
+end sub
+
 sub change(what as object)
     spot = m.named[what.name]
     if spot = invalid then return

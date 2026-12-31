@@ -46,7 +46,8 @@ sub onTrack()
     cover.removeChildrenIndex(cover.getChildCount(), 0)
     spot = DrawItem(cover, { kind: "picture", art: "/art/album/" + track.albumId.ToStr(), icon: "disc", w: 408, h: 403 }, 0, player.server)
     spot.corners.blendColor = GradientAt(54)
-    if m.panel <> invalid and m.showing = "queue" then openQueue()
+    ' Never opened anew: that would throw whoever is looking through it back to this song.
+    if m.panel <> invalid and m.showing = "queue" then m.panel.callFunc("renew", QueuePage(player.tracks, player.index))
 end sub
 
 sub onStatus()

@@ -38,3 +38,10 @@ test('focus is asked about before anything that may hold it is removed', () => {
   }
   assert.ok(asked > 0);
 });
+
+test('a song change marks the open list, it never opens it anew', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'components', 'NowPlayingView.brs'), 'utf8');
+  const onTrack = /^sub onTrack\(\)$([\s\S]*?)^end sub$/m.exec(src)[1];
+  assert.match(onTrack, /callFunc\("renew"/);
+  assert.doesNotMatch(onTrack, /openQueue|openPanel/, 'the ring would jump back to the song playing');
+});
