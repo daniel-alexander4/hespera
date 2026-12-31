@@ -434,6 +434,10 @@ copy or a remaster, only one of them joins the queue, picked at random, so a
 shuffle can't serve you the same song twice in a handful of tracks. Deliberate
 orderings keep everything: an album, a playlist, and `--ordered` are untouched.
 
+`popular` takes each artist's ten most played songs worldwide. It also takes every
+song by an artist you have four or fewer of, and every song from an album you have
+four or fewer of: if you kept only a few, you like them. Mixes choose the same way.
+
 Names resolve against the server's search — the closest match plays and is
 printed. Finished tracks are reported back, so Recently Played and listen
 counts include what played upstairs. Ctrl+C stops. The security posture below

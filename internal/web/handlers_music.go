@@ -1665,6 +1665,23 @@ const popularPerArtistLimit = 10
 // rather than dropping their popularity=0 (unmatched/obscure) tracks.
 const popularIncludeAllMaxTracks = 4
 
+// popularPickedAlbumMaxTracks: an album the library holds this few songs of (or
+// fewer) is one the user picked songs from, so those are songs they like and all
+// of them count as popular (Dan, 2026-12-31). The whole album is counted, every
+// artist on it: one artist's song on a full compilation is not a pick. How many
+// songs the album really has isn't known, so a complete single counts too.
+const popularPickedAlbumMaxTracks = 4
+
+// popularWhere picks the Most Popular songs out of playerTrackSelect joined to
+// a "pop" ranking (artist_total, rn), for the popular queue and the instant
+// mixes. Its arguments are popularArgs.
+const popularWhere = `
+WHERE (pop.artist_total<=? OR (t.popularity>0 AND pop.rn<=?)
+  OR (SELECT COUNT(*) FROM music_tracks ta WHERE ta.album_id=t.album_id)<=?)
+`
+
+var popularArgs = []any{popularIncludeAllMaxTracks, popularPerArtistLimit, popularPickedAlbumMaxTracks}
+
 // discOrder sorts a track's disc with "no disc tag" (stored 0) as disc 1, the
 // way the album page already groups it. Ordering on the raw column put an
 // album whose first track alone carries "disc 1" (the other tracks untagged)
@@ -1804,7 +1821,8 @@ func (h *Handler) buildPlayerQueue(r *http.Request) (q playerQueue, notFound boo
 		// across the library. A many-track artist contributes their top
 		// popularPerArtistLimit songs with popularity>0; an artist represented by
 		// <= popularIncludeAllMaxTracks songs is one the user curated, so ALL their
-		// tracks are pooled regardless of popularity.
+		// tracks are pooled regardless of popularity; so are the songs of an album
+		// with only a few in the library (popularPickedAlbumMaxTracks).
 		libraryID := h.resolveMusicLibraryID(r)
 		q.Tracks, err = h.queryPlayerTracks(r.Context(),
 			playerTrackSelect+` JOIN (
@@ -1812,9 +1830,7 @@ func (h *Handler) buildPlayerQueue(r *http.Request) (q playerQueue, notFound boo
     ROW_NUMBER() OVER (PARTITION BY artist_id ORDER BY popularity DESC, id) AS rn,
     COUNT(*) OVER (PARTITION BY artist_id) AS artist_total
   FROM music_tracks WHERE library_id=?
-) pop ON pop.id=t.id
-WHERE pop.artist_total<=? OR (t.popularity>0 AND pop.rn<=?)
-ORDER BY t.popularity DESC, t.id`, libraryID, popularIncludeAllMaxTracks, popularPerArtistLimit)
+) pop ON pop.id=t.id`+popularWhere+`ORDER BY t.popularity DESC, t.id`, append([]any{libraryID}, popularArgs...)...)
 		q.Title = "Most Popular"
 	case "era":
 		libraryID := h.resolveMusicLibraryID(r)

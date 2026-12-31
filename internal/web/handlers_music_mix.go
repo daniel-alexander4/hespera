@@ -85,22 +85,21 @@ func (h *Handler) buildMixQueue(ctx context.Context, artistID, seedTrackID int64
 	}
 
 	// Each pool artist's top tracks by popularity — the Most Popular rules
-	// (top N with popularity>0; a small curated artist contributes everything).
+	// (top N with popularity>0; a small curated artist, or an album with
+	// only a few songs here, contributes everything).
 	ids := make([]any, 0, len(weights))
 	ph := make([]string, 0, len(weights))
 	for id := range weights {
 		ids = append(ids, id)
 		ph = append(ph, "?")
 	}
-	args := append(ids, popularIncludeAllMaxTracks, popularPerArtistLimit)
+	args := append(ids, popularArgs...)
 	pool, err := h.queryPlayerTracks(ctx, playerTrackSelect+` JOIN (
   SELECT id,
     ROW_NUMBER() OVER (PARTITION BY artist_id ORDER BY popularity DESC, id) AS rn,
     COUNT(*) OVER (PARTITION BY artist_id) AS artist_total
   FROM music_tracks WHERE artist_id IN (`+strings.Join(ph, ",")+`)
-) pop ON pop.id=t.id
-WHERE pop.artist_total<=? OR (t.popularity>0 AND pop.rn<=?)
-ORDER BY t.artist_id, t.popularity DESC, t.id`, args...)
+) pop ON pop.id=t.id`+popularWhere+`ORDER BY t.artist_id, t.popularity DESC, t.id`, args...)
 	if err != nil {
 		return q, false, err
 	}
