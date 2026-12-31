@@ -158,6 +158,10 @@ they only parse filenames/tags and probe streams. Matchers
   two, `fillReleaseYears` fills `release_year` for matched albums with neither
   year, 50 release groups to a request (`release_year_checked_at`, 30 days).
   Unmatch, rematch, reject and reassign clear it with the match.
+- A match renames the album to MusicBrainz's title, except when the tagged title
+  carries a disc marker (`[Disc 1]`) or another album of that artist and year
+  already has the title: then the tagged title stays and the match is still
+  recorded.
 - Threshold `matchThreshold = 80`. Art writers are **empty-only-guarded**, so a
   manual cover survives rescan/rematch.
 

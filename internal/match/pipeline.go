@@ -343,7 +343,8 @@ func (m *Matcher) refetchMissingArt(ctx context.Context, jobID, libraryID int64)
 			return nil
 		}
 
-		candidates, err := m.mb.SearchReleaseGroups(ctx, a.artist, a.title)
+		title := StripDiscMarker(a.title)
+		candidates, err := m.mb.SearchReleaseGroups(ctx, a.artist, title)
 		m.noteMB(err)
 		if err != nil {
 			slog.Warn("refetch art search failed", "album_id", a.id, "title", a.title, "err", err)
@@ -358,7 +359,7 @@ func (m *Matcher) refetchMissingArt(ctx context.Context, jobID, libraryID int64)
 			// candidate breadth; the cover must come from the matched
 			// release-group or a same-artist clean-album sibling of it.
 			stored := Candidate{ReleaseGroupID: a.rgID, ArtistMBID: a.artistMBID}
-			if artPath := m.fetchAlbumArt(ctx, a.id, stored, CandidatesAboveThreshold(candidates, a.title, a.artist, a.year)); artPath != "" {
+			if artPath := m.fetchAlbumArt(ctx, a.id, stored, CandidatesAboveThreshold(candidates, title, a.artist, a.year)); artPath != "" {
 				// Guard on the stored identity so we never clobber an album the
 				// user unmatched mid-run.
 				_, _ = m.db.ExecContext(ctx,
@@ -513,6 +514,7 @@ func (m *Matcher) RefetchAlbumArt(ctx context.Context, albumID int64) error {
 	}
 
 	now := time.Now().UTC().Format(time.RFC3339)
+	title = StripDiscMarker(title)
 	candidates, err := m.mb.SearchReleaseGroups(ctx, artist, title)
 	if err != nil {
 		if !errors.Is(err, ErrMBUnavailable) {
@@ -976,7 +978,8 @@ func (m *Matcher) matchAlbum(ctx context.Context, albumID int64, title, artist s
 	// both search and scoring — the raw title would otherwise defeat the
 	// release-group query and the similarity filter (e.g. a live album tagged
 	// "The End (4 February 2017, Birmingham)" finds nothing for plain "The End").
-	searchTitle := NormalizeTitle(title)
+	// The disc marker of a multi-disc set goes too: MusicBrainz lists the set.
+	searchTitle := albumSearchTitle(title)
 
 	candidates, err := m.mb.SearchReleaseGroups(ctx, artist, searchTitle)
 	if err != nil {
@@ -993,6 +996,20 @@ func (m *Matcher) matchAlbum(ctx context.Context, albumID int64, title, artist s
 	// siblings but never unmatches a strong title/artist/year match (a real Live
 	// album shouldn't fall under the gate just for being Live).
 	best, score, ok := BestMatchCandidate(candidates, searchTitle, artist, year)
+	// The artist may be listed under another written form ("Lee, Brenda" as
+	// "Brenda Lee"). One strict search each, held to the same threshold.
+	for _, form := range artistNameForms(artist) {
+		if ok {
+			break
+		}
+		more, err := m.mb.strategyA(ctx, form, searchTitle)
+		if err != nil {
+			return fmt.Errorf("search: %w", err)
+		}
+		if best, score, ok = BestMatchCandidate(more, searchTitle, form, year); ok {
+			candidates, artist = more, form
+		}
+	}
 	if !ok {
 		_, _ = m.db.ExecContext(ctx,
 			"UPDATE music_albums SET match_status='unmatched' WHERE id=?", albumID)
@@ -1006,7 +1023,15 @@ func (m *Matcher) matchAlbum(ctx context.Context, albumID int64, title, artist s
 
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	// Title is normalized to the MusicBrainz canonical name in the same
-	// statement; the CASE leaves it untouched when MB returned no title.
+	// statement. The CASE leaves it untouched when there is no new title, and
+	// when another album of this artist and year already has it (the other disc
+	// of the set, or a second copy): the album's UNIQUE key would refuse the
+	// whole match. A title with a disc marker is always kept, since the marker
+	// may be all that tells the discs apart.
+	newTitle := best.Title
+	if StripDiscMarker(NormalizeTitle(title)) != NormalizeTitle(title) {
+		newTitle = ""
+	}
 	_, err = m.db.ExecContext(ctx, `
 		UPDATE music_albums SET
 			match_status = ?,
@@ -1017,9 +1042,13 @@ func (m *Matcher) matchAlbum(ctx context.Context, albumID int64, title, artist s
 			artist_musicbrainz_id = ?,
 			release_year = ?,
 			release_year_checked_at = '',
-			title = CASE WHEN ? <> '' THEN ? ELSE title END
+			title = CASE WHEN ? <> '' AND NOT EXISTS (
+				SELECT 1 FROM music_albums o
+				WHERE o.library_id = music_albums.library_id AND o.artist_id = music_albums.artist_id
+				  AND o.title = ? AND o.year = music_albums.year AND o.id <> music_albums.id
+			) THEN ? ELSE title END
 		WHERE id = ?
-	`, status, int(score), now, best.ReleaseGroupID, best.ArtistMBID, best.FirstReleaseYear, best.Title, best.Title, albumID)
+	`, status, int(score), now, best.ReleaseGroupID, best.ArtistMBID, best.FirstReleaseYear, newTitle, newTitle, newTitle, albumID)
 	if err != nil {
 		return fmt.Errorf("update album: %w", err)
 	}

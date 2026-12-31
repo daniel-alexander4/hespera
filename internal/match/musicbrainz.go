@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,8 +29,8 @@ type MBClient struct {
 	baseURL string
 	limiter *ratelimit.Limiter
 	// retryBase and retryMax shape the wait after a refusal (503/429): the
-	// server's Retry-After when it sends one, else retryBase doubling per
-	// attempt, never past retryMax. Zero (the test literals) retries at once.
+	// server's Retry-After when it sends one, else retryBase; from the second
+	// refusal on, at least retryBase doubling per attempt; never past retryMax. Zero (the test literals) retries at once.
 	retryBase, retryMax time.Duration
 	// wikiClient is used by enrichment functions for Wikipedia/Wikidata/Commons.
 	// If nil, enrichment functions create their own ad-hoc clients.
@@ -92,10 +93,13 @@ func isPatient(ctx context.Context) bool {
 }
 
 // refusalWait is how long to hold off after the attempt-th refusal (0-based).
+// The first wait takes the server's Retry-After at its word. MusicBrainz sends
+// "1" however long it goes on refusing, so once a request made after that wait
+// is refused too, the doubling wait is the floor.
 func (c *MBClient) refusalWait(attempt int, retryAfter time.Duration, maxWait time.Duration) time.Duration {
 	w := retryAfter
-	if w <= 0 {
-		w = c.retryBase << attempt
+	if backoff := c.retryBase << attempt; w <= 0 || attempt > 0 {
+		w = max(w, backoff)
 	}
 	if w > maxWait {
 		w = maxWait
@@ -378,8 +382,49 @@ func (c *MBClient) strategyC(ctx context.Context, artist, album string) ([]Candi
 	return out, nil
 }
 
-// SearchArtist searches MusicBrainz for an artist by name and returns the best match MBID.
+// SearchArtist searches MusicBrainz for an artist by name and returns the best
+// match MBID, "" when none is close enough. A name the search misses is tried
+// again in its other written forms (artistNameForms), where only an artist of
+// exactly that name is taken: the form is already a guess.
 func (c *MBClient) SearchArtist(ctx context.Context, name string) (string, error) {
+	mbid, err := c.searchArtistAs(ctx, name, 0.7)
+	if err != nil || mbid != "" {
+		return mbid, err
+	}
+	for _, form := range artistNameForms(name) {
+		if mbid, err = c.searchArtistAs(ctx, form, 1); err != nil || mbid != "" {
+			return mbid, err
+		}
+	}
+	return "", nil
+}
+
+// artistNameForms returns the other ways an artist tagged name may be listed
+// at MusicBrainz, likeliest first: a sort name turned round ("Lee, Brenda",
+// "Ventures, The"), then the name without a leading "The" ("The Carpenters" is
+// listed as "Carpenters"). A name with more than one comma, or an "and" in it
+// ("Earth, Wind & Fire"), is a list and is not turned round.
+func artistNameForms(name string) []string {
+	name = strings.TrimSpace(name)
+	var forms []string
+	last, first, ok := strings.Cut(name, ",")
+	last, first = strings.TrimSpace(last), strings.TrimSpace(first)
+	if ok && last != "" && first != "" && !strings.Contains(first, ",") && !reNameList.MatchString(name) {
+		name = first + " " + last
+		forms = append(forms, name)
+	}
+	if len(name) > 4 && strings.EqualFold(name[:4], "the ") {
+		forms = append(forms, strings.TrimSpace(name[4:]))
+	}
+	return forms
+}
+
+// reNameList matches the joining words of a list of names.
+var reNameList = regexp.MustCompile(`(?i)[&+/;]|\b(?:and|feat|ft|featuring|with|vs)\b`)
+
+// searchArtistAs is one name search. The top result is taken when MusicBrainz
+// scores it well and its name is at least minSim like the one asked for.
+func (c *MBClient) searchArtistAs(ctx context.Context, name string, minSim float64) (string, error) {
 	q := fmt.Sprintf(`artist:"%s"`, mbEscape(name))
 	path := fmt.Sprintf("/artist?query=%s&limit=5&fmt=json", url.QueryEscape(q))
 
@@ -408,8 +453,7 @@ func (c *MBClient) SearchArtist(ctx context.Context, name string) (string, error
 	if best.Score < 80 {
 		return "", nil
 	}
-	sim := NormalizedSimilarity(best.Name, name)
-	if sim < 0.7 {
+	if NormalizedSimilarity(best.Name, name) < minSim {
 		return "", nil
 	}
 	return best.ID, nil
@@ -432,8 +476,36 @@ type ArtistCandidate struct {
 // SearchArtistCandidates returns up to 10 MusicBrainz artist candidates for a
 // name, ordered by MB relevance. Unlike SearchArtist (which blindly takes the
 // top result), this surfaces the full set so a user can pick the correct one
-// when several artists share a name.
+// when several artists share a name. The name's other written forms are asked
+// for too, best scores first across them all; a form that gets no answer costs
+// only its own results.
 func (c *MBClient) SearchArtistCandidates(ctx context.Context, name string) ([]ArtistCandidate, error) {
+	out, err := c.artistCandidatesAs(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool, len(out))
+	for _, a := range out {
+		seen[a.MBID] = true
+	}
+	for _, form := range artistNameForms(name) {
+		more, err := c.artistCandidatesAs(ctx, form)
+		if err != nil {
+			slog.Warn("artist candidates: other form failed", "name", form, "err", err)
+			break
+		}
+		for _, a := range more {
+			if !seen[a.MBID] {
+				seen[a.MBID] = true
+				out = append(out, a)
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Score > out[j].Score })
+	return out[:min(len(out), 10)], nil
+}
+
+func (c *MBClient) artistCandidatesAs(ctx context.Context, name string) ([]ArtistCandidate, error) {
 	q := fmt.Sprintf(`artist:"%s"`, mbEscape(name))
 	path := fmt.Sprintf("/artist?query=%s&limit=10&fmt=json", url.QueryEscape(q))
 

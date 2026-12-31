@@ -127,6 +127,35 @@ func NormalizeTitle(s string) string {
 	return strings.Join(fields, " ")
 }
 
+// reDiscMarker matches the disc a multi-disc album's title ends with:
+// "[Disc 1]", "(CD 2)", "(Disc 2: The Remixes)", "- Disc 2 of 2",
+// "CD1 [Cool Down]". Not "Vol. 2": volumes are separate releases.
+var reDiscMarker = func() *regexp.Regexp {
+	const disc = `(?:cd|dis[ck])\s*#?\s*(?:\d{1,2}|one|two|three|four)(?:\s*(?:of|/)\s*\d{1,2})?`
+	return regexp.MustCompile(`(?i)(?:` +
+		`\s*[-–,:]?\s*[\[(]\s*` + disc + `(?:\s*[-–:,][^\])]*)?\s*[\])]` + `|` +
+		`(?:\s*[-–,:]\s*|\s+)` + disc + `(?:\s*[\[(][^\])]*[\])])?` +
+		`)\s*$`)
+}()
+
+// StripDiscMarker removes the disc marker an album title ends with, so each
+// disc of a set is searched for by the set's own title. A title that is nothing
+// but the marker is returned as it is. It is no part of NormalizeTitle: the
+// duplicate finder must keep two discs apart.
+func StripDiscMarker(s string) string {
+	if rest := strings.TrimSpace(reDiscMarker.ReplaceAllString(s, "")); rest != "" {
+		return rest
+	}
+	return s
+}
+
+// albumSearchTitle is the title an album is searched and scored by: the tagged
+// one without edition annotations or a disc marker, in whichever order the two
+// end the title.
+func albumSearchTitle(title string) string {
+	return NormalizeTitle(StripDiscMarker(NormalizeTitle(title)))
+}
+
 // NormalizeForDedup combines NormalizeTitle + Normalize (lowercase, strip non-alnum).
 func NormalizeForDedup(s string) string {
 	return Normalize(NormalizeTitle(s))
