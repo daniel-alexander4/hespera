@@ -149,8 +149,8 @@ func TestArtistPageRendersSimilarPictures(t *testing.T) {
 	body := rec.Body.String()
 	sec := body[strings.Index(body, "Similar Artists"):]
 	for _, want := range []string{
-		fmt.Sprintf(`<img src="/art/artist/%d" alt="Local Art"`, ids["local-art"]),
-		fmt.Sprintf(`<img src="/art/artist/%d" alt="Dup"`, ids["dup-art"]),
+		fmt.Sprintf(`<img src="/art/artist/%d?size=card" alt="Local Art"`, ids["local-art"]),
+		fmt.Sprintf(`<img src="/art/artist/%d?size=card" alt="Dup"`, ids["dup-art"]),
 		`<img src="https://img.example/known.jpg" alt="Known" loading="lazy" referrerpolicy="no-referrer" />`,
 	} {
 		if !strings.Contains(sec, want) {
