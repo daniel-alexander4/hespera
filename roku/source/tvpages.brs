@@ -287,7 +287,7 @@ function VideoControls(s as object) as object
         Merge({ x: 696, icon: "fast-forward", action: "video:forward" }, small)
     ]
     if s.next then moves.Push(Merge({ x: 777, icon: "skip-forward", action: "video:next" }, small))
-    moves.Push({ kind: "clock", x: 1134, dy: 12, w: 100, h: 38, size: 24 })
+    moves.Push({ kind: "clock", x: 1104, dy: 12, w: 130, h: 38, size: 24 })
     AddLine(page, moves, 62, 8, { lead: 720 })
 
     look = ["player", "on"]
@@ -301,8 +301,9 @@ function VideoControls(s as object) as object
     sound = "volume"
     if s.muted then sound = "volume-x"
     x = 1001
-    for each b in [[sound, "video:mute"], ["audio-lines", "stub:Dialogue boost"], ["rotate-cw", "video:reload"], ["maximize", "fullscreen"]]
-        extras.Push(Merge(SmallButton("", b[0], b[1], "player"), { x: x, w: 53 }))
+    for each b in [[sound, "video:mute"], ["audio-lines", "video:boost"], ["rotate-cw", "video:reload"], ["maximize", "fullscreen"]]
+        lit = look[Flag(b[1] = "video:boost" and s.boost)]
+        extras.Push(Merge(SmallButton("", b[0], b[1], lit), { x: x, w: 53 }))
         x = x + 60
     end for
     AddLine(page, extras, 36, 14, { lead: 720, gap: 8 })

@@ -157,3 +157,106 @@ function ServerProblem(server as string, answer as object) as string
     if answer.hespera = "" then return server + " answered, but it isn't Hespera."
     return ""
 end function
+
+' --- Lyrics ---
+
+' "[1:02.50] words" per line, as the server hands them on. Lines without a time
+' are left out.
+function ParseLyrics(text as dynamic) as object
+    out = []
+    if text = invalid then return out
+    mark = CreateObject("roRegex", "^\[([0-9]{1,2}):([0-9]{2})(\.[0-9]{1,3})?\](.*)$", "")
+    for each raw in text.Split(Chr(10))
+        found = mark.Match(raw.Trim())
+        if found.Count() = 5
+            at = found[1].ToInt() * 60 + found[2].ToInt()
+            if found[3] <> "" then at = at + ("0" + found[3]).ToFloat()
+            out.Push({ at: at, text: found[4].Trim() })
+        end if
+    end for
+    ' Some have a chorus written once with several times, or a line out of place.
+    for i = 1 to out.Count() - 1
+        j = i
+        while j > 0 and out[j].at < out[j - 1].at
+            swap = out[j]
+            out[j] = out[j - 1]
+            out[j - 1] = swap
+            j = j - 1
+        end while
+    end for
+    return out
+end function
+
+' The line being sung, -1 before the first.
+function LyricAt(lines as object, position as float) as integer
+    at = -1
+    for i = 0 to lines.Count() - 1
+        if lines[i].at > position then exit for
+        at = i
+    end for
+    return at
+end function
+
+' --- The equalizer: the full app's presets (player.js) ---
+
+function EqPresets() as object
+    return [
+        { name: "flat", title: "Flat", bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+        { name: "bass boost", title: "Bass Boost", bands: [6, 5, 4, 2, 0, 0, 0, 0, 0, 0] }
+        { name: "treble boost", title: "Treble Boost", bands: [0, 0, 0, 0, 0, 0, 2, 4, 5, 6] }
+        { name: "vocal", title: "Vocal", bands: [-2, -3, -3, 0, 3, 4, 4, 3, 0, -2] }
+        { name: "rock", title: "Rock", bands: [4, 3, 1, -1, -2, 0, 2, 3, 4, 4] }
+        { name: "jazz", title: "Jazz", bands: [3, 2, 1, 2, -1, -1, 0, 1, 2, 3] }
+        { name: "classical", title: "Classical", bands: [3, 2, 1, 0, 0, 0, -1, -1, -2, -3] }
+        { name: "electronic", title: "Electronic", bands: [4, 3, 1, 0, -2, 1, 0, 1, 3, 4] }
+        { name: "acoustic", title: "Acoustic", bands: [3, 3, 2, 0, 1, 1, 2, 2, 3, 2] }
+        { name: "loudness", title: "Loudness", bands: [6, 4, 0, 0, -2, 0, -1, 2, 5, 6] }
+    ]
+end function
+
+' What the TV remembered, or Flat. bands only counts for "custom".
+function EqFrom(name as dynamic, bands as dynamic) as object
+    for each p in EqPresets()
+        if p.name = name then return { name: p.name, bands: p.bands }
+    end for
+    if name = "custom" and bands <> invalid
+        out = []
+        for each part in bands.Split(",")
+            n = part.ToInt()
+            if n < -12 then n = -12
+            if n > 12 then n = 12
+            out.Push(n)
+        end for
+        if out.Count() = 10 then return { name: "custom", bands: out }
+    end if
+    return { name: "flat", bands: EqPresets()[0].bands }
+end function
+
+' "4,3,1": Join only takes text, and makes nothing of numbers.
+function BandsText(bands as object) as string
+    parts = []
+    for each n in bands
+        parts.Push(n.ToStr())
+    end for
+    return parts.Join(",")
+end function
+
+' What the server is asked for: "" when nothing would change.
+function EqText(bands as object) as string
+    for each n in bands
+        if n <> 0 then return BandsText(bands)
+    end for
+    return ""
+end function
+
+' One slider moved.
+function EqMoved(bands as object, which as integer, value as integer) as object
+    out = []
+    out.Append(bands)
+    out[which] = value
+    return { name: "custom", bands: out }
+end function
+
+function EqTrouble() as string
+    return "The equalizer couldn't be used for this song, so it plays without."
+end function

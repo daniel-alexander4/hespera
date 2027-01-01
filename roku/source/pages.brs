@@ -465,8 +465,10 @@ function MenuPage() as object
 end function
 
 ' The player's bar, 151 high at the bottom of the screen, and Back at the top.
-function ControlsPage() as object
+' s is what is on: { lyrics, eq } and the icon on the big button.
+function ControlsPage(s = { lyrics: false, eq: false, icon: "pause" } as object) as object
     page = NewPage()
+    look = { "true": "on", "false": "player" }
     page.y = 21
     AddLine(page, [Merge(SmallButton("Back to Music", "arrow-left", "music"), { x: 21, w: 163, h: 39 })], 39, 531)
     AddLine(page, [
@@ -475,26 +477,54 @@ function ControlsPage() as object
     ], 19, 17, { lead: 0 })
     big = { kind: "transport", w: 89, h: 59, dy: 6 }
     AddLine(page, [
-        { kind: "button", x: 101, dy: 16, h: 38, look: "player", text: "Lyrics", icon: "mic-vocal", action: "stub:Lyrics" }
-        { kind: "button", x: 220, dy: 16, h: 38, look: "player", text: "Playlist", icon: "list-music", action: "playlistmenu", after: "chevron-down" }
-        { kind: "button", x: 381, dy: 16, h: 38, look: "player", text: "EQ", icon: "sliders-vertical", action: "stub:The equalizer", after: "chevron-down" }
+        { kind: "button", x: 101, dy: 16, h: 38, look: look[s.lyrics.ToStr()], text: "Lyrics", icon: "mic-vocal", action: "lyrics" }
+        { kind: "button", x: 230, dy: 16, h: 38, look: "player", text: "Playlist", icon: "list-music", action: "playlistmenu", after: "chevron-down" }
+        { kind: "button", x: 384, dy: 16, h: 38, look: look[s.eq.ToStr()], text: "EQ", icon: "sliders-vertical", action: "eq", after: "chevron-down" }
         Merge({ x: 510, icon: "skip-back", action: "player:prev" }, big)
         Merge({ x: 617, icon: "rewind", action: "player:back" }, big)
-        { kind: "transport", x: 725, dy: 1, w: 112, h: 70, icon: "pause", name: "toggle", action: "player:toggle", start: true }
+        { kind: "transport", x: 725, dy: 1, w: 112, h: 70, icon: s.icon, name: "toggle", action: "player:toggle", start: true }
         Merge({ x: 855, icon: "fast-forward", action: "player:forward" }, big)
         Merge({ x: 963, icon: "skip-forward", action: "player:next" }, big)
-        { kind: "clock", x: 1079, dy: 16, w: 100, h: 38, size: 24 }
+        { kind: "clock", x: 1064, dy: 16, w: 130, h: 38, size: 24 }
     ], 71, 0, { lead: 0 })
     return page
 end function
 
 function PlaylistMenuPage() as object
     page = NewPage()
-    page.panel = { x: 220, y: 506, w: 290, h: 116, solid: true, round: true }
+    page.panel = { x: 230, y: 506, w: 290, h: 116, solid: true, round: true }
     page.y = 515
     for each c in [["list-plus", "Add this song", "stub:Adding to a playlist"], ["list-music", "Show playlist", "showqueue"]]
-        AddLine(page, [{ kind: "menuitem", x: 230, w: 270, h: 45, icon: c[0], text: c[1], action: c[2] }], 45, 8)
+        AddLine(page, [{ kind: "menuitem", x: 240, w: 270, h: 45, icon: c[0], text: c[1], action: c[2] }], 45, 8)
     end for
+    return page
+end function
+
+' The equalizer, above its button: the presets, then a slider for each band that
+' takes Up and Down after OK. eq is { name, bands }.
+function EqPage(eq as object) as object
+    page = NewPage()
+    page.panel = { x: 384, y: 303, w: 620, h: 319, solid: true, round: true }
+    page.y = 318
+    items = []
+    for each p in EqPresets()
+        b = Merge(SmallButton(p.title, "", "eqpick:" + p.name, "player"), { x: 399 + 119 * items.Count(), w: 114 })
+        if p.name = eq.name
+            b.look = "on"
+            b.start = true
+        end if
+        items.Push(b)
+        if items.Count() = 5
+            AddLine(page, items, 36, 9, { lead: 0 })
+            items = []
+        end if
+    end for
+    page.y = page.y + 8
+    names = ["32", "64", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"]
+    for i = 0 to 9
+        items.Push({ kind: "band", action: "engage", x: 402 + 59 * i, w: 53, h: 190, band: i, value: eq.bands[i], text: names[i] })
+    end for
+    AddLine(page, items, 190, 0, { lead: 0 })
     return page
 end function
 

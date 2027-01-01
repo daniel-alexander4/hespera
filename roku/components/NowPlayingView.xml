@@ -20,6 +20,8 @@
   <children>
     <Group id="cover" translation="[31,52]" />
     <LayoutGroup id="words" translation="[481,253]" vertAlignment="center" itemSpacings="[6,12,14]" />
+    <!-- The line being sung and the next one; the cover makes room for it -->
+    <Group id="lyrics" translation="[31,330]" visible="false" />
     <Rectangle id="bar" translation="[0,569]" width="1280" height="151" color="0x2A2B3DF2">
       <Rectangle width="1280" height="1" color="0x45475AFF" />
     </Rectangle>

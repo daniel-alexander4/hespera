@@ -1,7 +1,7 @@
 ' One request to the server. Only a Task may call this: Roku forbids the network
 ' on the drawing thread.
 function FetchFrom(req as object) as object
-    answer = { request: req, code: 0, reason: "", hespera: "", data: invalid, cues: invalid }
+    answer = { request: req, code: 0, reason: "", hespera: "", data: invalid, cues: invalid, lines: invalid }
     patience = 20
     if req.captions = true then patience = 150
     port = CreateObject("roMessagePort")
@@ -36,6 +36,10 @@ function FetchFrom(req as object) as object
                 ' "i": the keys are read with dots, which only match a
                 ' case-insensitive array.
                 answer.data = ParseJson(msg.GetString(), "i")
+                ' Here, off the drawing thread: a song has a hundred lines.
+                if req.lyrics = true and answer.data <> invalid and answer.data.data <> invalid
+                    answer.lines = ParseLyrics(answer.data.data.synced_lyrics)
+                end if
             end if
         else
             http.AsyncCancel()

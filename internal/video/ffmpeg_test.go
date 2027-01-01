@@ -24,7 +24,7 @@ func TestAudioMap(t *testing.T) {
 
 func TestSegmentArgs(t *testing.T) {
 	// Stereo source (2ch): standard -ac 2 fold.
-	args := SegmentArgs("/m/ep.mkv", "/cache/x/seg00010.ts", 60, 6, 720, 0, 2)
+	args := SegmentArgs("/m/ep.mkv", "/cache/x/seg00010.ts", 60, 6, 720, 0, 2, false)
 	joined := strings.Join(args, " ")
 	for _, want := range []string{
 		"-ss 60", "-i /m/ep.mkv", "-t 6", "-c:v libx264", "-c:a aac", "-ac 2", "-f mpegts",
@@ -51,7 +51,7 @@ func TestSegmentArgs(t *testing.T) {
 func TestSegmentWarmupArgs(t *testing.T) {
 	// Pass 1: audio encoded from segWarmupLead (0.5s) before the boundary, for
 	// dur+lead, so the AAC encoder primes on the discarded lead-in.
-	warm := strings.Join(audioWarmArgs("/m/ep.mkv", "/cache/x/.seg00010.ts.tmp.aud.tmp", 60, 6, 0, 2), " ")
+	warm := strings.Join(audioWarmArgs("/m/ep.mkv", "/cache/x/.seg00010.ts.tmp.aud.tmp", 60, 6, 0, 2, false), " ")
 	for _, want := range []string{"-ss 59.5", "-i /m/ep.mkv", "-t 6.5", "-c:a aac", "-ac 2", "-f mpegts", ".aud.tmp"} {
 		if !strings.Contains(warm, want) {
 			t.Fatalf("audioWarmArgs missing %q in: %s", want, warm)
@@ -78,7 +78,7 @@ func TestSegmentWarmupArgs(t *testing.T) {
 func TestSegmentArgsDialogueDownmix(t *testing.T) {
 	// 5.1 source (6ch): dialogue-forward pan replaces -ac 2 so centre-channel
 	// dialogue isn't buried 3 dB under the music when folded to stereo.
-	joined := strings.Join(SegmentArgs("/m/ep.mkv", "/cache/x/seg00010.ts", 60, 6, 720, 0, 6), " ")
+	joined := strings.Join(SegmentArgs("/m/ep.mkv", "/cache/x/seg00010.ts", 60, 6, 720, 0, 6, false), " ")
 	if !strings.Contains(joined, "pan=stereo|FL=0.7*FC+0.5*FL|FR=0.7*FC+0.5*FR") {
 		t.Fatalf("6ch source must use the dialogue-forward pan: %s", joined)
 	}
@@ -91,18 +91,18 @@ func TestAudioFilterArgsGate(t *testing.T) {
 	// Every layout gets the aresample=async=1 gap-fill; the pan (which names FC,
 	// absent from 3-5ch layouts and would error) is gated on >=6ch, others use -ac 2.
 	for ch := 0; ch <= 5; ch++ {
-		got := strings.Join(audioFilterArgs(ch), " ")
+		got := strings.Join(audioFilterArgs(ch, false), " ")
 		if !strings.Contains(got, "aresample=async=1") {
-			t.Fatalf("audioFilterArgs(%d) = %q, want the aresample gap-fill", ch, got)
+			t.Fatalf("audioFilterArgs(%d, false) = %q, want the aresample gap-fill", ch, got)
 		}
 		if got != "-af aresample=async=1 -ac 2" {
-			t.Fatalf("audioFilterArgs(%d) = %q, want the -ac 2 fold", ch, got)
+			t.Fatalf("audioFilterArgs(%d, false) = %q, want the -ac 2 fold", ch, got)
 		}
 	}
 	for _, ch := range []int{6, 8} {
-		got := strings.Join(audioFilterArgs(ch), " ")
+		got := strings.Join(audioFilterArgs(ch, false), " ")
 		if !strings.Contains(got, "aresample=async=1") || !strings.Contains(got, "pan=stereo") {
-			t.Fatalf("audioFilterArgs(%d) = %q, want aresample + pan downmix", ch, got)
+			t.Fatalf("audioFilterArgs(%d, false) = %q, want aresample + pan downmix", ch, got)
 		}
 	}
 }
@@ -144,7 +144,7 @@ var vodPLTime = time.Unix(1_700_000_000, 0)
 
 // vodPL is VODPlaylist for a fixed source identity.
 func vodPL(dur float64, aud int) string {
-	return VODPlaylist(dur, "/m/ep.mkv", vodPLTime, 1<<30, 1080, aud)
+	return VODPlaylist(dur, "/m/ep.mkv", vodPLTime, 1<<30, 1080, aud, false)
 }
 
 // firstSegURI returns the first segment URI line of a playlist.
@@ -164,17 +164,17 @@ func firstSegURI(t *testing.T, pl string) string {
 // different encoder, or a segEncodeVersion bump (folded into hlsKey).
 func TestVODPlaylistSegmentURLsVersioned(t *testing.T) {
 	base := firstSegURI(t, vodPL(12, 2))
-	if want := "seg00000.ts?aud=2&v=" + hlsKey("/m/ep.mkv", vodPLTime, 1<<30, 1080, 2); base != want {
+	if want := "seg00000.ts?aud=2&v=" + hlsKey("/m/ep.mkv", vodPLTime, 1<<30, 1080, 2, false); base != want {
 		t.Fatalf("segment URI = %q, want %q", base, want)
 	}
 	if got := firstSegURI(t, vodPL(12, 2)); got != base {
 		t.Fatalf("same source must give a stable URI: %q vs %q", got, base)
 	}
 	for name, pl := range map[string]string{
-		"mtime":     VODPlaylist(12, "/m/ep.mkv", vodPLTime.Add(time.Second), 1<<30, 1080, 2),
-		"size":      VODPlaylist(12, "/m/ep.mkv", vodPLTime, 1<<30+1, 1080, 2),
-		"path":      VODPlaylist(12, "/m/other.mkv", vodPLTime, 1<<30, 1080, 2),
-		"maxHeight": VODPlaylist(12, "/m/ep.mkv", vodPLTime, 1<<30, 720, 2),
+		"mtime":     VODPlaylist(12, "/m/ep.mkv", vodPLTime.Add(time.Second), 1<<30, 1080, 2, false),
+		"size":      VODPlaylist(12, "/m/ep.mkv", vodPLTime, 1<<30+1, 1080, 2, false),
+		"path":      VODPlaylist(12, "/m/other.mkv", vodPLTime, 1<<30, 1080, 2, false),
+		"maxHeight": VODPlaylist(12, "/m/ep.mkv", vodPLTime, 1<<30, 720, 2, false),
 	} {
 		if got := firstSegURI(t, pl); got == base {
 			t.Errorf("%s change left the segment URI unchanged: %q", name, got)
@@ -390,16 +390,16 @@ func TestRemuxArgsEncodeAudioResumeKeepsAVInSync(t *testing.T) {
 
 func TestHLSKeyStableAndDistinct(t *testing.T) {
 	mt := time.Unix(1700000000, 0)
-	a := hlsKey("/m/ep.mkv", mt, 100, 1080, 0)
-	if a != hlsKey("/m/ep.mkv", mt, 100, 1080, 0) {
+	a := hlsKey("/m/ep.mkv", mt, 100, 1080, 0, false)
+	if a != hlsKey("/m/ep.mkv", mt, 100, 1080, 0, false) {
 		t.Fatal("hlsKey not stable for identical inputs")
 	}
 	for _, other := range []string{
-		hlsKey("/m/other.mkv", mt, 100, 1080, 0),
-		hlsKey("/m/ep.mkv", mt.Add(time.Second), 100, 1080, 0),
-		hlsKey("/m/ep.mkv", mt, 101, 1080, 0),
-		hlsKey("/m/ep.mkv", mt, 100, 720, 0),
-		hlsKey("/m/ep.mkv", mt, 100, 1080, 2), // distinct audio track → distinct cache
+		hlsKey("/m/other.mkv", mt, 100, 1080, 0, false),
+		hlsKey("/m/ep.mkv", mt.Add(time.Second), 100, 1080, 0, false),
+		hlsKey("/m/ep.mkv", mt, 101, 1080, 0, false),
+		hlsKey("/m/ep.mkv", mt, 100, 720, 0, false),
+		hlsKey("/m/ep.mkv", mt, 100, 1080, 2, false), // distinct audio track → distinct cache
 	} {
 		if a == other {
 			t.Fatal("hlsKey collided across distinct inputs")
@@ -557,7 +557,7 @@ func TestEnsureSegmentBuildsAndReuses(t *testing.T) {
 	src, mt, size := sampleClipDur(t, 12) // 2 full segments
 	cacheRoot := t.TempDir()
 
-	p, err := EnsureSegment(context.Background(), cacheRoot, src, mt, size, 240, 1, 12, 2, 0)
+	p, err := EnsureSegment(context.Background(), cacheRoot, src, mt, size, 240, 1, 12, 2, 0, false)
 	if err != nil {
 		t.Fatalf("EnsureSegment: %v", err)
 	}
@@ -566,7 +566,7 @@ func TestEnsureSegmentBuildsAndReuses(t *testing.T) {
 	}
 
 	// Second call reuses the cached segment (same path, no rebuild).
-	p2, err := EnsureSegment(context.Background(), cacheRoot, src, mt, size, 240, 1, 12, 2, 0)
+	p2, err := EnsureSegment(context.Background(), cacheRoot, src, mt, size, 240, 1, 12, 2, 0, false)
 	if err != nil || p2 != p {
 		t.Fatalf("reuse: p=%q p2=%q err=%v", p, p2, err)
 	}
@@ -579,7 +579,7 @@ func TestEnsureSegmentRandomAccess(t *testing.T) {
 	src, mt, size := sampleClipDur(t, 18) // 3 segments
 	cacheRoot := t.TempDir()
 
-	p, err := EnsureSegment(context.Background(), cacheRoot, src, mt, size, 240, 2, 18, 2, 0)
+	p, err := EnsureSegment(context.Background(), cacheRoot, src, mt, size, 240, 2, 18, 2, 0, false)
 	if err != nil {
 		t.Fatalf("EnsureSegment: %v", err)
 	}
@@ -602,7 +602,7 @@ func TestEnsureSegmentConcurrentSharesOneBuild(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			paths[i], errs[i] = EnsureSegment(context.Background(), cacheRoot, src, mt, size, 240, 0, 12, 2, 0)
+			paths[i], errs[i] = EnsureSegment(context.Background(), cacheRoot, src, mt, size, 240, 0, 12, 2, 0, false)
 		}(i)
 	}
 	wg.Wait()
@@ -630,11 +630,11 @@ func TestEnsureSegmentFailedBuildLeavesNoSegment(t *testing.T) {
 	cacheRoot := t.TempDir()
 	// A nonexistent source makes ffmpeg fail before producing anything.
 	bogus := filepath.Join(t.TempDir(), "does-not-exist.mkv")
-	_, err := EnsureSegment(context.Background(), cacheRoot, bogus, time.Unix(1, 0), 1, 240, 0, 12, 2, 0)
+	_, err := EnsureSegment(context.Background(), cacheRoot, bogus, time.Unix(1, 0), 1, 240, 0, 12, 2, 0, false)
 	if err == nil {
 		t.Fatal("expected an error for a missing source")
 	}
-	dir := filepath.Join(cacheRoot, hlsKey(bogus, time.Unix(1, 0), 1, 240, 0))
+	dir := filepath.Join(cacheRoot, hlsKey(bogus, time.Unix(1, 0), 1, 240, 0, false))
 	if segs, _ := filepath.Glob(filepath.Join(dir, "seg*.ts")); len(segs) != 0 {
 		t.Fatalf("failed build should leave no segment, found: %v", segs)
 	}
@@ -675,7 +675,7 @@ func setEncoderForTest(t *testing.T, name string) {
 
 func TestSegmentArgsVAAPI(t *testing.T) {
 	setEncoderForTest(t, "vaapi")
-	got := strings.Join(SegmentArgs("/m/ep.mkv", "/tmp/seg.ts", 60, 6, 720, 0, 2), " ")
+	got := strings.Join(SegmentArgs("/m/ep.mkv", "/tmp/seg.ts", 60, 6, 720, 0, 2, false), " ")
 	for _, want := range []string{
 		"-vaapi_device /dev/dri/renderD128",
 		"scale=-2:'min(ih,720)',format=nv12,hwupload",
@@ -715,9 +715,9 @@ func TestSegmentMuxArgsVAAPI(t *testing.T) {
 func TestHLSKeySeparatesEncoders(t *testing.T) {
 	now := time.Now()
 	setEncoderForTest(t, "software")
-	soft := hlsKey("/m/ep.mkv", now, 100, 720, 0)
+	soft := hlsKey("/m/ep.mkv", now, 100, 720, 0, false)
 	setEncoderForTest(t, "vaapi")
-	hard := hlsKey("/m/ep.mkv", now, 100, 720, 0)
+	hard := hlsKey("/m/ep.mkv", now, 100, 720, 0, false)
 	if soft == hard {
 		t.Fatal("cache keys must differ per encoder — segments from different encoders can never mix")
 	}

@@ -46,6 +46,11 @@ sub onData()
     m.file = d.info.file
     m.autoSkip = d.options.autoSkip = "1"
     m.muteAds = d.options.muteAds = "1"
+    ' On until switched off, as in the full app.
+    m.boost = d.options.boost <> "0"
+    ' Boosted, this file wouldn't play.
+    m.plain = false
+    m.boostAsked = false
     m.live = true
     m.session = invalid
     m.mode = ""
@@ -88,7 +93,7 @@ sub askSession()
     spin(true)
     m.task = CreateObject("roSGNode", "ApiTask")
     m.task.observeField("response", "onSession")
-    m.task.request = { url: m.server + SessionPath(m.file, m.can, m.aud, m.subtitle, m.mode), id: m.asked }
+    m.task.request = { url: m.server + SessionPath(m.file, m.can, m.aud, m.subtitle, m.mode, m.boost and not m.plain), id: m.asked }
     m.task.control = "run"
 end sub
 
@@ -118,6 +123,8 @@ sub onSession(event as object)
         m.at = 0.0
         if not m.begin then m.at = s.resume_position_seconds
     end if
+    if m.boostAsked and s.boost <> true then say("No dialogue boost here: the file has no sound, or the server's Hespera is too old.")
+    m.boostAsked = false
     startPlaying(s)
 end sub
 
@@ -137,7 +144,7 @@ sub startPlaying(s as object)
     m.paused = false
     m.playing = true
     m.trackSet = false
-    print "hespera: play "; m.file; " "; s.decision; " from "; m.at
+    print "hespera: play "; m.file; " "; s.decision; " boost "; s.boost = true; " from "; m.at
     m.video.content = content
     m.video.control = "play"
     m.top.findNode("saving").control = "start"
@@ -185,6 +192,14 @@ end sub
 
 sub failed()
     print "hespera: can't play "; m.file; " "; m.session.decision; ": "; m.video.errorCode; " "; m.video.errorMsg
+    if m.session.boost = true
+        ' The boosted copy is one the server makes: the file as it is comes first.
+        m.plain = true
+        m.at = place()
+        say("Playing without dialogue boost: that copy wouldn't play.")
+        askSession()
+        return
+    end if
     mode = RetryMode(m.retried)
     if mode = ""
         cantPlay("This won't play", "The TV couldn't play it, or a converted copy (error " + m.video.errorCode.ToStr() + ").")
@@ -561,10 +576,11 @@ sub drawControls()
     s = {
         title: m.info.show + " " + Chr(8212) + " " + m.info.line, cast: m.info.cast, next: m.info.next > 0
         skip: "", toggle: "pause", subtitle: "Off", audio: "Default", segments: false, ads: false
-        autoSkip: m.autoSkip, muteAds: m.muteAds, muted: m.muted
+        autoSkip: m.autoSkip, muteAds: m.muteAds, muted: m.muted, boost: false
     }
     if m.paused then s.toggle = "play"
     if m.session <> invalid
+        s.boost = m.session.boost = true
         s.subtitle = PickedName(m.session.subtitle_tracks, m.subtitle, "Subtitle", "Off")
         heard = m.session.applied_audio
         if heard = 0 then heard = TrackToSet(m.session)
@@ -733,6 +749,12 @@ sub press(what as string)
         m.top.option = { name: "muteAds", value: Flag(m.muteAds).ToStr() }
         hush()
         drawControls()
+    else if what = "boost"
+        m.boost = m.session.boost <> true
+        m.boostAsked = m.boost
+        m.plain = false
+        m.top.option = { name: "boost", value: Flag(m.boost).ToStr() }
+        openAgain()
     else if what = "mute"
         m.muted = not m.muted
         hush()

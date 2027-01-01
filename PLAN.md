@@ -255,6 +255,11 @@ this is a playback-time convenience the device cannot offer.
 **This is a real, permanent fidelity regression against the web player**, logged
 to `pending.md` because a future Roku OS audio API would change the answer.
 
+**(2026-12-31, v0.99.0)** Flat still plays the file itself, unleveled. With the
+equalizer on, the server makes an MP3 copy of the song first (equalizer, leveling
+gain, limiter), and a copy is a whole file, so seeking still works. Dialogue boost
+is made the same way, inside the conversion.
+
 ### D14 — Trickplay transfers, repackaged as BIF *(settled 2026-08-15; corrected by the grill)*
 ~~Trickplay sprites do not transfer; Roku's trick mode is driven by HLS/DASH
 I-frame playlists, so the TV gets a timestamp-only scrubber on direct play.~~

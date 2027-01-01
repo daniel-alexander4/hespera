@@ -3,9 +3,9 @@
 <component name="ApiTask" extends="Task">
   <interface>
     <!-- { url } plus, when wanted: body, sent as a JSON POST; form, sent as a form POST; captions: true, for a
-         WebVTT file, which the server may take a minute to make; and anything the asker wants back -->
+         WebVTT file, which the server may take a minute to make; lyrics: true, for a song's timed lines; and anything the asker wants back -->
     <field id="request" type="assocarray" />
-    <!-- { request, code, reason, hespera (the server's version, "" when it isn't one), data, cues } -->
+    <!-- { request, code, reason, hespera (the server's version, "" when it isn't one), data, cues, lines } -->
     <field id="response" type="assocarray" alwaysNotify="true" />
   </interface>
   <script type="text/brightscript" uri="ApiTask.brs" />

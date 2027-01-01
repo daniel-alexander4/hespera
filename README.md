@@ -669,7 +669,7 @@ Hespera has a Roku app that looks like Hespera does on a TV, with the same home
 page, menu and players. Music and TV shows work in it. Shows resume where you left
 them in any Hespera, remember the audio and subtitles you picked, skip intros and
 go on to the next episode. An episode your TV can't play is converted while you
-watch. The other sections are there and say they aren't ready yet. It isn't in the Roku
+watch. Lyrics, the equalizer and dialogue boost are there too. The other sections are there and say they aren't ready yet. It isn't in the Roku
 store, so you install it from this repository over your network.
 
 1. On the Roku remote press **Home three times, Up twice, Right, Left, Right,
@@ -687,8 +687,12 @@ store, so you install it from this repository over your network.
 
 On the remote, **\*** opens the player from any page, Play/Pause works anywhere,
 and Rewind/Fast Forward move 15 seconds. The server's address can be changed on
-the TV under **Settings**. Volume leveling and the equalizer don't work there, since
-a Roku gives an app no control over the sound. Shuffle plays up to 500 songs.
+the TV under **Settings**. A Roku gives an app no control over the sound, so the
+server does that part. With the equalizer on, Hespera makes a copy of each song with
+it, which takes a few seconds the first time, and keeps up to 2 GB of copies. Songs
+play at their own volume when the equalizer is Flat. Dialogue boost is on until you
+switch it off. It converts every episode while you watch, in stereo and at most 720
+lines, so switch it off to get surround sound or to spare a small server. Shuffle plays up to 500 songs.
 Subtitles stored as pictures, which most DVD and Blu-ray copies have, aren't
 offered on the TV. Converting a 1080p HEVC episode is hard work for a small server;
 `HESPERA_HLS_ENCODER=vaapi` hands it to an Intel or AMD graphics chip.

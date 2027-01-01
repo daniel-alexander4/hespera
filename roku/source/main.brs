@@ -16,7 +16,7 @@ sub Main()
     scene.observeField("saveOption", port)
     scene.observeField("leave", port)
     options = {}
-    for each name in ["autoSkip", "muteAds"]
+    for each name in ["autoSkip", "muteAds", "boost", "musicEq", "musicEqBands"]
         options[name] = saved.Read(name)
     end for
     scene.options = options

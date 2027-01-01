@@ -329,7 +329,7 @@ func (h *Handler) streamMovieHLS(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodHead {
 			return
 		}
-		fmt.Fprint(w, video.VODPlaylist(dur, clean, st.ModTime(), st.Size(), hlsMaxHeight, atoiDefault(r.URL.Query().Get("aud"), 0)))
+		fmt.Fprint(w, video.VODPlaylist(dur, clean, st.ModTime(), st.Size(), hlsMaxHeight, atoiDefault(r.URL.Query().Get("aud"), 0), false))
 		return
 	}
 
@@ -346,7 +346,7 @@ func (h *Handler) streamMovieHLS(w http.ResponseWriter, r *http.Request) {
 	var probe video.ProbeResult
 	_ = json.Unmarshal([]byte(src.streamJSON), &probe)
 	aud := atoiDefault(r.URL.Query().Get("aud"), 0)
-	segPath, err := video.EnsureSegment(r.Context(), h.tvHLSCacheRoot(), clean, st.ModTime(), st.Size(), hlsMaxHeight, index, dur, audioChannels(&probe, aud), aud)
+	segPath, err := video.EnsureSegment(r.Context(), h.tvHLSCacheRoot(), clean, st.ModTime(), st.Size(), hlsMaxHeight, index, dur, audioChannels(&probe, aud), aud, false)
 	if err != nil {
 		if r.Context().Err() != nil {
 			return

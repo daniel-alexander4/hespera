@@ -197,6 +197,8 @@ function DrawItem(line as object, item as object, x as integer, server as string
         drawEra(d)
     else if kind = "seek"
         drawSeek(d)
+    else if kind = "band"
+        drawBand(d)
     else if kind = "rule"
         d.h = 1
         AddBlock(spot, Ink("border"), 0, 0, item.w, 1)
@@ -486,6 +488,37 @@ sub PlaceEra(d as object, span as object)
     d.window.getChild(3).translation = [-8, 17]
     d.window.getChild(4).translation = [w - 2, 3]
     d.window.getChild(5).translation = [w + 6, 17]
+end sub
+
+' A standing slider: its dB above, its frequency below.
+sub drawBand(d as object)
+    item = d.item
+    middle = Int(item.w / 2)
+    d.label = AddText(d.node, "", 17, false, "text", 0, 0, item.w, 26, "center")
+    AddBlock(d.node, "0x3B3B3BFF", middle - 4, 30, 9, 130)
+    AddBlock(d.node, Ink("soft"), middle - 9, 94, 19, 1)
+    d.bar = AddBlock(d.node, Ink("accent"), middle - 3, 94, 7, 1)
+    d.knob = d.node.CreateChild("Poster")
+    d.knob.width = 19
+    d.knob.height = 19
+    d.knob.uri = "pkg:/images/dot.png"
+    d.knob.blendColor = Ink("accent")
+    AddText(d.node, item.text, 17, false, "muted", 0, 164, item.w, 26, "center")
+    PlaceBand(d)
+end sub
+
+sub PlaceBand(d as object)
+    value = d.item.value
+    middle = Int(d.item.w / 2)
+    y = 95 - Int(value * 55 / 12)
+    d.knob.translation = [middle - 9, y - 9]
+    top = y
+    if value < 0 then top = 95
+    d.bar.translation = [middle - 3, top]
+    d.bar.height = Abs(y - 95) + 1
+    text = value.ToStr()
+    if value > 0 then text = "+" + text
+    d.label.text = text
 end sub
 
 sub drawSeek(d as object)

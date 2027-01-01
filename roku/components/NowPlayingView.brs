@@ -10,11 +10,23 @@ sub init()
     m.artist = AddText(column, "", 37, false, "text", 0, 0, 768, 0)
     m.album = AddText(column, "", 24, false, "muted", 0, 0, 768, 0)
     m.notice = AddText(column, "", 18, false, "warn", 0, 0, 768, 0)
+    sheet = m.top.findNode("lyrics")
+    AddShape(sheet, "round", Ink("card"), 0, 0, 1218, 215)
+    AddShape(sheet, "edge", Ink("border"), 0, 0, 1218, 215)
+    m.sung = AddText(sheet, "", 42, true, "text", 30, 18, 1158, 120, "center")
+    m.sung.wrap = true
+    m.sung.maxLines = 2
+    m.coming = AddText(sheet, "", 27, false, "muted", 30, 148, 1158, 44, "center")
+    ' Whether lyrics are on for this song, its timed lines, and the one showing.
+    m.lyricsOn = false
+    m.lines = []
+    m.at = -2
+    m.asked = 0
+    m.second = -1
     m.panel = invalid
     m.covered = ""
     m.later = m.top.findNode("later")
-    m.later.observeField("fire", "drawCover")
-    m.controls.data = { page: ControlsPage(), server: "" }
+    m.later.observeField("fire", "onLater")
     m.controls.observeField("action", "onAction")
     m.controls.observeField("touched", "wake")
     m.idle.observeField("fire", "doze")
@@ -30,8 +42,12 @@ sub follow(_unused = invalid as dynamic)
     player.observeFieldScoped("position", "onTime")
     player.observeFieldScoped("duration", "onTime")
     player.observeFieldScoped("notice", "onNotice")
+    player.observeFieldScoped("eq", "onEq")
+    m.eqName = player.eq.name
+    m.eqLit = m.eqName <> "flat"
+    drawControls()
     onTrack()
-    drawCover()
+    onLater()
     onStatus()
     onTime()
     onNotice()
@@ -49,7 +65,9 @@ sub onTrack()
     say(m.title, track.title, 62, true)
     say(m.artist, track.artist, 37, false)
     say(m.album, track.album, 24, false)
-    ' The cover waits until the pressing stops.
+    dropLyrics()
+    onNotice()
+    ' The cover and the lyrics wait until the pressing stops.
     m.later.control = "stop"
     m.later.control = "start"
     ' Never opened anew: that would throw whoever is looking through it back to
@@ -58,6 +76,11 @@ sub onTrack()
         m.panel.callFunc("remark", QueueChange(m.queue, m.listed, player.index))
         m.listed = player.index
     end if
+end sub
+
+sub onLater()
+    drawCover()
+    askLyrics()
 end sub
 
 sub drawCover()
@@ -86,9 +109,29 @@ sub onStatus()
     if icon = "play" or not m.controls.asleep then wake()
 end sub
 
+' What is on is lit. Drawn anew, so the ring stays and the time is put back.
+sub drawControls()
+    icon = "pause"
+    status = m.top.player.status
+    if status = "paused" or status = "stopped" then icon = "play"
+    page = ControlsPage({ lyrics: m.lyricsOn, eq: m.top.player.eq.name <> "flat", icon: icon })
+    if m.controls.data = invalid
+        m.controls.data = { page: page, server: "" }
+    else
+        m.controls.callFunc("renew", page)
+    end if
+    m.second = -1
+    onTime()
+end sub
+
 sub onTime()
-    if m.controls.asleep then return
     player = m.top.player
+    if m.lines.Count() > 0 then sing(player.position)
+    if m.controls.asleep then return
+    ' The clock shows whole seconds; with lyrics the place comes more often.
+    second = Int(player.position) * 100000 + Int(player.duration)
+    if second = m.second then return
+    m.second = second
     text = FormatTime(player.position)
     part = 0
     if player.duration > 0
@@ -105,11 +148,107 @@ sub onNotice()
     say(m.notice, m.top.player.notice, 18, false)
 end sub
 
+' --- Lyrics: the server finds them, and keeps what it found ---
+
+sub dropLyrics()
+    m.asked = m.asked + 1
+    m.lines = []
+    m.at = -2
+    m.top.player.closely = false
+    makeRoom(false)
+end sub
+
+' Only for the song that stays: pressing Next five times asks once.
+sub askLyrics()
+    dropLyrics()
+    track = m.top.player.track
+    if track = invalid then return
+    picked = m.top.player.lyricsPicks[track.id.ToStr()]
+    if picked = false
+        lightLyrics(false)
+        return
+    end if
+    form = "track_id=" + track.id.ToStr()
+    ' Without it the server's own setting decides.
+    if picked = true then form = form + "&force=1"
+    m.task = CreateObject("roSGNode", "ApiTask")
+    m.task.observeField("response", "onLyrics")
+    m.task.request = { url: m.top.player.server + "/music/lyrics/fetch", form: form, lyrics: true, id: m.asked, picked: picked = true }
+    m.task.control = "run"
+end sub
+
+sub onLyrics(event as object)
+    answer = event.getData()
+    if answer.request.id <> m.asked then return
+    off = answer.data = invalid or answer.data.message = "lyrics disabled"
+    if answer.request.picked then off = false
+    lightLyrics(not off)
+    if answer.lines <> invalid then m.lines = answer.lines
+    if m.lines.Count() > 0
+        makeRoom(true)
+        m.top.player.closely = true
+        sing(m.top.player.position)
+    else if answer.request.picked
+        ' Asked for by hand, so silence would look like a dead button.
+        say(m.notice, "No timed lyrics found for this song.", 18, false)
+    end if
+end sub
+
+sub lightLyrics(on as boolean)
+    if m.lyricsOn = on then return
+    m.lyricsOn = on
+    drawControls()
+end sub
+
+' The cover shrinks for the card, and the words move up beside it.
+sub makeRoom(on as boolean)
+    sheet = m.top.findNode("lyrics")
+    if sheet.visible = on then return
+    sheet.visible = on
+    cover = m.top.findNode("cover")
+    if on
+        cover.scale = [0.66, 0.66]
+        cover.translation = [31, 38]
+        m.top.findNode("words").translation = [331, 171]
+    else
+        cover.scale = [1, 1]
+        cover.translation = [31, 52]
+        m.top.findNode("words").translation = [481, 253]
+    end if
+end sub
+
+sub sing(position as float)
+    at = LyricAt(m.lines, position)
+    if at = m.at then return
+    m.at = at
+    line = ""
+    after = ""
+    if at >= 0 then line = m.lines[at].text
+    if at + 1 < m.lines.Count() then after = m.lines[at + 1].text
+    say(m.sung, line, 42, true)
+    say(m.coming, after, 27, false)
+end sub
+
+' --- The equalizer ---
+
+sub onEq()
+    eq = m.top.player.eq
+    lit = eq.name <> "flat"
+    if lit <> m.eqLit
+        m.eqLit = lit
+        drawControls()
+    end if
+    ' A slider has already moved itself; only the preset that is lit changes.
+    if m.panel <> invalid and m.showing = "eq" and m.eqName <> eq.name then m.panel.callFunc("renew", EqPage(eq))
+    m.eqName = eq.name
+end sub
+
 ' --- The buttons leave the screen while a song just plays ---
 
 sub wake()
     if m.controls.asleep
         m.controls.asleep = false
+        m.second = -1
         onTime()
         slide(569, 1)
     end if
@@ -151,6 +290,22 @@ sub onAction(event as object)
         openPanel(PlaylistMenuPage(), "menu")
     else if action = "showqueue"
         openQueue()
+    else if action = "lyrics"
+        track = player.track
+        if track = invalid then return
+        picks = player.lyricsPicks
+        picks[track.id.ToStr()] = not m.lyricsOn
+        player.lyricsPicks = picks
+        onNotice()
+        askLyrics()
+    else if action = "eq"
+        openPanel(EqPage(player.eq), "eq")
+    else if parts[0] = "eqpick"
+        player.pickEq = EqFrom(parts[1], invalid)
+    else if parts[0] = "band"
+        moved = EqMoved(player.eq.bands, parts[1].ToInt(), parts[2].ToInt())
+        moved.soon = true
+        player.pickEq = moved
     else if parts[0] = "jump"
         closePanel()
         player.jump = parts[1].ToInt()

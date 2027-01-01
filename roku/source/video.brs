@@ -14,11 +14,12 @@ function CanList(answers as object) as string
 end function
 
 ' aud and sub are 1-based, 0 leaves the choice to the server; sub -1 is off.
-function SessionPath(file as integer, can as string, aud as integer, subtitle as integer, mode as string) as string
+function SessionPath(file as integer, can as string, aud as integer, subtitle as integer, mode as string, boost as boolean) as string
     path = "/tv/playback-session?client=roku&file=" + file.ToStr() + "&can=" + can.Replace(",", "%2C")
     if aud > 0 then path = path + "&aud=" + aud.ToStr()
     if subtitle <> 0 then path = path + "&sub=" + subtitle.ToStr()
     if mode <> "" then path = path + "&mode=" + mode
+    if boost then path = path + "&boost=1"
     return path
 end function
 

@@ -52,6 +52,7 @@ func (h *Handler) pruneTVCacheOnce() {
 	// job's orphan sweep, not by age.
 	_ = video.PruneCache(h.trickplayCacheRoot(), h.cfg.TrickplayCacheMaxBytes, 0)
 	_ = video.PruneCache(h.tvArtCacheRoot(), tvArtCacheMaxBytes, 0)
+	_ = video.PruneCache(h.musicEQCacheRoot(), musicEQCacheMaxBytes, 0)
 }
 
 type tvFileSource struct {
@@ -127,6 +128,9 @@ type playbackSessionResponse struct {
 	// float, 0 = unknown). The player compares it to the browser's rendered
 	// aspect and corrects anamorphic video whose flag was lost in the pipeline.
 	VideoDAR float64 `json:"video_dar,omitempty"`
+	// Boost: this stream carries the dialogue boost the client asked for
+	// (?boost=1, the Roku app; a browser makes its own). TV only.
+	Boost bool `json:"boost,omitempty"`
 }
 
 // tvPlaybackSession resolves how a given client should play a TV file: the
@@ -181,6 +185,12 @@ func (h *Handler) tvPlaybackSession(w http.ResponseWriter, r *http.Request) {
 	aud, sub, autoSub := t.aud, t.sub, t.autoSub
 
 	mi := playback.FromProbe(&probe, src.container, src.size, aud, sub)
+	// Dialogue boost is made while converting, so asking for it asks for a
+	// conversion. A file without sound has nothing to boost.
+	boost := q.Get("boost") == "1" && mi.AudioCodec != ""
+	if boost {
+		mode = "transcode"
+	}
 	profile, clientKey := sessionProfile(r, client, "tvPlaybackSession")
 	profile = profile.WithCodecs(q.Get("can"))
 	out := playback.Decide(profile, mi, mode)
@@ -202,8 +212,15 @@ func (h *Handler) tvPlaybackSession(w http.ResponseWriter, r *http.Request) {
 	if out.SubtitleBurnIn && sub > 0 {
 		streamU = fmt.Sprintf("/stream/tv-burnin/%d?sub=%d&aud=%d", fileID, sub, aud)
 		protocol = string(playback.ProtocolFile)
+		boost = false // the burn-in stream has none
 	}
 	streamU = withClientHint(streamU, clientKey)
+	if boost {
+		streamU += "&boost=1"
+		if !strings.Contains(streamU, "?") {
+			streamU = strings.Replace(streamU, "&", "?", 1)
+		}
+	}
 
 	resp := playbackSessionResponse{
 		OK:              true,
@@ -220,6 +237,7 @@ func (h *Handler) tvPlaybackSession(w http.ResponseWriter, r *http.Request) {
 		AppliedAudio:    aud,
 		AppliedSubtitle: sub,
 		VideoDAR:        probe.VideoDisplayAspect(),
+		Boost:           boost,
 
 		AppliedAudioFrom:    t.audFrom,
 		AppliedSubtitleFrom: t.subFrom,
@@ -479,7 +497,7 @@ func (h *Handler) streamTVHLS(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodHead {
 			return
 		}
-		fmt.Fprint(w, segmentsForClient(video.VODPlaylist(dur, clean, st.ModTime(), st.Size(), hlsHeight(r), atoiDefault(r.URL.Query().Get("aud"), 0)), r))
+		fmt.Fprint(w, segmentsForClient(video.VODPlaylist(dur, clean, st.ModTime(), st.Size(), hlsHeight(r), atoiDefault(r.URL.Query().Get("aud"), 0), r.URL.Query().Get("boost") == "1"), r))
 		return
 	}
 
@@ -496,7 +514,7 @@ func (h *Handler) streamTVHLS(w http.ResponseWriter, r *http.Request) {
 	var probe video.ProbeResult
 	_ = json.Unmarshal([]byte(src.streamJSON), &probe)
 	aud := atoiDefault(r.URL.Query().Get("aud"), 0)
-	segPath, err := video.EnsureSegment(r.Context(), h.tvHLSCacheRoot(), clean, st.ModTime(), st.Size(), hlsHeight(r), index, dur, audioChannels(&probe, aud), aud)
+	segPath, err := video.EnsureSegment(r.Context(), h.tvHLSCacheRoot(), clean, st.ModTime(), st.Size(), hlsHeight(r), index, dur, audioChannels(&probe, aud), aud, r.URL.Query().Get("boost") == "1")
 	if err != nil {
 		if r.Context().Err() != nil {
 			return // client gave up while the segment built

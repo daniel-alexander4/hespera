@@ -13,6 +13,8 @@ sub Main()
     small()
     icons()
     television()
+    lyrics()
+    equalizer()
     print "checks " + m.checks.ToStr()
 end sub
 
@@ -279,7 +281,7 @@ end sub
 sub icons()
     home = sample("home")
     home.unmatched = 1
-    for each page in [HomePage(sample("front"), "1"), MusicPage(home, "recent"), ArtistPage(sample("artist")), AlbumPage(sample("album")), SearchPage("", invalid), SettingsPage(""), SectionPage("movies", sample("front")), TvPage(sample("tv"), "recent"), ShowPage(sample("show")), SeasonPage(sample("season")), VideoControls(playerState()), TracksPage("sub", sample("session").subtitle_tracks, 1), UpNextPage(""), CantPlayPage("", ""), MenuPage(), ControlsPage(), PlaylistMenuPage(), QueuePage(sample("queue").tracks, 1)]
+    for each page in [HomePage(sample("front"), "1"), MusicPage(home, "recent"), ArtistPage(sample("artist")), AlbumPage(sample("album")), SearchPage("", invalid), SettingsPage(""), SectionPage("movies", sample("front")), TvPage(sample("tv"), "recent"), ShowPage(sample("show")), SeasonPage(sample("season")), VideoControls(playerState()), TracksPage("sub", sample("session").subtitle_tracks, 1), UpNextPage(""), CantPlayPage("", ""), MenuPage(), ControlsPage(), PlaylistMenuPage(), EqPage(EqFrom("rock", invalid)), QueuePage(sample("queue").tracks, 1)]
         for each line in page.lines
             for each item in line.items
                 prefix = "i_"
@@ -292,4 +294,47 @@ sub icons()
     for each shape in ["tv", "movies", "books", "audiobooks", "album"]
         print "icon b_" + Card("", "", "", "", shape, 192).icon
     end for
+end sub
+
+sub lyrics()
+    text = "[ar:Someone]" + Chr(13) + Chr(10) + "[00:10.50] First line" + Chr(13) + Chr(10) + "no time" + Chr(10) + "[00:20]Second" + Chr(10) + "[01:02.125]" + Chr(10) + "[00:15.00] Out of place"
+    lines = ParseLyrics(text)
+    eq("timed lines only, in order", lines, [{ at: 10.5, text: "First line" }, { at: 15, text: "Out of place" }, { at: 20, text: "Second" }, { at: 62.125, text: "" }])
+    eq("before the first", LyricAt(lines, 10.4), -1)
+    eq("on the dot", LyricAt(lines, 10.5), 0)
+    eq("between", LyricAt(lines, 19.9), 1)
+    eq("to the end", LyricAt(lines, 500), 3)
+    eq("words without times are no lyrics", ParseLyrics("just words" + Chr(10) + "more words"), [])
+    eq("none", [ParseLyrics(""), ParseLyrics(invalid)], [[], []])
+end sub
+
+sub equalizer()
+    eq("ten presets of ten bands", EqPresets().Count(), 10)
+    for each p in EqPresets()
+        eq(p.name, p.bands.Count(), 10)
+        ' logic.test.js compares these with the full app's.
+        print "preset "; p.name; "="; BandsText(p.bands)
+    end for
+    flat = EqFrom("flat", invalid)
+    eq("flat asks for nothing", EqText(flat.bands), "")
+    eq("rock", EqText(EqFrom("rock", invalid).bands), "4,3,1,-1,-2,0,2,3,4,4")
+    eq("nothing remembered", EqFrom("", ""), flat)
+    eq("a preset that is gone", EqFrom("disco", ""), flat)
+    eq("custom", EqFrom("custom", "1,2,3,4,5,6,7,8,99,-99"), { name: "custom", bands: [1, 2, 3, 4, 5, 6, 7, 8, 12, -12] })
+    eq("custom, cut short", EqFrom("custom", "1,2"), flat)
+    eq("saved and read back", EqFrom("custom", BandsText([0, -3, 0, 0, 0, 0, 0, 0, 0, 12])).bands, [0, -3, 0, 0, 0, 0, 0, 0, 0, 12])
+    moved = EqMoved(flat.bands, 3, -5)
+    eq("a slider makes it custom", moved, { name: "custom", bands: [0, 0, 0, -5, 0, 0, 0, 0, 0, 0] })
+    eq("the preset itself stays", EqPresets()[0].bands[3], 0)
+
+    page = EqPage(EqFrom("rock", invalid))
+    eq("presets then sliders", [page.lines.Count(), actions(page).Count(), actions(page)[4], actions(page)[19]], [3, 20, "eqpick:rock", "engage"])
+    eq("the preset in use", [page.lines[0].items[4].look, page.lines[0].items[4].start, page.lines[0].items[0].look], ["on", true, "player"])
+    eq("its sliders", [page.lines[2].items[0].value, page.lines[2].items[4].value, page.lines[2].items[9].text], [4, -2, "16k"])
+    last = page.lines[2].items[9]
+    eq("all inside the panel", [last.x + last.w <= page.panel.x + page.panel.w, page.lines[2].y + last.h <= page.panel.y + page.panel.h], [true, true])
+    eq("custom lights no preset", EqPage(moved).lines[0].items[0].look, "player")
+
+    bar = ControlsPage({ lyrics: true, eq: false, icon: "play" }).lines[2].items
+    eq("what is on in the bar", [bar[0].action, bar[0].look, bar[2].action, bar[2].look, bar[5].icon], ["lyrics", "on", "eq", "player", "play"])
 end sub

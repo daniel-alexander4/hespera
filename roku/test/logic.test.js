@@ -15,6 +15,10 @@ test('the app logic, against the server sample answers', () => {
   assert.ok(checks, 'the run stopped early:\n' + out);
   assert.ok(Number(checks[1]) > 200, 'only ' + checks[1] + ' checks ran');
   assert.doesNotMatch(out, /FAIL/, out);
+  // The same presets as the full app's.
+  const web = /const EQ_PRESETS = (\{[\s\S]*?\n  \});/.exec(fs.readFileSync(path.join(root, '../web/static/player.js'), 'utf8'));
+  const presets = Object.fromEntries([...out.matchAll(/^preset (.+?)=(\S+)$/gm)].map((m) => [m[1], m[2].split(',').map(Number)]));
+  assert.deepStrictEqual(presets, new Function('return ' + web[1])());
   const icons = new Set([...out.matchAll(/^icon (\S+)$/gm)].map((m) => m[1]));
   assert.ok(icons.size > 20, 'only ' + icons.size + ' icons');
   // A missing picture is only an empty space on the TV.
@@ -128,7 +132,7 @@ test('going home saves the place and draws no page on the way', () => {
 test('a file that fails is retried converted once, then says so', () => {
   const failed = body(component('VideoView'), 'failed');
   before(failed, 'RetryMode(m.retried)', 'cantPlay(', 'never a black screen');
-  before(failed, 'm.retried = true', 'askSession()', 'it would retry for ever');
+  before(failed.slice(failed.indexOf('RetryMode')), 'm.retried = true', 'askSession()', 'it would retry for ever');
 });
 
 test('the remote still works after a drawer over the picture closes', () => {
@@ -145,4 +149,46 @@ test('every button the player draws does something', () => {
   const drawn = [...src.matchAll(/"video:(\w+)"/g)].map((m) => m[1]);
   assert.ok(drawn.length > 12);
   for (const a of drawn) assert.ok(handled.has(a), 'nothing handles video:' + a);
+});
+
+test('a song with the equalizer waits for its copy, and never fails for it', () => {
+  const player = component('Player');
+  const open = body(player, 'openTrack');
+  before(open, 'm.copies[key] = true', 'prepare(track)', 'a copy that is there is opened');
+  assert.doesNotMatch(open.slice(open.indexOf('m.settling = true')), /openFile/, 'opened before its copy is there');
+  // Refused, or a copy that won't play: the song itself, at the same place.
+  before(body(player, 'onCopy'), 'm.refused = key', 'openTrack()', 'it would ask for ever');
+  const failed = body(player, 'failed');
+  before(failed, 'openFile(track, "", m.top.position)', 'm.failures = m.failures + 1', 'the song would be skipped');
+  before(failed, 'm.refused = copyKey(track)', 'openFile(', 'it would be switched back to the copy');
+  // Back at its place, unheard until then.
+  const file = body(player, 'openFile');
+  before(file, 'm.audio.mute = true', 'm.audio.control = "play"', 'its beginning would be heard');
+  for (const n of ['startTrack', 'finish', 'openFile']) assert.match(body(player, n), /landed\(\)/, n + ' could leave the sound off');
+  before(body(player, 'onPosition'), 'land(now)', 'm.top.position = now', 'the clock would jump to 0');
+});
+
+test('lyrics that come late are not shown on another song', () => {
+  const view = component('NowPlayingView');
+  before(body(view, 'onLyrics'), 'answer.request.id <> m.asked', 'makeRoom(true)', 'the last song\'s words');
+  assert.match(body(view, 'dropLyrics'), /m\.asked = m\.asked \+ 1/);
+  before(body(view, 'onTrack'), 'dropLyrics()', 'm.later.control = "start"', 'the old words would stay');
+  before(body(view, 'onTime'), 'sing(', 'm.controls.asleep then return', 'the words would stop when the buttons leave');
+});
+
+test('what the TV remembers is read back', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'source/main.brs'), 'utf8');
+  const read = /for each name in \[([^\]]+)\]/.exec(main)[1];
+  const saved = new Set();
+  for (const c of ['Player', 'VideoView']) for (const m of component(c).matchAll(/option = \{ name: "(\w+)"/g)) saved.add(m[1]);
+  assert.deepStrictEqual([...saved].sort(), ['autoSkip', 'boost', 'musicEq', 'musicEqBands', 'muteAds']);
+  for (const n of saved) assert.ok(read.includes('"' + n + '"'), n + ' is forgotten');
+});
+
+test('a boosted episode that fails is tried as it is before anything else', () => {
+  const view = component('VideoView');
+  const failed = body(view, 'failed');
+  before(failed, 'm.plain = true', 'RetryMode(m.retried)', 'the boost would use up the one retry');
+  assert.match(body(view, 'askSession'), /m\.boost and not m\.plain/);
+  assert.match(body(view, 'press'), /m\.boost = m\.session\.boost <> true/);
 });

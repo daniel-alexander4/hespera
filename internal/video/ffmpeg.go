@@ -93,7 +93,7 @@ func RemuxArgs(src string, audioOrdinal int, startSec float64, srcChannels int, 
 	)
 	if encodeAudio {
 		args = append(args, "-c:v", "copy", "-c:a", "aac", "-b:a", "160k")
-		args = append(args, audioFilterArgs(srcChannels)...)
+		args = append(args, audioFilterArgs(srcChannels, false)...)
 	} else {
 		args = append(args, "-c", "copy")
 	}
@@ -120,7 +120,7 @@ func AudioRemuxArgs(src string, audioOrdinal int, startSec float64, srcChannels 
 	args = append(args, "-i", src, "-map", audioMap(audioOrdinal), "-vn", "-sn")
 	if encodeAudio {
 		args = append(args, "-c:a", "aac", "-b:a", "160k")
-		args = append(args, audioFilterArgs(srcChannels)...)
+		args = append(args, audioFilterArgs(srcChannels, false)...)
 	} else {
 		args = append(args, "-c:a", "copy")
 	}
@@ -166,7 +166,7 @@ func BurnInArgs(src string, subOrdinal, audioOrdinal, maxHeight int, startSec fl
 		"-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
 		"-c:a", "aac", "-b:a", "160k",
 	)
-	args = append(args, audioFilterArgs(srcChannels)...)
+	args = append(args, audioFilterArgs(srcChannels, false)...)
 	if startSec > 0 {
 		args = append(args, "-avoid_negative_ts", "make_zero")
 	}
@@ -187,7 +187,7 @@ func BurnInArgs(src string, subOrdinal, audioOrdinal, maxHeight int, startSec fl
 // accurate over a whole episode (no cumulative drift). Video is scaled down to
 // maxHeight (never up). Producing any segment on demand at constant cost is what
 // makes seeking work, regardless of how far into the file the segment sits.
-func SegmentArgs(src, outPath string, startSec, durSec float64, maxHeight, audioOrdinal, srcChannels int) []string {
+func SegmentArgs(src, outPath string, startSec, durSec float64, maxHeight, audioOrdinal, srcChannels int, boost bool) []string {
 	ss := strconv.FormatFloat(startSec, 'f', -1, 64)
 	args := []string{"-hide_banner", "-loglevel", "error", "-y"}
 	args = append(args, segPreInputArgs()...) // VAAPI device, before any input
@@ -216,7 +216,7 @@ func SegmentArgs(src, outPath string, startSec, durSec float64, maxHeight, audio
 		"-force_key_frames", "expr:eq(n,0)",
 		"-c:a", "aac", "-b:a", "160k",
 	)
-	args = append(args, audioFilterArgs(srcChannels)...)
+	args = append(args, audioFilterArgs(srcChannels, boost)...)
 	return append(args,
 		// -avoid_negative_ts disabled is load-bearing, NOT cosmetic. mpegts's
 		// default avoid_negative_ts shifts a whole segment *up* by the AAC encoder
@@ -251,15 +251,15 @@ const segWarmupLead = 0.5
 // the warm-up and its priming) and muxes a freshly-encoded video segment.
 // Segment 0 has no room for a lead-in — its priming sits at negative PTS and the
 // decoder trims it — so it keeps the single-pass SegmentArgs.
-func buildSegment(ctx context.Context, src, tmp string, start, dur float64, maxHeight, audioOrdinal, srcChannels, index int) error {
+func buildSegment(ctx context.Context, src, tmp string, start, dur float64, maxHeight, audioOrdinal, srcChannels, index int, boost bool) error {
 	if start <= 0 {
-		return runFFmpegSegment(ctx, SegmentArgs(src, tmp, start, dur, maxHeight, audioOrdinal, srcChannels), index)
+		return runFFmpegSegment(ctx, SegmentArgs(src, tmp, start, dur, maxHeight, audioOrdinal, srcChannels, boost), index)
 	}
 	// Name the audio temp so PruneCache's ".seg*.tmp" sweep reaps it if a hard kill
 	// skips the defer (the defer covers normal completion, ctx timeout, and errors).
 	atmp := tmp + ".aud.tmp"
 	defer os.Remove(atmp)
-	if err := runFFmpegSegment(ctx, audioWarmArgs(src, atmp, start, dur, audioOrdinal, srcChannels), index); err != nil {
+	if err := runFFmpegSegment(ctx, audioWarmArgs(src, atmp, start, dur, audioOrdinal, srcChannels, boost), index); err != nil {
 		return err
 	}
 	return runFFmpegSegment(ctx, segmentMuxArgs(src, atmp, tmp, start, dur, maxHeight), index)
@@ -279,7 +279,7 @@ func runFFmpegSegment(ctx context.Context, args []string, index int) error {
 
 // audioWarmArgs encodes [start−segWarmupLead, start+dur] of audio to a temp mpegts.
 // The AAC encoder primes at the lead-in start; by the segment boundary it's warm.
-func audioWarmArgs(src, out string, start, dur float64, audioOrdinal, srcChannels int) []string {
+func audioWarmArgs(src, out string, start, dur float64, audioOrdinal, srcChannels int, boost bool) []string {
 	args := []string{
 		"-hide_banner", "-loglevel", "error", "-y",
 		"-ss", strconv.FormatFloat(start-segWarmupLead, 'f', -1, 64),
@@ -288,7 +288,7 @@ func audioWarmArgs(src, out string, start, dur float64, audioOrdinal, srcChannel
 		"-map", audioMap(audioOrdinal),
 		"-c:a", "aac", "-b:a", "160k",
 	}
-	args = append(args, audioFilterArgs(srcChannels)...)
+	args = append(args, audioFilterArgs(srcChannels, boost)...)
 	return append(args, "-muxdelay", "0", "-muxpreload", "0", "-f", "mpegts", out)
 }
 
@@ -420,7 +420,9 @@ func SetEncoder(ctx context.Context, name string) string {
 // same across a replaced file or an encoder change would keep serving the old
 // bytes from the browser cache. The segment handler ignores v; it only has to
 // change whenever the bytes behind the URL would.
-func VODPlaylist(durationSec float64, src string, modTime time.Time, size int64, maxHeight, audioOrdinal int) string {
+//
+// boost (the Roku app's dialogue boost) rides on each segment URI the same way.
+func VODPlaylist(durationSec float64, src string, modTime time.Time, size int64, maxHeight, audioOrdinal int, boost bool) string {
 	if durationSec <= 0 {
 		return ""
 	}
@@ -428,7 +430,10 @@ func VODPlaylist(durationSec float64, src string, modTime time.Time, size int64,
 	if audioOrdinal > 0 {
 		q += "aud=" + strconv.Itoa(audioOrdinal) + "&"
 	}
-	q += "v=" + hlsKey(src, modTime, size, maxHeight, audioOrdinal)
+	if boost {
+		q += "boost=1&"
+	}
+	q += "v=" + hlsKey(src, modTime, size, maxHeight, audioOrdinal, boost)
 	const seg = float64(hlsSegmentSeconds)
 	n := int(math.Ceil(durationSec / seg))
 	var b strings.Builder
@@ -473,10 +478,24 @@ func audioMap(ordinal int) string {
 // <1) and layout-agnostic (names only FC/FL/FR, present in every >=6ch layout).
 // The gate is >=6 not >2 because a `pan` naming FC would *error* on a centre-less
 // 3-5ch layout. <6ch keeps the standard `-ac 2` fold.
-func audioFilterArgs(srcChannels int) []string {
+//
+// boost adds the dialogue boost after the downmix, on two channels.
+func audioFilterArgs(srcChannels int, boost bool) []string {
 	const sync = "aresample=async=1"
 	if srcChannels >= 6 {
-		return []string{"-af", sync + ",pan=stereo|FL=0.7*FC+0.5*FL|FR=0.7*FC+0.5*FR"}
+		chain := sync + ",pan=stereo|FL=0.7*FC+0.5*FL|FR=0.7*FC+0.5*FR"
+		if boost {
+			chain += "," + dialogueBoostFilter
+		}
+		return []string{"-af", chain}
+	}
+	if boost {
+		spread := "aformat=channel_layouts=stereo"
+		if srcChannels == 1 {
+			// ffmpeg would make mono 3 dB quieter on two channels.
+			spread = "pan=stereo|c0=c0|c1=c0"
+		}
+		return []string{"-af", sync + "," + spread + "," + dialogueBoostFilter, "-ac", "2"}
 	}
 	return []string{"-af", sync, "-ac", "2"}
 }
@@ -501,14 +520,14 @@ var (
 // callers for the same segment share one build. The transcode writes to a temp
 // file and atomically renames, so a partial segment is never served, and it runs
 // on its own context so a near-done segment still caches if the caller gives up.
-func EnsureSegment(ctx context.Context, cacheRoot, src string, modTime time.Time, size int64, maxHeight, index int, totalDur float64, srcChannels, audioOrdinal int) (string, error) {
-	dir := filepath.Join(cacheRoot, hlsKey(src, modTime, size, maxHeight, audioOrdinal))
+func EnsureSegment(ctx context.Context, cacheRoot, src string, modTime time.Time, size int64, maxHeight, index int, totalDur float64, srcChannels, audioOrdinal int, boost bool) (string, error) {
+	dir := filepath.Join(cacheRoot, hlsKey(src, modTime, size, maxHeight, audioOrdinal, boost))
 	path := filepath.Join(dir, fmt.Sprintf("seg%05d.ts", index))
 	if fi, err := os.Stat(path); err == nil && fi.Size() > 0 {
 		touch(dir)
 		return path, nil
 	}
-	b := startOrJoinSegBuild(dir, src, maxHeight, index, totalDur, srcChannels, audioOrdinal)
+	b := startOrJoinSegBuild(dir, src, maxHeight, index, totalDur, srcChannels, audioOrdinal, boost)
 	select {
 	case <-b.ready:
 	case <-ctx.Done():
@@ -521,7 +540,7 @@ func EnsureSegment(ctx context.Context, cacheRoot, src string, modTime time.Time
 	return path, nil
 }
 
-func startOrJoinSegBuild(dir, src string, maxHeight, index int, totalDur float64, srcChannels, audioOrdinal int) *segBuild {
+func startOrJoinSegBuild(dir, src string, maxHeight, index int, totalDur float64, srcChannels, audioOrdinal int, boost bool) *segBuild {
 	key := dir + "|" + strconv.Itoa(index)
 	segBuildsMu.Lock()
 	defer segBuildsMu.Unlock()
@@ -530,11 +549,11 @@ func startOrJoinSegBuild(dir, src string, maxHeight, index int, totalDur float64
 	}
 	b := &segBuild{ready: make(chan struct{})}
 	segBuilds[key] = b
-	go runSegBuild(b, key, dir, src, maxHeight, index, totalDur, srcChannels, audioOrdinal)
+	go runSegBuild(b, key, dir, src, maxHeight, index, totalDur, srcChannels, audioOrdinal, boost)
 	return b
 }
 
-func runSegBuild(b *segBuild, key, dir, src string, maxHeight, index int, totalDur float64, srcChannels, audioOrdinal int) {
+func runSegBuild(b *segBuild, key, dir, src string, maxHeight, index int, totalDur float64, srcChannels, audioOrdinal int, boost bool) {
 	defer func() {
 		segBuildsMu.Lock()
 		delete(segBuilds, key)
@@ -586,7 +605,7 @@ func runSegBuild(b *segBuild, key, dir, src string, maxHeight, index int, totalD
 	}
 	final := filepath.Join(dir, fmt.Sprintf("seg%05d.ts", index))
 	tmp := filepath.Join(dir, fmt.Sprintf(".seg%05d.ts.tmp", index))
-	if err := buildSegment(buildCtx, src, tmp, start, dur, maxHeight, audioOrdinal, srcChannels, index); err != nil {
+	if err := buildSegment(buildCtx, src, tmp, start, dur, maxHeight, audioOrdinal, srcChannels, index, boost); err != nil {
 		_ = os.Remove(tmp)
 		finish(err)
 		return
@@ -638,8 +657,14 @@ func acquireSegmentSlots(ctx context.Context) (func(), error) {
 // source audio gaps so a segment always emits its full window — changes audio bytes.
 const segEncodeVersion = 5
 
-func hlsKey(src string, modTime time.Time, size int64, maxHeight, audioOrdinal int) string {
-	h := sha256.Sum256([]byte(fmt.Sprintf("%s|%d|%d|%d|%d|%s|v%d", src, modTime.UnixNano(), size, maxHeight, audioOrdinal, hlsEncoder, segEncodeVersion)))
+func hlsKey(src string, modTime time.Time, size int64, maxHeight, audioOrdinal int, boost bool) string {
+	what := fmt.Sprintf("%s|%d|%d|%d|%d|%s|v%d", src, modTime.UnixNano(), size, maxHeight, audioOrdinal, hlsEncoder, segEncodeVersion)
+	// Only when on, so the key of an ordinary segment is what it always was. The
+	// filter is in it: a new curve must not mix with segments of the old one.
+	if boost {
+		what += "|" + dialogueBoostFilter
+	}
+	h := sha256.Sum256([]byte(what))
 	return hex.EncodeToString(h[:8])
 }
 

@@ -309,10 +309,21 @@ sub move(key as string, held as boolean)
     end while
 end sub
 
-' The years and the seek bar take the arrows only after OK, so they can be
-' walked past.
+' The years, the seek bar and the equalizer's sliders take the arrows only after
+' OK, so they can be walked past.
 sub adjust(key as string)
-    kind = m.lines[m.line].items[m.item].kind
+    picked = m.lines[m.line].items[m.item]
+    kind = picked.kind
+    if kind = "band"
+        value = picked.value
+        if key = "up" then value = value + 1
+        if key = "down" then value = value - 1
+        if Abs(value) > 12 or value = picked.value then return
+        picked.value = value
+        PlaceBand(m.drawn[numberText(m.line)].spots[m.item])
+        m.top.action = "band:" + picked.band.ToStr() + ":" + value.ToStr()
+        return
+    end if
     if kind = "seek"
         if key = "left" then m.top.action = "seek:-10"
         if key = "right" then m.top.action = "seek:10"

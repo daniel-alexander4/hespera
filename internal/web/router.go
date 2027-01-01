@@ -63,6 +63,7 @@ func (h *Handler) Router() http.Handler {
 	mux.HandleFunc("/music/playlist/delete", h.musicPlaylistDelete)
 	mux.HandleFunc("/music/play-event", h.musicPlayEvent)
 	mux.HandleFunc("/music/lyrics/fetch", h.musicLyricsFetch)
+	mux.HandleFunc("/music/eq/prepare", h.musicEQPrepare)
 
 	// Streaming
 	mux.HandleFunc("/stream/track/", h.streamTrack)

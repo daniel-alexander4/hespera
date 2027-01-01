@@ -110,20 +110,21 @@ function kinds(items as object, kind as string) as integer
 end function
 
 function playerState() as object
-    return { title: "Show", cast: sample("tvplayer").cast, next: true, skip: "Skip intro", toggle: "pause", subtitle: "English for everyone", audio: "en", segments: true, ads: true, autoSkip: true, muteAds: false, muted: true }
+    return { title: "Show", cast: sample("tvplayer").cast, next: true, skip: "Skip intro", toggle: "pause", subtitle: "English for everyone", audio: "en", segments: true, ads: true, autoSkip: true, muteAds: false, muted: true, boost: true }
 end function
 
 sub controlsTest()
     s = playerState()
     page = VideoControls(s)
-    eq("player order", actions(page), ["video:skip", "engage", "video:prev", "video:rewind", "video:toggle", "video:forward", "video:next", "stub:Playback speed", "video:subs", "video:audio", "video:autoskip", "video:muteads", "video:mute", "stub:Dialogue boost", "video:reload", "fullscreen", "stub:Actor pages", "stub:Actor pages"])
+    eq("player order", actions(page), ["video:skip", "engage", "video:prev", "video:rewind", "video:toggle", "video:forward", "video:next", "stub:Playback speed", "video:subs", "video:audio", "video:autoskip", "video:muteads", "video:mute", "video:boost", "video:reload", "fullscreen", "stub:Actor pages", "stub:Actor pages"])
     looks = []
     for each item in page.lines[4].items
         if item.action = "video:autoskip" or item.action = "video:muteads" then looks.Push(item.look)
         if item.action = "video:mute" then looks.Push(item.icon)
+        if item.action = "video:boost" then looks.Push(item.look)
         if item.action = "video:subs" then looks.Push(item.text)
     end for
-    eq("what is on is lit", looks, ["Subtitles: English for e" + Chr(8230), "on", "player", "volume-x"])
+    eq("what is on is lit", looks, ["Subtitles: English for e" + Chr(8230), "on", "player", "volume-x", "on"])
     cast = page.lines.Peek()
     eq("the cast waits below the screen", [cast.name, cast.y >= 700], ["cast", true])
     eq("and comes up when reached", ScrollFor(cast, 0, false, page.y) > 120, true)
@@ -133,12 +134,16 @@ sub controlsTest()
         if page.lines[i].h > 0 then under = page.lines[i].y + page.lines[i].h
     end for
     eq("the buttons fit", under < 690, true)
+    s.boost = false
+    for each item in VideoControls(s).lines[4].items
+        if item.action = "video:boost" then eq("boost that isn't on", item.look, "player")
+    end for
     s.next = false
     s.skip = ""
     s.segments = false
     s.ads = false
     s.cast = []
-    eq("the last episode, nothing to skip", actions(VideoControls(s)), ["engage", "video:prev", "video:rewind", "video:toggle", "video:forward", "stub:Playback speed", "video:subs", "video:audio", "video:mute", "stub:Dialogue boost", "video:reload", "fullscreen"])
+    eq("the last episode, nothing to skip", actions(VideoControls(s)), ["engage", "video:prev", "video:rewind", "video:toggle", "video:forward", "stub:Playback speed", "video:subs", "video:audio", "video:mute", "video:boost", "video:reload", "fullscreen"])
 
     tracks = [{ ordinal: 1, language: "en", text: true }, { ordinal: 2, language: "en", title: "Signs", text: false }, { ordinal: 3, text: true }]
     page = TracksPage("sub", tracks, 3)
@@ -157,8 +162,9 @@ end sub
 sub sessionTest()
     eq("what this TV plays", CanList({ hevc: false, ac3: true, eac3: true, dts: false }), "ac3,eac3")
     eq("nothing more", CanList({}), "")
-    eq("first ask", SessionPath(9, "ac3,dts", 0, 0, ""), "/tv/playback-session?client=roku&file=9&can=ac3%2Cdts")
-    eq("ask with picks", SessionPath(9, "", 2, -1, "transcode"), "/tv/playback-session?client=roku&file=9&can=&aud=2&sub=-1&mode=transcode")
+    eq("first ask", SessionPath(9, "ac3,dts", 0, 0, "", false), "/tv/playback-session?client=roku&file=9&can=ac3%2Cdts")
+    eq("ask for boost", SessionPath(9, "", 0, 0, "", true), "/tv/playback-session?client=roku&file=9&can=&boost=1")
+    eq("ask with picks", SessionPath(9, "", 2, -1, "transcode", false), "/tv/playback-session?client=roku&file=9&can=&aud=2&sub=-1&mode=transcode")
     s = sample("session")
     eq("a file as it is", [VideoFormat(s), DrawnIn(s), TrackToSet(s)], ["mkv", false, 0])
     s.container = "m4v"

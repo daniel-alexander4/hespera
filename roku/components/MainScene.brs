@@ -28,6 +28,7 @@ sub init()
     m.player.observeField("track", "onNowPlaying")
     m.player.observeField("status", "onNowPlaying")
     m.player.observeField("listened", "onListened")
+    m.player.observeField("option", "onOption")
     AddShape(m.top.findNode("nowBar"), "round", Ink("panel"), 0, 0, 390, 60)
     AddShape(m.top.findNode("nowBar"), "edge", Ink("border"), 0, 0, 390, 60)
     m.nowIcon = AddIcon(m.top.findNode("nowBar"), "i_", "music", "text", 20, 20, 20)
@@ -49,6 +50,7 @@ end sub
 
 sub onServer()
     m.player.server = m.top.server
+    if m.top.options <> invalid then m.player.callFunc("recallEq", EqFrom(m.top.options.musicEq, m.top.options.musicEqBands))
     if m.top.server = ""
         showTrouble("Where is Hespera? Type the address of the computer it runs on.", "Set server address")
     else

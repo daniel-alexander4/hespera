@@ -2039,7 +2039,31 @@ func (h *Handler) streamTrack(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	t, ok := h.openTrackFile(w, r, trackID, "streamTrack")
+	if !ok {
+		return
+	}
+	defer t.f.Close()
+	// The Roku app's equalizer. A browser never asks: it makes its own.
+	if eq := r.URL.Query().Get("eq"); eq != "" {
+		h.streamTrackEQ(w, r, trackID, t, eq)
+		return
+	}
+	w.Header().Set("Content-Type", t.mime)
+	w.Header().Set("Accept-Ranges", "bytes")
+	w.Header().Set("X-Content-Type-Options", "nosniff") // media bytes come from user files
+	http.ServeContent(w, r, filepath.Base(t.path), t.st.ModTime(), t.f)
+}
 
+type trackFile struct {
+	f    *os.File
+	st   os.FileInfo
+	path string // resolved, under the media root
+	mime string
+}
+
+// openTrackFile opens a song's file. When it can't, it has answered the request.
+func (h *Handler) openTrackFile(w http.ResponseWriter, r *http.Request, trackID int64, handler string) (trackFile, bool) {
 	var absPath string
 	var mt sql.NullString
 	if err := h.db.QueryRowContext(r.Context(),
@@ -2047,41 +2071,38 @@ func (h *Handler) streamTrack(w http.ResponseWriter, r *http.Request) {
 		trackID,
 	).Scan(&absPath, &mt); err != nil {
 		http.NotFound(w, r)
-		return
+		return trackFile{}, false
 	}
 
 	mediaRoot := filepath.Clean(h.cfg.MediaRoot)
 	clean, err := pathguard.ResolveExistingUnderRoot(mediaRoot, absPath)
 	if err != nil {
 		http.Error(w, "track path is outside media root", 500)
-		return
+		return trackFile{}, false
 	}
 
 	f, err := os.Open(clean)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			http.NotFound(w, r)
-			return
+			return trackFile{}, false
 		}
-		httpError(w, 500, "internal server error", "open track file failed", "handler", "streamTrack", "err", err)
-		return
+		httpError(w, 500, "internal server error", "open track file failed", "handler", handler, "err", err)
+		return trackFile{}, false
 	}
-	defer f.Close()
 
 	st, err := f.Stat()
 	if err != nil {
-		httpError(w, 500, "internal server error", "stat track file failed", "handler", "streamTrack", "err", err)
-		return
+		f.Close()
+		httpError(w, 500, "internal server error", "stat track file failed", "handler", handler, "err", err)
+		return trackFile{}, false
 	}
 
 	mimeType := "application/octet-stream"
 	if mt.Valid && strings.TrimSpace(mt.String) != "" {
 		mimeType = strings.Split(mt.String, ";")[0]
 	}
-	w.Header().Set("Content-Type", mimeType)
-	w.Header().Set("Accept-Ranges", "bytes")
-	w.Header().Set("X-Content-Type-Options", "nosniff") // media bytes come from user files
-	http.ServeContent(w, r, filepath.Base(clean), st.ModTime(), f)
+	return trackFile{f: f, st: st, path: clean, mime: mimeType}, true
 }
 
 // --- Play Event ---

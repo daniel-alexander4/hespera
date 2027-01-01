@@ -21,6 +21,18 @@
     <field id="position" type="float" value="0" />
     <field id="duration" type="float" value="0" />
     <field id="notice" type="string" value="" />
+    <!-- in: the equalizer picked, { name, bands, soon }: soon for a slider, which may move again -->
+    <field id="pickEq" type="assocarray" onChange="onPickEq" alwaysNotify="true" />
+    <!-- in, once: the one this TV remembers -->
+    <function name="recallEq" />
+    <!-- out: { name, bands } -->
+    <field id="eq" type="assocarray" />
+    <!-- out: { name, value } for this TV to remember -->
+    <field id="option" type="assocarray" alwaysNotify="true" />
+    <!-- in: the position is wanted four times a second, for lyrics -->
+    <field id="closely" type="boolean" value="false" onChange="setTick" />
+    <!-- songs whose lyrics were switched on or off by hand, by id. Kept here because the player page comes and goes -->
+    <field id="lyricsPicks" type="assocarray" />
   </interface>
   <script type="text/brightscript" uri="Player.brs" />
   <script type="text/brightscript" uri="pkg:/source/logic.brs" />
@@ -28,5 +40,6 @@
   <children>
     <Audio id="audio" notificationInterval="1" />
     <Timer id="settle" duration="0.3" />
+    <Timer id="eqWait" />
   </children>
 </component>
