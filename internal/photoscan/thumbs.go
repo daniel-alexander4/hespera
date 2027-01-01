@@ -39,13 +39,17 @@ const (
 // noFFmpeg is what thumbStateKey records when no ffmpeg is installed.
 const noFFmpeg = "none"
 
-// heicDecoder numbers how this package reads HEIC. Raising it redoes every
-// HEIC thumbnail once: 2 = the whole picture (before, an ffmpeg 7 took one
-// tile of an iPhone picture and called it the picture).
-const heicDecoder = "2"
+// thumbMaker numbers how this package reads pictures. Raising it makes the
+// thumbnails that were wrong before (redoThumbs) once more: 2 = the whole HEIC
+// (before, an ffmpeg 7 took one tile of an iPhone picture and called it the
+// picture); 3 = a turned picture upright (before, it was turned twice).
+const thumbMaker = "3"
+
+// redoThumbs picks the pictures an earlier thumbMaker got wrong.
+const redoThumbs = "(container IN ('heic','heif') OR (kind='photo' AND orientation>1))"
 
 // ThumbStateKey is the app_settings key holding what a library's thumbnails
-// were last made with, "<heicDecoder> <ffmpeg version>": a row marked
+// were last made with, "<thumbMaker> <ffmpeg version>": a row marked
 // unavailable failed under that ffmpeg.
 func ThumbStateKey(libraryID int64) string {
 	return fmt.Sprintf("photo_thumbs:%d", libraryID)
@@ -74,12 +78,12 @@ func (s *Scanner) retryAfterUpgrade(ctx context.Context, libraryID int64) error 
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	decoder, wasVersion, _ := strings.Cut(was, " ")
+	maker, wasVersion, _ := strings.Cut(was, " ")
 	var open bool
 	if err := s.DB.QueryRowContext(ctx, `
 SELECT EXISTS (SELECT 1 FROM photos WHERE library_id=?1 AND (thumb_path IN ('', ?2)
-  OR (?3 AND container IN ('heic','heif'))))`,
-		libraryID, thumbUnavailable, decoder != heicDecoder).Scan(&open); err != nil || !open {
+  OR (?3 AND `+redoThumbs+`)))`,
+		libraryID, thumbUnavailable, maker != thumbMaker).Scan(&open); err != nil || !open {
 		return err
 	}
 	present, version, _ := video.FFmpegInfo(ctx)
@@ -89,16 +93,16 @@ SELECT EXISTS (SELECT 1 FROM photos WHERE library_id=?1 AND (thumb_path IN ('', 
 	redo := "thumb_path=?2"
 	switch {
 	case !present:
-		// Nothing can be redone; the note keeps its decoder number, so
+		// Nothing can be redone; the note keeps its maker number, so
 		// that part still happens once an ffmpeg is there.
 		version, redo = noFFmpeg, "0"
-	case decoder == heicDecoder && version == wasVersion:
+	case maker == thumbMaker && version == wasVersion:
 		return nil
-	case decoder != heicDecoder:
-		decoder = heicDecoder
-		redo = "(thumb_path=?2 OR container IN ('heic','heif'))"
+	case maker != thumbMaker:
+		maker = thumbMaker
+		redo = "(thumb_path=?2 OR " + redoThumbs + ")"
 		// The large rendition is a file nothing else refreshes.
-		if err := s.dropHEICRenditions(ctx, libraryID); err != nil {
+		if err := s.dropRenditions(ctx, libraryID); err != nil {
 			return err
 		}
 	}
@@ -113,15 +117,15 @@ SELECT EXISTS (SELECT 1 FROM photos WHERE library_id=?1 AND (thumb_path IN ('', 
 	}
 	if _, err := tx.ExecContext(ctx,
 		"INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-		ThumbStateKey(libraryID), decoder+" "+version); err != nil {
+		ThumbStateKey(libraryID), maker+" "+version); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func (s *Scanner) dropHEICRenditions(ctx context.Context, libraryID int64) error {
+func (s *Scanner) dropRenditions(ctx context.Context, libraryID int64) error {
 	rows, err := s.DB.QueryContext(ctx,
-		"SELECT id FROM photos WHERE library_id=? AND container IN ('heic','heif')", libraryID)
+		"SELECT id FROM photos WHERE library_id=? AND "+redoThumbs, libraryID)
 	if err != nil {
 		return err
 	}

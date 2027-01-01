@@ -15,10 +15,11 @@ import (
 // formats a browser can't decode (HEIC/TIFF). Gated by the shared ffmpeg
 // semaphore; temp-file + atomic rename so a partial thumb is never served.
 //
-// orientation is the EXIF orientation (1-8; 0/1 = none) for stills — ffmpeg
-// does not auto-apply EXIF orientation to image inputs, so the transpose is
-// explicit here. Video clips rotate via ffmpeg's default display-matrix
-// autorotation instead.
+// orientation is the EXIF orientation (1-8; 0/1 = none or not known) for
+// stills. A known one is applied here with ffmpeg's own turning switched off:
+// some versions turn a JPEG by its EXIF and some don't, and both at once left it
+// lying on its side. Video clips, and stills whose orientation the caller
+// didn't read, are left to ffmpeg.
 func PhotoThumb(ctx context.Context, src, dst string, maxDim, orientation int, isVideo bool) error {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
@@ -90,12 +91,13 @@ func photoThumbOnce(ctx context.Context, src, dst string, maxDim, orientation in
 	if hdr {
 		vf = append(vf, tonemapFilters()...) // HDR→SDR before scaling, else the thumb is grey
 	}
-	if !isVideo {
-		vf = append(vf, orientationFilters(orientation)...)
+	var args []string
+	if turn := orientationFilters(orientation); !isVideo && len(turn) > 0 {
+		vf = append(vf, turn...)
+		args = append(args, "-noautorotate")
 	}
 	vf = append(vf, thumbScale(maxDim))
 
-	var args []string
 	if seekSec > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(seekSec, 'f', 3, 64)) // input-side fast seek (keyframe-accurate)
 	}
