@@ -94,11 +94,17 @@ More at [hespera.alexander4.io](https://hespera.alexander4.io).
   ocean surf, eight nature scenes fitted to real field recordings, and
   entrainment-pulse presets, with a sleep timer and a nightly schedule. See
   [Remote speakers](#remote-speakers-playing-music-on-another-box-hesplay).
+- **On a Roku TV** — an app you install from this repository that looks like
+  Hespera does on a TV and plays your music and TV shows, with lyrics, the
+  equalizer, dialogue boost, subtitles and your saved places. See
+  [On a Roku TV](#on-a-roku-tv).
 - **Library care** — a filesystem watcher auto-scans new media, corruption
   detection with lossless container auto-repair, loudness leveling, and jobs
   interrupted by a shutdown resume automatically on the next launch.
 - **Couch-friendly** — the whole UI drives with arrow keys or a TV remote,
   scales itself to the physical display size, and honors hardware media keys.
+  The menu slides in from the left of almost every page, when the mouse reaches
+  that edge or the remote's Left has nowhere further to go.
   Back (Escape, or the remote's Back button) from a book, film, show, picture
   or anything playing goes up to the page it is listed on: a textbook goes back
   to Textbooks, a classic film to Classic films, and nothing from Free
