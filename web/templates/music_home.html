@@ -40,7 +40,7 @@
     <a href="/music/album/{{.ID}}" class="band-album-card">
       <div class="band-album-art">
         {{if .ArtPath}}
-        <img src="/art/album/{{.ID}}" alt="{{.Title}}" loading="lazy" />
+        <img src="/art/album/{{.ID}}?size=card" alt="{{.Title}}" loading="lazy" />
         {{else}}
         <div class="album-art-ph">{{template "icon-disc"}}</div>
         {{end}}
@@ -86,7 +86,7 @@
     <a href="/music/artist/{{.ID}}" class="band-album-card">
       <div class="artist-thumb">
         {{if .ArtPath}}
-        <img src="/art/artist/{{.ID}}" alt="{{.Name}}" loading="lazy" />
+        <img src="/art/artist/{{.ID}}?size=card" alt="{{.Name}}" loading="lazy" />
         {{else}}
         <div class="artist-thumb-ph">{{initial .Name}}</div>
         {{end}}
@@ -106,7 +106,7 @@
     <a href="/music/album/{{.ID}}" class="band-album-card">
       <div class="band-album-art">
         {{if .ArtPath}}
-        <img src="/art/album/{{.ID}}" alt="{{.Title}}" loading="lazy" />
+        <img src="/art/album/{{.ID}}?size=card" alt="{{.Title}}" loading="lazy" />
         {{else}}
         <div class="album-art-ph">{{template "icon-disc"}}</div>
         {{end}}
@@ -136,7 +136,7 @@
 <a href="/music/artist/{{.ID}}" class="band-album-card">
   <div class="artist-thumb">
     {{if .ArtPath}}
-    <img src="/art/artist/{{.ID}}" alt="{{.Name}}" loading="lazy" />
+    <img src="/art/artist/{{.ID}}?size=card" alt="{{.Name}}" loading="lazy" />
     {{else}}
     <div class="artist-thumb-ph">{{initial .Name}}</div>
     {{end}}

@@ -211,6 +211,7 @@ func newTestHandler(t *testing.T) (*Handler, *sql.DB) {
 	// the display tests that install stubs and seed a saved mode right after
 	// this returns (it applied a seeded mode a second time, ~1 run in 15).
 	<-h.displayBootDone
+	h.freeWG.Wait() // the boot look for missing small pictures: nothing saved yet
 	return h, db
 }
 

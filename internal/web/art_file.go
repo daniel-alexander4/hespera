@@ -41,7 +41,8 @@ func artTag(path string, st os.FileInfo) string {
 
 // serveArtFile sends a stored picture (path is already resolved under the data
 // directory). A browser gets the file itself and asks each time whether it
-// changed. ?size=tv gets a small copy that may be kept for a day: full-size
+// changed; its rows and grids ask for ?size=card, a small copy made ahead of time
+// (art_cards.go). ?size=tv gets a small copy that may be kept for a day: full-size
 // covers were 11 MB for one page of the Roku app, sent again on every visit.
 func (h *Handler) serveArtFile(w http.ResponseWriter, r *http.Request, path string) {
 	f, err := os.Open(path)
@@ -58,7 +59,18 @@ func (h *Handler) serveArtFile(w http.ResponseWriter, r *http.Request, path stri
 	tag := artTag(path, st)
 	// Uploaded art is user-controlled bytes: never let a browser guess a type.
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if r.URL.Query().Get("size") == "tv" {
+	size := r.URL.Query().Get("size")
+	if size == "card" {
+		if c, cst := h.openArtCard(tag, st.Size()); c != nil {
+			defer c.Close()
+			w.Header().Set("Content-Type", "image/webp")
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("ETag", `"`+tag+`-card"`)
+			http.ServeContent(w, r, "", cst.ModTime(), c)
+			return
+		}
+	}
+	if size == "tv" {
 		small, err := h.tvArtCopy(r.Context(), path, st, tag)
 		if err == nil {
 			w.Header().Set("Cache-Control", "private, max-age=86400")

@@ -112,7 +112,7 @@
   {{if eq .Kind "movie"}}
   <a href="{{if .FileID}}/movie/player?file={{.FileID}}&paused=1{{else}}/movie/{{.TMDBID}}{{end}}" class="band-album-card band-album-card--poster">
     <div class="band-album-art">
-      <img src="/art/movie/poster/{{.TMDBID}}" alt="{{.Title}}" loading="lazy" />
+      <img src="/art/movie/poster/{{.TMDBID}}?size=card" alt="{{.Title}}" loading="lazy" />
     </div>
     <div class="band-album-meta">
       <div class="artist-card-name">{{.Title}}</div>
@@ -123,7 +123,7 @@
   <a href="{{if .NextFileID}}/tv/player?file={{.NextFileID}}{{if .InProgress}}&paused=1{{end}}{{else if .NextAirs}}/tv/series/{{.SeriesID}}{{else}}/tv/season/?series={{.SeriesID}}&season={{.SeasonNumber}}{{end}}" class="band-album-card band-album-card--poster">
     <div class="band-album-art">
       {{if .HasPoster}}
-      <img src="/art/tv/poster/{{.SeriesID}}" alt="{{.Title}}" loading="lazy" />
+      <img src="/art/tv/poster/{{.SeriesID}}?size=card" alt="{{.Title}}" loading="lazy" />
       {{else}}
       <div class="album-art-ph">TV</div>
       {{end}}
@@ -148,7 +148,7 @@
   <a href="{{.Href}}" class="band-album-card band-album-card--poster release-card">
     <div class="band-album-art">
       {{if .PosterURL}}
-      <img src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy"{{if .Hotlink}} referrerpolicy="no-referrer"{{end}} />
+      <img src="{{.PosterURL}}{{if not .Hotlink}}?size=card{{end}}" alt="{{.Title}}" loading="lazy"{{if .Hotlink}} referrerpolicy="no-referrer"{{end}} />
       {{else}}
       <div class="album-art-ph">{{if eq .Kind "movie"}}Film{{else}}TV{{end}}</div>
       {{end}}
@@ -171,7 +171,7 @@
   <a href="/music/artist/{{.ID}}" class="band-album-card">
     <div class="artist-thumb">
       {{if .ArtPath}}
-      <img src="/art/artist/{{.ID}}" alt="{{.Name}}" loading="lazy" />
+      <img src="/art/artist/{{.ID}}?size=card" alt="{{.Name}}" loading="lazy" />
       {{else}}
       <div class="artist-thumb-ph">{{initial .Name}}</div>
       {{end}}
@@ -191,7 +191,7 @@
   <a href="/music/album/{{.ID}}" class="band-album-card">
     <div class="band-album-art">
       {{if .ArtPath}}
-      <img src="/art/album/{{.ID}}" alt="{{.Title}}" loading="lazy" />
+      <img src="/art/album/{{.ID}}?size=card" alt="{{.Title}}" loading="lazy" />
       {{else}}
       <div class="album-art-ph">♪</div>
       {{end}}
@@ -212,7 +212,7 @@
   <a href="/tv/series/{{.SeriesID}}" class="band-album-card band-album-card--poster">
     <div class="band-album-art">
       {{if .PosterPath}}
-      <img src="/art/tv/poster/{{.SeriesID}}" alt="{{.Name}}" loading="lazy" />
+      <img src="/art/tv/poster/{{.SeriesID}}?size=card" alt="{{.Name}}" loading="lazy" />
       {{else}}
       <div class="album-art-ph">TV</div>
       {{end}}
@@ -233,7 +233,7 @@
   {{range .RecentlyAddedMovies}}
   <a href="/movie/{{.TMDBID}}" class="band-album-card band-album-card--poster">
     <div class="band-album-art">
-      <img src="/art/movie/poster/{{.TMDBID}}" alt="{{.Title}}" loading="lazy" />
+      <img src="/art/movie/poster/{{.TMDBID}}?size=card" alt="{{.Title}}" loading="lazy" />
     </div>
     <div class="band-album-meta">
       <div class="artist-card-name">{{.Title}}</div>

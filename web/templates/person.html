@@ -30,7 +30,7 @@
   {{range .TVCredits}}
   {{if .Owned}}
   <a href="/tv/series/{{.ID}}" class="band-album-card band-album-card--poster">
-    <div class="band-album-art"><img src="/art/tv/poster/{{.ID}}" alt="{{.Title}}" loading="lazy" /></div>
+    <div class="band-album-art"><img src="/art/tv/poster/{{.ID}}?size=card" alt="{{.Title}}" loading="lazy" /></div>
     <div class="band-album-meta">
       <div class="artist-card-name">{{.Title}}</div>
       <div class="artist-card-stats">{{.Year}}{{if and .Year .Character}} · {{end}}{{.Character}}</div>
@@ -57,7 +57,7 @@
   {{range .FilmCredits}}
   {{if .Owned}}
   <a href="/movie/{{.ID}}" class="band-album-card band-album-card--poster">
-    <div class="band-album-art"><img src="/art/movie/poster/{{.ID}}" alt="{{.Title}}" loading="lazy" /></div>
+    <div class="band-album-art"><img src="/art/movie/poster/{{.ID}}?size=card" alt="{{.Title}}" loading="lazy" /></div>
     <div class="band-album-meta">
       <div class="artist-card-name">{{.Title}}</div>
       <div class="artist-card-stats">{{.Year}}{{if and .Year .Character}} · {{end}}{{.Character}}</div>

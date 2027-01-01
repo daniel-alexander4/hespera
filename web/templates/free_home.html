@@ -29,7 +29,7 @@
   {{range .TVWatching}}
   <a href="/tv/season/?series={{.SeriesID}}&season={{.SeasonNumber}}" class="band-album-card band-album-card--poster">
     <div class="band-album-art">
-      {{if .PosterPath}}<img src="/art/tv/poster/{{.SeriesID}}" alt="{{.Name}}" loading="lazy" />{{else}}<div class="album-art-ph">{{template "icon-tv"}}</div>{{end}}
+      {{if .PosterPath}}<img src="/art/tv/poster/{{.SeriesID}}?size=card" alt="{{.Name}}" loading="lazy" />{{else}}<div class="album-art-ph">{{template "icon-tv"}}</div>{{end}}
     </div>
     <div class="band-album-meta">
       <div class="artist-card-name">{{.Name}}</div>
@@ -49,7 +49,7 @@
   {{range .TVAdded}}
   <a href="/tv/series/{{.SeriesID}}" class="band-album-card band-album-card--poster">
     <div class="band-album-art">
-      {{if .PosterPath}}<img src="/art/tv/poster/{{.SeriesID}}" alt="{{.Name}}" loading="lazy" />{{else}}<div class="album-art-ph">{{template "icon-tv"}}</div>{{end}}
+      {{if .PosterPath}}<img src="/art/tv/poster/{{.SeriesID}}?size=card" alt="{{.Name}}" loading="lazy" />{{else}}<div class="album-art-ph">{{template "icon-tv"}}</div>{{end}}
     </div>
     <div class="band-album-meta">
       <div class="artist-card-name">{{.Name}}</div>

@@ -98,7 +98,7 @@
   <div class="home-carousel-row">
     {{range .Cast}}
     <a href="/person/{{.PersonID}}?{{$.CastKind}}={{$.FileID}}" class="media-cast-card">
-      <div class="media-cast-face">{{if .HasArt}}<img src="/art/person/{{.PersonID}}" alt="" loading="lazy" />{{else}}{{if .Name}}{{initial .Name}}{{end}}{{end}}</div>
+      <div class="media-cast-face">{{if .HasArt}}<img src="/art/person/{{.PersonID}}?size=card" alt="" loading="lazy" />{{else}}{{if .Name}}{{initial .Name}}{{end}}{{end}}</div>
       <div class="artist-card-name">{{.Name}}</div>
       {{if .Character}}<div class="artist-card-stats">{{.Character}}</div>{{end}}
     </a>

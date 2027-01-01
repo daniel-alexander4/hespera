@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"hespera"
@@ -187,6 +188,9 @@ type Handler struct {
 	courseMu    sync.Mutex
 	courseAdds  map[string]*courseAdd
 	freeWG      sync.WaitGroup
+	// artCardsAsked: a small picture was missing and its job is about to be
+	// queued (art_cards.go).
+	artCardsAsked atomic.Bool
 	// bookSaveMu serialises PDF markup saves (handlers_books_save.go), so
 	// the file-changed check and the write it guards are one step.
 	bookSaveMu sync.Mutex
@@ -441,6 +445,10 @@ func New(d Deps) (*Handler, error) {
 	h.resumeInterruptedJobs(context.Background())
 
 	go h.pruneTVCacheLoop()
+
+	// Small copies for pictures saved while nobody was looking at them.
+	h.freeWG.Add(1)
+	safego.Go("art cards at boot", func() { defer h.freeWG.Done(); h.startArtCards() })
 
 	// Re-apply the confirmed display mode, if there is one, once the machine's X
 	// session is up. In a goroutine because it waits: on a kiosk the autologin

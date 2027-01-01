@@ -40,7 +40,7 @@
 <details class="movie-art-edit">
   <summary>Artwork</summary>
   <div class="movie-art-edit-body">
-    <img class="movie-art-poster-preview" src="/art/movie/poster/{{.TMDBID}}" alt="current poster" loading="lazy" />
+    <img class="movie-art-poster-preview" src="/art/movie/poster/{{.TMDBID}}?size=card" alt="current poster" loading="lazy" />
     <div class="movie-art-edit-forms">
       <form method="post" action="/movie/art" enctype="multipart/form-data" class="form-stack not-tv">
         <input type="hidden" name="tmdb_id" value="{{.TMDBID}}">
@@ -104,7 +104,7 @@
   <a href="/person/{{.PersonID}}" class="band-album-card band-album-card--poster">
     <div class="band-album-art">
       {{if .HasArt}}
-      <img src="/art/person/{{.PersonID}}" alt="{{.Name}}" loading="lazy" />
+      <img src="/art/person/{{.PersonID}}?size=card" alt="{{.Name}}" loading="lazy" />
       {{else}}
       <div class="album-art-ph">{{if .Name}}{{initial .Name}}{{end}}</div>
       {{end}}
@@ -137,7 +137,7 @@
   {{range .}}
   {{if .Owned}}
   <a href="/movie/{{.ID}}" class="band-album-card band-album-card--poster">
-    <div class="band-album-art"><img src="/art/movie/poster/{{.ID}}" alt="{{.Title}}" loading="lazy" /></div>
+    <div class="band-album-art"><img src="/art/movie/poster/{{.ID}}?size=card" alt="{{.Title}}" loading="lazy" /></div>
     <div class="band-album-meta">
       <div class="artist-card-name">{{.Title}}</div>
       {{if .Year}}<div class="artist-card-stats">{{.Year}}</div>{{end}}

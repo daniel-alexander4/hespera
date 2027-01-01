@@ -24,7 +24,7 @@
     {{range .ContinueWatching}}
     <a href="/movie/{{.TMDBID}}" class="band-album-card band-album-card--poster">
       <div class="band-album-art">
-        <img src="/art/movie/poster/{{.TMDBID}}" alt="{{.Title}}" loading="lazy" />
+        <img src="/art/movie/poster/{{.TMDBID}}?size=card" alt="{{.Title}}" loading="lazy" />
       </div>
       <div class="band-album-meta">
         <div class="artist-card-name">{{.Title}}</div>
@@ -41,7 +41,7 @@
     {{range .RecentlyAdded}}
     <a href="/movie/{{.TMDBID}}" class="band-album-card band-album-card--poster">
       <div class="band-album-art">
-        <img src="/art/movie/poster/{{.TMDBID}}" alt="{{.Title}}" loading="lazy" />
+        <img src="/art/movie/poster/{{.TMDBID}}?size=card" alt="{{.Title}}" loading="lazy" />
       </div>
       <div class="band-album-meta">
         <div class="artist-card-name">{{.Title}}</div>

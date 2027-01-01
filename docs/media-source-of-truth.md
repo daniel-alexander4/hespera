@@ -195,7 +195,10 @@ they only parse filenames/tags and probe streams. Matchers
 - Album/artist art under `DataDir/thumbs/music`, referenced by `art_path`.
   The small copies the Roku app is sent (`?size=tv`, every `/art/` picture) are
   under `DataDir/cache/tv-art`: made on demand, keyed by the original's path,
-  date and size, capped at 512 MB, and safe to delete.
+  date and size, capped at 512 MB, and safe to delete. The browser's rows and
+  grids ask for `?size=card`, from `DataDir/cache/art-cards`: same key, made by
+  the `art_cards` job for everything in `thumbs/{music,tv,movies}`, dropped by
+  it when the original goes, and safe to delete.
   - Embedded art filename: `sha1("lib=<id> artist=<id> album=<id>")`.
   - Cover Art Archive filename: `sha1("caa-" + releaseGroupID)`.
   - Manual upload (`POST /music/album/art`): **album-id-keyed**, survives rescan.

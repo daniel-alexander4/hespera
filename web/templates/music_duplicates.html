@@ -24,7 +24,7 @@
       <tr{{if eq .ID $best}} style="background:var(--surface-panel);"{{end}}>
         <td>
           {{if .ArtPath}}
-          <img src="/art/album/{{.ID}}" alt="" class="row-thumb" />
+          <img src="/art/album/{{.ID}}?size=card" alt="" class="row-thumb" />
           {{else}}
           <span class="row-thumb"></span>
           {{end}}

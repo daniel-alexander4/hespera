@@ -39,7 +39,7 @@
   <a href="/music/album/{{.ID}}" class="band-album-card">
     <div class="band-album-art">
       {{if .ArtPath}}
-      <img src="/art/album/{{.ID}}" alt="{{.Title}}" loading="lazy" />
+      <img src="/art/album/{{.ID}}?size=card" alt="{{.Title}}" loading="lazy" />
       {{else}}
       <div class="album-art-ph">{{template "icon-disc"}}</div>
       {{end}}
@@ -60,7 +60,7 @@
   <a href="/music/album/{{.ID}}" class="band-album-card">
     <div class="band-album-art">
       {{if .ArtPath}}
-      <img src="/art/album/{{.ID}}" alt="{{.Title}}" loading="lazy" />
+      <img src="/art/album/{{.ID}}?size=card" alt="{{.Title}}" loading="lazy" />
       {{else}}
       <div class="album-art-ph">{{template "icon-disc"}}</div>
       {{end}}
@@ -80,7 +80,7 @@
   {{range .Similar}}
   <a href="{{if .InCatalog}}/music/artist/{{.LocalID}}{{else}}/music/artist/external?mbid={{.MBID}}{{end}}" class="band-album-card">
     <div class="band-album-art">
-      {{if .ArtURL}}<img src="{{.ArtURL}}" alt="{{.Name}}" loading="lazy" />
+      {{if .ArtURL}}<img src="{{.ArtURL}}?size=card" alt="{{.Name}}" loading="lazy" />
       {{else if .ImageURL}}<img {{with .ImageSrcset}}srcset="{{.}}" sizes="auto, 160px" {{end}}src="{{.ImageURL}}" alt="{{.Name}}" loading="lazy" referrerpolicy="no-referrer" />
       {{else}}<div class="album-art-ph">{{template "icon-music"}}</div>{{end}}
     </div>

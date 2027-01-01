@@ -146,3 +146,20 @@ func orientationFilters(o int) []string {
 		return nil
 	}
 }
+
+// ArtCard renders a webp of a cover or poster that fits maxW x maxH, for the
+// rows and grids. Unlike PhotoThumb it never enlarges. orientation is the
+// picture's EXIF one, applied here because ffmpeg versions differ on whether
+// they apply it themselves. Same gate/temp/rename contract as PhotoThumb.
+func ArtCard(ctx context.Context, src, dst string, maxW, maxH, orientation int) error {
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	release, err := acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("art card acquire slot: %w: %v", ErrBusy, err)
+	}
+	defer release()
+	vf := append(orientationFilters(orientation),
+		fmt.Sprintf("scale=w='min(%d,iw)':h='min(%d,ih)':force_original_aspect_ratio=decrease", maxW, maxH))
+	return runThumb(ctx, dst, []string{"-noautorotate", "-i", src, "-map", "0:V:0", "-vf", strings.Join(vf, ",")})
+}
