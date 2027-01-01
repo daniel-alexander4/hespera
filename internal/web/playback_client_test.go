@@ -133,7 +133,7 @@ func TestSessionStreamURLCarriesClientHint(t *testing.T) {
 					t.Fatalf("hint: url = %q, want %q", got, want)
 				}
 				// An unknown hint names no profile, so there is nothing to carry.
-				if got := sessionURLFor(t, h, kind, id, nonBrowserUA, f.query+"&client=roku"); got != bare {
+				if got := sessionURLFor(t, h, kind, id, nonBrowserUA, f.query+"&client=toaster"); got != bare {
 					t.Fatalf("unknown hint: url = %q, want %q", got, bare)
 				}
 			})
