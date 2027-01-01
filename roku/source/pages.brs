@@ -27,6 +27,25 @@ end sub
 
 ' --- Items ---
 
+' Where the button at index is in a new version of its line. Text beside it may
+' have come or gone (a progress bar, a mark), so only buttons are counted: the
+' ring on "Mark watched" must not wake up on "Delete".
+function SameButton(before as object, index as integer, after as object) as integer
+    nth = 0
+    for i = 0 to index - 1
+        if i < before.Count() and before[i].action <> invalid then nth = nth + 1
+    end for
+    last = index
+    for i = 0 to after.Count() - 1
+        if after[i].action <> invalid
+            last = i
+            if nth = 0 then return i
+            nth = nth - 1
+        end if
+    end for
+    return last
+end function
+
 function Words(text as string, size as integer, bold = false as boolean, color = "muted" as string) as object
     return { kind: "text", text: text, size: size, bold: bold, color: color }
 end function
@@ -47,16 +66,16 @@ function Merge(item as object, more as object) as object
     return item
 end function
 
-' A card with a picture. shape: artist, album, poster or audiobook; it decides
+' A card with a picture. shape: artist, person, album, tv, movies, books or audiobooks; it decides
 ' the picture's proportions and what stands in for a missing one.
 function Card(action as string, title as string, subtitle as string, art as string, shape as string, w as integer) as object
-    stand = { artist: "", album: "disc", tv: "tv", movies: "film", books: "book", audiobooks: "headphones" }
+    stand = { artist: "", person: "", album: "disc", tv: "tv", movies: "film", books: "book", audiobooks: "headphones" }
     picture = w - 2
-    if shape = "tv" or shape = "movies" or shape = "books" then picture = Int(picture * 1.5)
+    if shape = "tv" or shape = "person" or shape = "movies" or shape = "books" then picture = Int(picture * 1.5)
     meta = 44
     if subtitle <> "" then meta = 70
     made = { kind: "card", action: action, title: title, subtitle: subtitle, art: art, w: w, picture: picture, h: picture + meta + 2, icon: stand[shape], letter: "", progress: 0, pills: [] }
-    if shape = "artist" then made.letter = UCase(Left(title.Trim(), 1))
+    if shape = "artist" or shape = "person" then made.letter = UCase(Left(title.Trim(), 1))
     return made
 end function
 
@@ -177,16 +196,7 @@ sub AddFrontRows(page as object, front as object, section as string)
         cards = []
         for each c in r.cards
             parts = c.open.Split(":")
-            if section = "" or parts[0] = section
-                action = c.open
-                if parts.Count() = 1 then action = "soon:" + c.open
-                w = 192
-                if parts[0] = "artist" and c.art = "" then w = 156
-                made = Card(action, c.title, c.subtitle, c.art, parts[0], w)
-                made.progress = c.progress
-                made.pills = c.pills
-                cards.Push(made)
-            end if
+            if section = "" or parts[0] = section then cards.Push(OpenCard(c, 192))
         end for
         AddRow(page, r.title, cards)
     end for
@@ -392,10 +402,9 @@ function SettingsPage(server as string) as object
     return page
 end function
 
-' The menu's sections besides Music, none of which work here yet.
+' The menu's sections besides Music and TV, none of which work here yet.
 function Sections() as object
     return {
-        tv: { title: "TV Shows", heading: "TV", tabs: ["Recent", "Shows"], row: "tv" }
         movies: { title: "Movies", heading: "Movies", tabs: ["Recent", "Movies"], row: "movies" }
         photos: { title: "Home Media", heading: "Home Media", tabs: ["All", "By Date", "Folders", "Videos"], row: "" }
         books: { title: "Books", heading: "Books", tabs: [], row: "books" }
@@ -448,7 +457,8 @@ function MenuPage() as object
     AddLine(page, [{ kind: "logo", x: 21, w: 224, h: 47, small: true }], 47, 18)
     names = Sections()
     AddLine(page, [{ kind: "menu", x: 21, w: 415, h: 60, icon: "music", text: "Music", action: "music" }], 60, 13)
-    for each s in [["tv", "tv"], ["movies", "film"], ["photos", "image"], ["books", "book"], ["audiobooks", "headphones"], ["podcasts", "radio"], ["noise", "audio-lines"], ["free", "gift"]]
+    AddLine(page, [{ kind: "menu", x: 21, w: 415, h: 60, icon: "tv", text: "TV Shows", action: "tv" }], 60, 13)
+    for each s in [["movies", "film"], ["photos", "image"], ["books", "book"], ["audiobooks", "headphones"], ["podcasts", "radio"], ["noise", "audio-lines"], ["free", "gift"]]
         AddLine(page, [{ kind: "menu", x: 21, w: 415, h: 60, icon: s[1], text: names[s[0]].title, action: "section:" + s[0] }], 60, 13)
     end for
     return page

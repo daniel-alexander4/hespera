@@ -5,7 +5,7 @@ function Ink(name as string) as string
     colors = {
         text: "0xCDD6F4FF", muted: "0xA6ADC8FF", card: "0x313244FF", border: "0x45475AFF", main: "0x494C63FF"
         accent: "0xFAB387FF", accentdim: "0x41363CFF", link: "0x89B4FAFF", dark: "0x1E1E2EFF", panel: "0x181825FF"
-        soft: "0x9399B2FF", clear: "0x00000000", ring: "0xFFFFFFFF", warn: "0xF9E2AFFF", drawer: "0x0B1026FF"
+        soft: "0x9399B2FF", clear: "0x00000000", ring: "0xFFFFFFFF", warn: "0xF9E2AFFF", good: "0xA6E3A1FF", drawer: "0x0B1026FF"
     }
     return colors[name]
 end function
@@ -86,6 +86,36 @@ function DrawItem(line as object, item as object, x as integer, server as string
         drawButton(d)
     else if kind = "card"
         drawCard(d, server)
+    else if kind = "face"
+        drawFace(d, server)
+    else if kind = "name"
+        drawName(d)
+    else if kind = "tag"
+        d.label = AddText(spot, item.text, 17, false, "text", 11, 0, 0, item.h)
+        d.w = Int(d.label.boundingRect().width) + 23
+        back = AddShape(spot, "round", Ink("panel"), 0, 0, d.w, item.h)
+        spot.insertChild(back, 0)
+        AddShape(spot, "edge", Ink("border"), 0, 0, d.w, item.h)
+    else if kind = "status"
+        d.w = 0
+        for each p in item.pills
+            d.w = d.w + drawPill(spot, p, d.w, 0) + 8
+        end for
+        d.w = d.w - 8
+    else if kind = "note"
+        AddIcon(spot, "i_", item.icon, "accent", 0, (item.h - 20) / 2, 20)
+        AddText(spot, item.text, 18, false, "text", 30, 0, item.w - 30, item.h)
+    else if kind = "bar"
+        AddBlock(spot, Ink("panel"), 0, 0, item.w, item.h)
+        AddBlock(spot, Ink("accent"), 0, 0, Int(item.w * item.part / 100), item.h)
+    else if kind = "corner" or kind = "fade"
+        mark = spot.CreateChild("Poster")
+        mark.width = item.w
+        mark.height = item.h
+        if kind = "corner" then mark.blendColor = Ink("accent")
+        mark.uri = "pkg:/images/" + kind + ".png"
+    else if kind = "shade"
+        AddBlock(spot, "0x000000E0", 0, 0, item.w, item.h)
     else if kind = "text"
         drawText(d)
     else if kind = "picture"
@@ -133,6 +163,7 @@ function DrawItem(line as object, item as object, x as integer, server as string
             prefix = "b_"
             size = 37
             if item.h > 60 then size = 43
+            if item.glyph <> invalid then size = item.glyph
         end if
         AddShape(spot, "edge", edge, 0, 0, item.w, item.h)
         d.icon = AddIcon(spot, prefix, item.icon, "text", (item.w - size) / 2, (item.h - size) / 2, size)
@@ -172,6 +203,7 @@ function DrawItem(line as object, item as object, x as integer, server as string
     else if kind = "stripe"
         if item.on then AddBlock(spot, "0xFFFFFF05", 0, 0, item.w, item.h)
     end if
+    if item.dim <> invalid and kind <> "card" then spot.opacity = item.dim
     return d
 end function
 
@@ -262,29 +294,85 @@ sub drawCard(d as object, server as string)
     AddShape(spot, "round", Ink("card"), 0, 0, item.w, item.h)
     ' What shows until the picture arrives, or for good when there is none.
     AddBlock(spot, Ink("accentdim"), 1, 1, item.w - 2, item.picture)
-    if item.letter <> ""
+    if item.dim <> invalid and item.art <> ""
+        ' It would show through a faded picture.
+    else if item.letter <> ""
         AddText(spot, item.letter, 42, true, "accent", 1, 1, item.w - 2, item.picture, "center")
     else if item.icon <> ""
         size = Int((item.w - 2) * 0.38)
         AddIcon(spot, "b_", item.icon, "accent", (item.w - size) / 2, 1 + (item.picture - size) / 2, size)
     end if
-    if item.art <> "" then AddArt(spot, item.art, server, 1, 1, item.w - 2, item.picture)
+    if item.art <> ""
+        art = AddArt(spot, item.art, server, 1, 1, item.w - 2, item.picture)
+        if item.dim <> invalid then art.opacity = item.dim
+    end if
     if item.progress > 0
         AddBlock(spot, Ink("panel"), 1, item.picture - 4, item.w - 2, 5)
         AddBlock(spot, Ink("accent"), 1, item.picture - 4, Int((item.w - 2) * item.progress / 100), 5)
     end if
     pillY = 9
     for each p in item.pills
-        drawPill(spot, p, pillY)
+        drawPill(spot, p, 9, pillY)
         pillY = pillY + 33
     end for
     d.corners = AddShape(spot, "corners", "0x312E81FF", 0, 0, item.w, item.h)
     AddShape(spot, "edge", Ink("border"), 0, 0, item.w, item.h)
     AddText(spot, item.title, 18, true, "text", 11, item.picture + 10, item.w - 22, 24)
-    if item.subtitle <> "" then AddText(spot, item.subtitle, 18, false, "muted", 11, item.picture + 35, item.w - 22, 24)
+    at = 11
+    if item.checked = true
+        AddIcon(spot, "i_", "check", "good", 11, item.picture + 38, 18)
+        at = 34
+    end if
+    if item.subtitle <> "" then AddText(spot, item.subtitle, 18, false, "muted", at, item.picture + 35, item.w - at - 11, 24)
+    if item.under <> invalid
+        for i = 0 to item.under.Count() - 1
+            AddText(spot, item.under[i], 17, false, "muted", 11, item.picture + 60 + 25 * i, item.w - 22, 24)
+        end for
+    end if
+    if item.badge <> invalid
+        wide = 24 + 10 * Len(item.badge)
+        AddShape(spot, "pill", "0x11111BC7", item.w - wide - 9, 9, wide, 29)
+        AddText(spot, item.badge, 18, true, "text", item.w - wide - 9, 9, wide, 28, "center")
+    end if
 end sub
 
-sub drawPill(spot as object, p as object, y as integer)
+' An actor over the picture: a face, a name and who they play.
+sub drawFace(d as object, server as string)
+    item = d.item
+    spot = d.node
+    AddShape(spot, "round", Ink("card"), 0, 0, item.w, item.h)
+    AddShape(spot, "round", Ink("accentdim"), 6, 6, item.w - 12, 94)
+    AddText(spot, item.letter, 32, true, "accent", 6, 6, item.w - 12, 94, "center")
+    if item.art <> "" then AddArt(spot, item.art, server, 6, 6, item.w - 12, 94)
+    AddShape(spot, "edge", Ink("border"), 0, 0, item.w, item.h)
+    AddText(spot, item.title, 15, true, "text", 7, 102, item.w - 14, 22)
+    AddText(spot, item.subtitle, 15, false, "muted", 7, 123, item.w - 14, 22)
+end sub
+
+' An episode's name. The ring goes around the words only.
+sub drawName(d as object)
+    item = d.item
+    at = 0
+    if item.action <> invalid then at = 12
+    if item.checked
+        AddIcon(d.node, "i_", "check", "good", at, 9, 20)
+        at = at + 28
+    end if
+    d.label = AddText(d.node, item.text, 21, true, "text", at, 0, 0, item.h)
+    wide = Int(d.label.boundingRect().width) + 1
+    if item.lines > 1 or wide > item.w - at - 12
+        wide = item.w - at - 12
+        d.label.width = wide
+        if item.lines > 1
+            d.label.wrap = true
+            d.label.maxLines = 2
+        end if
+    end if
+    d.w = at + wide + 12
+end sub
+
+' Returns how wide it came out.
+function drawPill(spot as object, p as object, x as integer, y as integer) as integer
     looks = {
         "new": ["0x94E2D5FF", "0x1D3331FF"], airing: ["0x89B4FAFF", "0x1E2A3AFF"], returning: ["0x89B4FAFF", "0x1E2A3AFF"]
         upcoming: ["0xCBA6F7FF", "0x2E2440FF"], missing: ["0xF38BA8FF", "0x3A1F28FF"], partial: ["0xF9E2AFFF", "0x3A3320FF"]
@@ -292,14 +380,15 @@ sub drawPill(spot as object, p as object, y as integer)
     }
     look = looks[p.kind]
     if look = invalid then look = ["0xA6ADC8FF", "0x313244FF"]
-    back = AddShape(spot, "pill", look[1], 9, y, 60, 29)
-    edge = AddShape(spot, "edgepill", look[0], 9, y, 60, 29)
-    label = AddText(spot, p.label, 18, true, "text", 19, y, 0, 28)
+    back = AddShape(spot, "pill", look[1], x, y, 60, 29)
+    edge = AddShape(spot, "edgepill", look[0], x, y, 60, 29)
+    label = AddText(spot, p.label, 18, true, "text", x + 10, y, 0, 28)
     label.color = look[0]
     w = Int(label.boundingRect().width) + 20
     back.width = w
     edge.width = w
-end sub
+    return w
+end function
 
 function AddArt(spot as object, art as string, server as string, x as integer, y as integer, w as integer, h as integer) as object
     poster = spot.CreateChild("Poster")
@@ -317,7 +406,7 @@ end function
 
 sub drawPicture(d as object, server as string)
     item = d.item
-    if item.icon <> ""
+    if item.icon <> "" and (item.dim = invalid or item.art = "")
         AddShape(d.node, "round", Ink("accentdim"), 0, 0, item.w, item.h)
         size = Int(item.w * 0.38)
         AddIcon(d.node, "b_", item.icon, "accent", (item.w - size) / 2, (item.h - size) / 2, size)

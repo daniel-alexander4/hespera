@@ -1,0 +1,36 @@
+{
+  "ok": true,
+  "decision": "direct_play",
+  "protocol": "file",
+  "url": "/stream/tv/2?client=roku",
+  "subtitle_url": "/stream/tv-subtitles/2?track=1",
+  "reasons": [],
+  "container": "mkv",
+  "video_codec": "h264",
+  "audio_codec": "aac",
+  "duration_seconds": 1800,
+  "resume_position_seconds": 900,
+  "stream_start_seconds": 900,
+  "completed": false,
+  "audio_tracks": [
+    {
+      "ordinal": 1,
+      "codec": "aac",
+      "default": false
+    }
+  ],
+  "subtitle_tracks": [
+    {
+      "ordinal": 1,
+      "codec": "subrip",
+      "language": "en",
+      "default": false,
+      "text": true
+    }
+  ],
+  "applied_audio": 0,
+  "applied_subtitle": 1,
+  "applied_audio_from": "file",
+  "applied_subtitle_from": "request",
+  "video_dar": 1.7777777777777777
+}

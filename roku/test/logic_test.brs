@@ -12,6 +12,7 @@ sub Main()
     scrolling()
     small()
     icons()
+    television()
     print "checks " + m.checks.ToStr()
 end sub
 
@@ -131,8 +132,8 @@ sub front()
         eq("section " + key + " has a way on", has(actions(SectionPage(key, sample("front"))), "music"), true)
     end for
     eq("section shows its own rows", titles(SectionPage("movies", sample("front"))).Peek(), "Recently Added Movies")
-    eq("section before the home page arrived", SectionPage("tv", invalid).lines.Count() > 2, true)
-    eq("menu", actions(MenuPage()), ["music", "section:tv", "section:movies", "section:photos", "section:books", "section:audiobooks", "section:podcasts", "section:noise", "section:free"])
+    eq("section before the home page arrived", SectionPage("movies", invalid).lines.Count() > 2, true)
+    eq("menu", actions(MenuPage()), ["music", "tv", "section:movies", "section:photos", "section:books", "section:audiobooks", "section:podcasts", "section:noise", "section:free"])
     eq("many", SoonTitle("Movies"), "Movies aren't in the TV app yet")
     eq("one", SoonTitle("Fix artist match"), "Fix artist match isn't in the TV app yet")
 end sub
@@ -188,7 +189,7 @@ sub search()
     eq("before a search", actions(SearchPage("", invalid)), ["typesearch", "back"])
     eq("nothing found", SearchPage("zz", { sections: [] }).lines.Peek().items[0].text, "Nothing matches zz.")
     eq("a film found", SearchAction("/movie/12"), "soon:movies")
-    eq("an episode found", SearchAction("/tv/player?file=3"), "soon:tv")
+    eq("an episode found", SearchAction("/tv/series/local-3"), "show:local-3")
     eq("anything else found", SearchAction("/music/player?source=mix&track=1"), "stub:That")
 end sub
 
@@ -258,7 +259,7 @@ end sub
 sub icons()
     home = sample("home")
     home.unmatched = 1
-    for each page in [HomePage(sample("front"), "1"), MusicPage(home, "recent"), ArtistPage(sample("artist")), AlbumPage(sample("album")), SearchPage("", invalid), SettingsPage(""), SectionPage("tv", sample("front")), MenuPage(), ControlsPage(), PlaylistMenuPage(), QueuePage(sample("queue").tracks, 1)]
+    for each page in [HomePage(sample("front"), "1"), MusicPage(home, "recent"), ArtistPage(sample("artist")), AlbumPage(sample("album")), SearchPage("", invalid), SettingsPage(""), SectionPage("movies", sample("front")), TvPage(sample("tv"), "recent"), ShowPage(sample("show")), SeasonPage(sample("season")), VideoControls(playerState()), TracksPage("sub", sample("session").subtitle_tracks, 1), UpNextPage(""), CantPlayPage("", ""), MenuPage(), ControlsPage(), PlaylistMenuPage(), QueuePage(sample("queue").tracks, 1)]
         for each line in page.lines
             for each item in line.items
                 prefix = "i_"

@@ -1,0 +1,46 @@
+{
+  "library": 0,
+  "era": {
+    "min": 0,
+    "max": 0
+  },
+  "rows": [
+    {
+      "title": "Continue Watching",
+      "cards": [
+        {
+          "title": "Test Show",
+          "subtitle": "Resume · S1E2",
+          "art": "/art/tv/poster/849",
+          "open": "season:1:849:2",
+          "poster": true,
+          "progress": 50,
+          "pills": []
+        }
+      ]
+    },
+    {
+      "title": "Recently Added Shows",
+      "cards": [
+        {
+          "title": "Test Show",
+          "subtitle": "1969",
+          "art": "/art/tv/poster/849",
+          "open": "show:849",
+          "poster": true,
+          "progress": 0,
+          "pills": [
+            {
+              "kind": "ended",
+              "label": "Ended"
+            },
+            {
+              "kind": "missing",
+              "label": "Missing"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -278,6 +278,8 @@ type releaseItem struct {
 	Label     string // "S04E03 aired yesterday", "Released Dec 1"
 	Sub       string // films: "New in The Matrix Collection"
 	Href      string
+	SeriesID  string // shows: the show and the season Href opens
+	Season    int
 	PosterURL string
 	Hotlink   bool // a TMDB poster for a film not in the library
 	Pills     []pill
@@ -376,7 +378,8 @@ LIMIT 500`)
 			name = "TMDB " + id
 		}
 		it := releaseItem{Kind: "tv", Title: name, Label: label, date: latest.date,
-			Href:  fmt.Sprintf("/tv/season/?series=%s&season=%d", id, latest.season),
+			Href:     fmt.Sprintf("/tv/season/?series=%s&season=%d", id, latest.season),
+			SeriesID: id, Season: latest.season,
 			Pills: pills(pillNew), PillInfo: pillInfoURL(id, latest.season)}
 		if posters[id] != "" {
 			it.PosterURL = "/art/tv/poster/" + id

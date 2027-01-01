@@ -13,7 +13,13 @@ sub Main()
     saved.Flush()
 
     scene.observeField("saveServer", port)
+    scene.observeField("saveOption", port)
     scene.observeField("leave", port)
+    options = {}
+    for each name in ["autoSkip", "muteAds"]
+        options[name] = saved.Read(name)
+    end for
+    scene.options = options
     scene.server = server
 
     while true
@@ -23,6 +29,9 @@ sub Main()
         else if type(msg) = "roSGNodeEvent"
             if msg.getField() = "saveServer"
                 saved.Write("server", msg.getData())
+                saved.Flush()
+            else if msg.getField() = "saveOption"
+                saved.Write(msg.getData().name, msg.getData().value)
                 saved.Flush()
             else if msg.getField() = "leave"
                 return

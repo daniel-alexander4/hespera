@@ -1,7 +1,8 @@
 'use strict';
 // Draws every picture the app ships, from Hespera's own icons and colours:
-//   node roku/tools/images.cjs <path to playwright-core>
-// Run it after adding an icon to ICONS; the results are committed.
+//   node roku/tools/images.cjs <path to playwright-core> [new]
+// Run it after adding an icon to ICONS; the results are committed. "new" draws
+// only the ones that have no file yet. $CHROME names another browser to draw with.
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require(path.resolve(process.argv[2]));
@@ -14,8 +15,8 @@ const logo = fs.readFileSync(path.join(root, 'web/static/hespera-icon.svg'), 'ut
 // Shown at about 20px, so drawn at twice that; BIG ones at about 36 to 60px.
 const ICONS = ['play', 'shuffle', 'radio', 'user-check', 'image', 'pencil', 'list-plus', 'music', 'tv', 'film', 'book',
   'headphones', 'audio-lines', 'gift', 'settings', 'search', 'rotate-cw', 'maximize', 'mic-vocal', 'list-music',
-  'sliders-vertical', 'chevron-down', 'x', 'pause', 'check'];
-const BIG = ['play', 'pause', 'skip-back', 'skip-forward', 'rewind', 'fast-forward', 'disc', 'book', 'headphones', 'tv', 'film', 'music'];
+  'sliders-vertical', 'chevron-down', 'x', 'pause', 'check', 'skip-forward', 'trash', 'calendar-clock', 'volume', 'volume-x'];
+const BIG = ['play', 'pause', 'skip-back', 'skip-forward', 'rewind', 'fast-forward', 'disc', 'book', 'headphones', 'tv', 'film', 'music', 'image'];
 
 // Two the full app writes as letters, which the app's font doesn't have.
 const EXTRA = { 'arrow-left': 'm12 19-7-7 7-7M19 12H5', 'arrow-right': 'M5 12h14m-7-7 7 7-7 7' };
@@ -62,6 +63,10 @@ const jobs = {
   'ring.9.png': outline(15, 4),
   // Everything outside a rounded card, to cover a picture's square corners.
   'corners.9.png': patch(19, '<path d="M0 0H19V19H0Z M8 0A8 8 0 0 0 0 8V11A8 8 0 0 0 8 19H11A8 8 0 0 0 19 11V8A8 8 0 0 0 11 0Z" fill="#fff" fill-rule="evenodd"/>'),
+  // An episode not watched yet, and the dark behind the video player's buttons.
+  'corner.png': { w: 28, h: 28, html: '<svg width="28" height="28" style="display:block"><path d="M0 0H28V28Z" fill="#fff"/></svg>' },
+  'fade.png': { w: 16, h: 280, html: '<div style="width:16px;height:280px;background:linear-gradient(transparent,rgba(0,0,0,.6) 35%,rgba(0,0,0,.88))"></div>' },
+  'b_loader.png': { w: 96, h: 96, html: '<svg width="96" height="96" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" style="display:block"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>' },
   'splash_fhd.png': splash(1920, 1080),
   'splash_hd.png': splash(1280, 720),
   'splash_sd.png': splash(720, 480),
@@ -70,10 +75,12 @@ for (const n of [...ICONS, ...Object.keys(EXTRA)]) jobs[`i_${n}.png`] = { w: 40,
 for (const n of BIG) jobs[`b_${n}.png`] = { w: 72, h: 72, html: `<div style="width:72px;height:72px;color:#fff">${icon(n)}</div>` };
 
 (async () => {
-  const b = await chromium.launch({ channel: 'chrome' });
+  const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' });
   const p = await b.newPage();
   for (const [name, j] of Object.entries(jobs)) {
-    await p.setViewportSize({ width: Math.max(j.w, 16), height: Math.max(j.h, 16) });
+    if (process.argv[3] === 'new' && fs.existsSync(path.join(out, name))) continue;
+    // Chrome never finishes a picture of a very small window.
+    await p.setViewportSize({ width: Math.max(j.w, 400), height: Math.max(j.h, 400) });
     await p.setContent(`<style>*{margin:0;padding:0}body{background:transparent}</style>${j.html}`);
     await p.screenshot({ path: path.join(out, name), omitBackground: !j.solid, clip: { x: 0, y: 0, width: j.w, height: j.h } });
   }

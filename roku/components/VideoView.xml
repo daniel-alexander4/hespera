@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- The video player: one file at a time. Its buttons and drawers are PageViews over the picture. -->
+<component name="VideoView" extends="Group">
+  <interface>
+    <!-- in: { info (the server's /tv/player answer), begin, server, options }. Setting it again plays another file -->
+    <field id="data" type="assocarray" alwaysNotify="true" onChange="onData" />
+    <field id="action" type="string" alwaysNotify="true" />
+    <!-- out: { path, body or form } for the server. The scene sends it: this view may be gone before it arrives -->
+    <field id="post" type="assocarray" alwaysNotify="true" />
+    <!-- out: { name, value } for the TV to remember -->
+    <field id="option" type="assocarray" alwaysNotify="true" />
+    <field id="library" type="string" />
+    <field id="over" type="boolean" value="false" />
+    <function name="takeFocus" />
+    <!-- saves the place and stops; called before the view is removed -->
+    <function name="leave" />
+  </interface>
+  <script type="text/brightscript" uri="VideoView.brs" />
+  <script type="text/brightscript" uri="pkg:/source/video.brs" />
+  <script type="text/brightscript" uri="pkg:/source/logic.brs" />
+  <script type="text/brightscript" uri="pkg:/source/pages.brs" />
+  <script type="text/brightscript" uri="pkg:/source/tvpages.brs" />
+  <script type="text/brightscript" uri="pkg:/source/draw.brs" />
+  <children>
+    <Rectangle width="1280" height="720" color="0x000000FF" />
+    <Video id="video" width="1280" height="720" notificationInterval="0.25" enableUI="false" />
+    <Group id="captions" visible="false">
+      <Rectangle id="captionBack" />
+      <Group id="words" />
+    </Group>
+    <BusySpinner id="spinner" translation="[592,312]" spinInterval="1" visible="false" />
+    <Group id="skip" translation="[1046,640]" visible="false" />
+    <PageView id="controls" />
+    <Group id="scan" visible="false" />
+    <Group id="note" translation="[46,40]" visible="false" />
+    <Group id="over" />
+    <Timer id="idle" duration="4" />
+    <Timer id="saving" duration="10" repeat="true" />
+    <Timer id="scanning" duration="0.2" repeat="true" />
+    <Timer id="settle" duration="0.6" />
+    <Timer id="countdown" duration="1" repeat="true" />
+    <Timer id="noteTime" duration="6" />
+    <Animation id="fade" duration="0.25">
+      <FloatFieldInterpolator id="fadePath" key="[0,1]" fieldToInterp="controls.opacity" />
+    </Animation>
+  </children>
+</component>

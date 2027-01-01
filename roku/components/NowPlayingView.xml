@@ -11,6 +11,7 @@
   <script type="text/brightscript" uri="NowPlayingView.brs" />
   <script type="text/brightscript" uri="pkg:/source/logic.brs" />
   <script type="text/brightscript" uri="pkg:/source/pages.brs" />
+  <script type="text/brightscript" uri="pkg:/source/tvpages.brs" />
   <script type="text/brightscript" uri="pkg:/source/draw.brs" />
   <children>
     <Group id="cover" translation="[31,52]" />

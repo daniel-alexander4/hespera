@@ -666,9 +666,10 @@ it somewhere is not a way to make the server fetch anything.
 ### On a Roku TV
 
 Hespera has a Roku app that looks like Hespera does on a TV, with the same home
-page, menu and player. For now only music works in it: browse artists, albums and
-playlists, search, shuffle, and keep the music going while you look around. The
-other sections are there and say they aren't ready yet. It isn't in the Roku
+page, menu and players. Music and TV shows work in it. Shows resume where you left
+them in any Hespera, remember the audio and subtitles you picked, skip intros and
+go on to the next episode. An episode your TV can't play is converted while you
+watch. The other sections are there and say they aren't ready yet. It isn't in the Roku
 store, so you install it from this repository over your network.
 
 1. On the Roku remote press **Home three times, Up twice, Right, Left, Right,
@@ -688,6 +689,9 @@ On the remote, **\*** opens the player from any page, Play/Pause works anywhere,
 and Rewind/Fast Forward move 15 seconds. The server's address can be changed on
 the TV under **Settings**. Volume leveling and the equalizer don't work there, since
 a Roku gives an app no control over the sound. Shuffle plays up to 500 songs.
+Subtitles stored as pictures, which most DVD and Blu-ray copies have, aren't
+offered on the TV. Converting a 1080p HEVC episode is hard work for a small server;
+`HESPERA_HLS_ENCODER=vaapi` hands it to an Intel or AMD graphics chip.
 Leaving the app stops the music.
 
 ### Podcasts

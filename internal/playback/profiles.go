@@ -44,6 +44,66 @@ var profiles = map[string]ClientProfile{
 		RemuxTarget: "mp4", MaxWidth: 3840, MaxHeight: 2160, MaxBitrateBPS: 40_000_000,
 		CompatProtocol: ProtocolHLS, AllowTextSidecar: true,
 	},
+	// The Roku TV app (roku/): what every Roku plays. What only some play, the
+	// app asks the device about and names in ?can= (WithCodecs). No RemuxTarget:
+	// the remux stream can't be seeked, and a Roku reads MKV itself. 720 lines,
+	// which the household's server can encode in real time.
+	RokuKey: {
+		Name: RokuKey,
+		Containers: map[string]ContainerCaps{
+			"mkv": {Video: set("h264"), Audio: set("aac", "mp3", "flac", "vorbis", "opus", "alac", "pcm_s16le")},
+			"mp4": {Video: set("h264"), Audio: set("aac", "mp3", "alac", "pcm_s16le")},
+			"m4v": {Video: set("h264"), Audio: set("aac", "mp3", "alac", "pcm_s16le")},
+			"mov": {Video: set("h264"), Audio: set("aac", "mp3", "alac", "pcm_s16le")},
+		},
+		MaxWidth: 1920, MaxHeight: 1088, MaxBitrateBPS: 40_000_000,
+		CompatProtocol: ProtocolHLS, AllowTextSidecar: true, HLSMaxHeight: 720,
+	},
+}
+
+// RokuKey is the profile the Roku TV app names in ?client=.
+const RokuKey = "roku"
+
+// rokuOptional is what a Roku may be able to play, by container: the only codecs
+// ?can= can add.
+var rokuOptional = map[string]ContainerCaps{
+	"mkv": {Video: set("hevc"), Audio: set("ac3", "eac3", "dts")},
+	"mp4": {Video: set("hevc"), Audio: set("ac3", "eac3")},
+	"m4v": {Video: set("hevc"), Audio: set("ac3", "eac3")},
+	"mov": {Video: set("hevc"), Audio: set("ac3", "eac3")},
+}
+
+// WithCodecs is p plus the codecs the device says it can play, a comma-separated
+// list. Only the Roku profile takes any, and only the ones in rokuOptional; the
+// rest are ignored, so an unknown name converts. p itself is shared and is never
+// changed.
+func (p ClientProfile) WithCodecs(can string) ClientProfile {
+	if p.Name != RokuKey || can == "" {
+		return p
+	}
+	named := set(strings.Split(can, ",")...)
+	containers := make(map[string]ContainerCaps, len(p.Containers))
+	for name, caps := range p.Containers {
+		containers[name] = ContainerCaps{
+			Video: withNamed(caps.Video, rokuOptional[name].Video, named),
+			Audio: withNamed(caps.Audio, rokuOptional[name].Audio, named),
+		}
+	}
+	p.Containers = containers
+	return p
+}
+
+func withNamed(have, optional, named map[string]bool) map[string]bool {
+	out := make(map[string]bool, len(have)+len(optional))
+	for c := range have {
+		out[c] = true
+	}
+	for c := range optional {
+		if named[c] {
+			out[c] = true
+		}
+	}
+	return out
 }
 
 const defaultProfileKey = "web-chrome"

@@ -66,7 +66,8 @@ function SearchAction(href as string) as string
     if album.Count() = 2 then return "album:" + album[1]
     song = CreateObject("roRegex", "^/music/player\?album=([0-9]+)&track=([0-9]+)$", "").Match(href)
     if song.Count() = 3 then return "track:" + song[1] + ":" + song[2]
-    if Left(href, 3) = "/tv" then return "soon:tv"
+    series = CreateObject("roRegex", "^/tv/series/([a-z0-9-]+)$", "").Match(href)
+    if series.Count() = 2 then return "show:" + series[1]
     if Left(href, 6) = "/movie" then return "soon:movies"
     return "stub:That"
 end function

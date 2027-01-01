@@ -1,0 +1,52 @@
+{
+  "libraries": [
+    {
+      "id": 0,
+      "name": "All",
+      "active": true
+    },
+    {
+      "id": 61,
+      "name": "Kids",
+      "active": false
+    },
+    {
+      "id": 60,
+      "name": "Shows",
+      "active": false
+    }
+  ],
+  "watching": [
+    {
+      "title": "Test Show",
+      "subtitle": "1969",
+      "art": "/art/tv/poster/849",
+      "open": "season:1:849",
+      "poster": true,
+      "progress": 0,
+      "pills": []
+    }
+  ],
+  "added": [
+    {
+      "title": "Test Show",
+      "subtitle": "1969",
+      "art": "/art/tv/poster/849",
+      "open": "show:849",
+      "poster": true,
+      "progress": 0,
+      "pills": [
+        {
+          "kind": "ended",
+          "label": "Ended"
+        },
+        {
+          "kind": "missing",
+          "label": "Missing"
+        }
+      ]
+    }
+  ],
+  "unmatched": 0,
+  "shows": true
+}

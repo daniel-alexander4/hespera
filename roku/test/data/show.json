@@ -1,0 +1,112 @@
+{
+  "id": "849",
+  "name": "Test Show",
+  "year": "1969",
+  "pills": [
+    {
+      "kind": "ended",
+      "label": "Ended"
+    },
+    {
+      "kind": "missing",
+      "label": "Missing"
+    }
+  ],
+  "genres": [
+    "Comedy"
+  ],
+  "overview": "People do things.",
+  "backdrop": "/art/tv/backdrop/849?v=",
+  "nextLine": "",
+  "checked": "",
+  "note": "1 season missing from your library",
+  "library": true,
+  "canFix": true,
+  "seasons": [
+    {
+      "title": "Season 1",
+      "subtitle": "1/3 watched",
+      "art": "/art/tv/season/849/1",
+      "open": "season:1:849",
+      "poster": true,
+      "progress": 0,
+      "pills": [
+        {
+          "kind": "partial",
+          "label": "Partial"
+        }
+      ],
+      "have": 3,
+      "line2": "3 of 4 episodes",
+      "next": "",
+      "dim": false
+    },
+    {
+      "title": "Season 2",
+      "subtitle": "",
+      "art": "/art/tv/season/849/2",
+      "open": "season:2:849",
+      "poster": true,
+      "progress": 0,
+      "pills": [
+        {
+          "kind": "missing",
+          "label": "Missing"
+        }
+      ],
+      "have": 0,
+      "line2": "",
+      "next": "",
+      "dim": true
+    }
+  ],
+  "extras": [
+    {
+      "file": 9,
+      "title": "First Look",
+      "category": "Trailer",
+      "minutes": 30,
+      "progress": 0
+    }
+  ],
+  "cast": [
+    {
+      "title": "Jane Doe",
+      "subtitle": "Anna",
+      "art": "/art/person/7",
+      "open": "person:7",
+      "poster": true,
+      "progress": 0,
+      "pills": []
+    },
+    {
+      "title": "John Roe",
+      "subtitle": "",
+      "art": "",
+      "open": "person:8",
+      "poster": true,
+      "progress": 0,
+      "pills": []
+    }
+  ],
+  "similar": [
+    {
+      "title": "Test Show",
+      "subtitle": "",
+      "art": "/art/tv/poster/849",
+      "open": "show:849",
+      "poster": true,
+      "progress": 0,
+      "pills": []
+    },
+    {
+      "title": "Elsewhere",
+      "subtitle": "",
+      "art": "https://image.tmdb.org/t/p/w342/e.jpg",
+      "open": "elsewhere",
+      "poster": true,
+      "progress": 0,
+      "pills": []
+    }
+  ]
+}

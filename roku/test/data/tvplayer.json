@@ -1,0 +1,36 @@
+{
+  "file": 1,
+  "show": "Test Show",
+  "line": "S01 — E01 — One",
+  "series": "849",
+  "season": 1,
+  "extra": false,
+  "prev": 0,
+  "next": 2,
+  "nextAirs": "",
+  "cast": [
+    {
+      "title": "Jane Doe",
+      "subtitle": "Anna",
+      "art": "/art/person/7",
+      "open": "person:7",
+      "poster": true,
+      "progress": 0,
+      "pills": []
+    },
+    {
+      "title": "John Roe",
+      "subtitle": "",
+      "art": "",
+      "open": "person:8",
+      "poster": true,
+      "progress": 0,
+      "pills": []
+    }
+  ],
+  "captions": {
+    "size": "normal",
+    "background": "translucent",
+    "position": "normal"
+  }
+}

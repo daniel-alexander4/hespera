@@ -1,0 +1,24 @@
+{
+  "page": 1,
+  "totalPages": 1,
+  "cards": [
+    {
+      "title": "Test Show",
+      "subtitle": "1969 · 3 episodes",
+      "art": "/art/tv/poster/849",
+      "open": "show:849",
+      "poster": true,
+      "progress": 0,
+      "pills": [
+        {
+          "kind": "ended",
+          "label": "Ended"
+        },
+        {
+          "kind": "missing",
+          "label": "Missing"
+        }
+      ]
+    }
+  ]
+}

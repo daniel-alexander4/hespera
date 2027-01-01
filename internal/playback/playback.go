@@ -79,6 +79,7 @@ type ClientProfile struct {
 	MaxBitrateBPS    int64  // 0 = no cap
 	CompatProtocol   Protocol
 	AllowTextSidecar bool // deliver text subtitles as a sidecar instead of burning in
+	HLSMaxHeight     int  // tallest picture an HLS conversion is made at; 0 = the server's own ceiling
 }
 
 // Output is the decision plus its rationale and subtitle handling.

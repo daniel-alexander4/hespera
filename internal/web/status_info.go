@@ -262,6 +262,10 @@ func (h *Handler) tvStatus(w http.ResponseWriter, r *http.Request) {
 		info.Seasons = info.Seasons[n-maxSeasons:]
 	}
 	info.Checked = h.checkedLine(ctx, seriesID, today)
+	if acceptsJSON(r) {
+		writeJSON(w, http.StatusOK, tvStatusJSON{Title: info.Title, Text: info.text()})
+		return
+	}
 	h.renderFragment(w, "tv_series.html", "tv-status", info)
 }
 

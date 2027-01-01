@@ -130,6 +130,10 @@ func (h *Handler) tvSeriesList(w http.ResponseWriter, r *http.Request) {
 	// In-place paging (grid_pager.js) fetches just the series card grid —
 	// short-circuit before the "Recent" sub-tab queries it doesn't use.
 	if r.URL.Query().Get("grid") == "1" {
+		if acceptsJSON(r) {
+			writeJSON(w, http.StatusOK, tvPageJSON{Page: nav.Page, TotalPages: nav.TotalPages, Cards: homeCards(series, seriesCard)})
+			return
+		}
 		h.renderFragment(w, "tv_home.html", "tv-cards", series)
 		return
 	}
@@ -142,6 +146,17 @@ func (h *Handler) tvSeriesList(w http.ResponseWriter, r *http.Request) {
 	recentlyAdded, err := h.recentTVSeries(r.Context(), scope, tvRecentlyAddedQuery, 18)
 	if err != nil {
 		slog.Warn("load recently-added tv failed", "handler", "tvSeriesList", "err", err)
+	}
+
+	if acceptsJSON(r) {
+		writeJSON(w, http.StatusOK, tvHomeJSON{
+			Libraries: h.tvLibrariesJSON(r.Context(), lib),
+			Watching:  homeCards(recentlyWatched, watchingCard),
+			Added:     homeCards(recentlyAdded, showCard),
+			Unmatched: unmatched,
+			Shows:     len(series) > 0,
+		})
+		return
 	}
 
 	h.render(w, "tv_home.html", map[string]any{
@@ -664,6 +679,28 @@ WHERE i.series_id = ? AND i.status = 'matched'`, seriesID); exErr == nil {
 	}
 
 	_, canFix := tmdbShowID(seriesID) // a local show has no TMDB match to fix
+	if acceptsJSON(r) {
+		out := tvSeriesJSON{
+			ID: seriesID, Name: show.Name, Year: year,
+			Pills:    homePills(pills(showStatusPill(show.Status), showHavePill(factsFromCaches(show, caches, owned, today), today))),
+			Genres:   []string{},
+			Overview: show.Overview, Library: libraryID > 0, CanFix: canFix,
+			NextLine: nextLine, Checked: checked,
+			Note:    airNote(missingCount, airingCount, comingCount, "season"),
+			Seasons: seasonCards(seriesID, seasons),
+			Extras:  extrasJSON(extras),
+			Cast:    homeCards(cast, castCard),
+			Similar: homeCards(similar, similarShowCard),
+		}
+		for _, g := range show.Genres {
+			out.Genres = append(out.Genres, g.Name)
+		}
+		if show.BackdropPath != "" {
+			out.Backdrop = "/art/tv/backdrop/" + seriesID + "?v=" + backdropVer
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
 	h.render(w, "tv_series.html", map[string]any{
 		"DeleteError":  r.URL.Query().Get("error"),
 		"Breadcrumb":   shelfCrumbs(h.collectionOf(r.Context(), seriesCollectionQuery, seriesID), bcTV),
@@ -913,6 +950,16 @@ ORDER BY i.episode_numbers_csv
 	for i := range episodes {
 		episodes[i].PillInfo = pillInfoURL(seriesID, seasonNum)
 	}
+	if acceptsJSON(r) {
+		writeJSON(w, http.StatusOK, tvSeasonJSON{
+			Series: seriesID, Season: seasonNum, Title: showName + " — " + seasonName,
+			Overview: seasonOverview, Premiere: premiere,
+			Note:    airNote(airedMissing, 0, notAired, "episode"),
+			Watched: seasonWatched, Total: seasonTotal,
+			Episodes: episodesJSON(episodes),
+		})
+		return
+	}
 	h.render(w, "tv_season.html", map[string]any{
 		"Deleted":         r.URL.Query().Get("deleted"),
 		"DeleteError":     r.URL.Query().Get("error"),
@@ -990,6 +1037,10 @@ WHERE i.series_id = ? AND i.season_number = ? AND i.status = 'matched'`, seriesI
 		return
 	}
 
+	if acceptsJSON(r) {
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		return
+	}
 	if seriesID != "" && seasonErr == nil {
 		http.Redirect(w, r, fmt.Sprintf("/tv/season/?series=%s&season=%d", url.QueryEscape(seriesID), season), http.StatusSeeOther)
 		return
@@ -1915,6 +1966,29 @@ WHERE f.id = ?
 	episodeCode := ""
 	if p := padEpisodesCSV(epCSV); strings.ContainsAny(p, "0123456789") {
 		episodeCode = "E" + p
+	}
+
+	if acceptsJSON(r) {
+		line := epName
+		if isExtra != 1 {
+			line = seasonCode
+			if episodeCode != "" {
+				line += " — " + episodeCode
+			}
+			line += " — " + epName
+		}
+		writeJSON(w, http.StatusOK, tvPlayerJSON{
+			File: fileID, Show: showName, Line: line,
+			Series: seriesID, Season: seasonNum, Extra: isExtra == 1,
+			Prev: prevFileID, Next: nextFileID, NextAirs: nextAirs,
+			Cast: homeCards(h.seriesCast(r.Context(), seriesID), castCard),
+			Captions: captionsJSON{
+				Size:       h.effectiveSubtitleSize(r.Context()),
+				Background: h.effectiveSubtitleBg(r.Context()),
+				Position:   h.effectiveSubtitlePosition(r.Context()),
+			},
+		})
+		return
 	}
 
 	h.render(w, "tv_player.html", map[string]any{

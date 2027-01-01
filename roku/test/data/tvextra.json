@@ -1,0 +1,36 @@
+{
+  "file": 9,
+  "show": "Test Show",
+  "line": "First Look",
+  "series": "849",
+  "season": -1,
+  "extra": true,
+  "prev": 0,
+  "next": 0,
+  "nextAirs": "",
+  "cast": [
+    {
+      "title": "Jane Doe",
+      "subtitle": "Anna",
+      "art": "/art/person/7",
+      "open": "person:7",
+      "poster": true,
+      "progress": 0,
+      "pills": []
+    },
+    {
+      "title": "John Roe",
+      "subtitle": "",
+      "art": "",
+      "open": "person:8",
+      "poster": true,
+      "progress": 0,
+      "pills": []
+    }
+  ],
+  "captions": {
+    "size": "normal",
+    "background": "translucent",
+    "position": "normal"
+  }
+}

@@ -1,6 +1,6 @@
 # PLAN — Hespera on a Roku TV
 
-**Status: music built first (2026-12-31); everything else is still planning.**
+**Status: music, then TV shows, built (2026-12-31); everything else is still planning.**
 Dan asked for music ahead of video. What exists: `roku/` (the app, its installer
 and tests; rules in `roku/CLAUDE.md`), Accept-JSON on `/music`, `/music/albums`,
 `/music/artist/{id}` and `/music/album/{id}` (`internal/web/music_json.go`), and
@@ -10,7 +10,12 @@ later phase fills in a page that already exists; `/` answers JSON too
 (`home_json.go`). That is P03's skeleton and install
 pipeline, the Music half of P01.S05 and P06, and D2, D3, D10, D12 and D13 as
 written. Not built: D9's discovery (the address comes from the installer or is
-typed), everything about video, photos, audiobooks and podcasts.
+typed), movies, photos, audiobooks and podcasts.
+TV shows (v0.97.0) are P01's TV half and most of P04: Accept-JSON on the TV pages
+(`internal/web/tv_json.go`), a `roku` playback profile that `?can=` widens with what
+the device says it plays, conversions at 720p, and `components/VideoView`. P02 was
+not built: a Roku reads MKV, so nothing is remuxed for it. D14's preview pictures
+are not built either. Movies are the same player on `/movie/…`.
 The TV it is built for is a TCL 32S305: 720p, Roku OS 16, Wi-Fi. D15's
 measurements for video still have to be made on it.
 

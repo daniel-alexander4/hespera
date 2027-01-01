@@ -16,6 +16,10 @@
     <!-- out: any key at all. in: asleep, when the controls are off the screen and an arrow only brings them back -->
     <field id="touched" type="boolean" alwaysNotify="true" />
     <field id="asleep" type="boolean" value="false" />
+    <!-- in: what OK does while asleep, instead of the button under the unseen ring -->
+    <field id="sleepAction" type="string" />
+    <!-- out: the name of the line the ring is on, "" for one without -->
+    <field id="at" type="string" />
     <field id="library" type="string" />
     <!-- out: the page under this one stays in sight -->
     <field id="over" type="boolean" value="false" />
@@ -29,6 +33,7 @@
   </interface>
   <script type="text/brightscript" uri="PageView.brs" />
   <script type="text/brightscript" uri="pkg:/source/pages.brs" />
+  <script type="text/brightscript" uri="pkg:/source/tvpages.brs" />
   <script type="text/brightscript" uri="pkg:/source/draw.brs" />
   <script type="text/brightscript" uri="pkg:/source/logic.brs" />
   <children>

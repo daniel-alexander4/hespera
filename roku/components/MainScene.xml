@@ -4,11 +4,15 @@
     <field id="server" type="string" onChange="onServer" />
     <!-- out, to main.brs: an address to keep, and "close the app" -->
     <field id="saveServer" type="string" alwaysNotify="true" />
+    <!-- in, from main.brs: what this TV remembers, like { autoSkip: "1" }. out: { name, value } to remember -->
+    <field id="options" type="assocarray" />
+    <field id="saveOption" type="assocarray" alwaysNotify="true" />
     <field id="leave" type="boolean" alwaysNotify="true" />
   </interface>
   <script type="text/brightscript" uri="MainScene.brs" />
   <script type="text/brightscript" uri="pkg:/source/logic.brs" />
   <script type="text/brightscript" uri="pkg:/source/pages.brs" />
+  <script type="text/brightscript" uri="pkg:/source/tvpages.brs" />
   <script type="text/brightscript" uri="pkg:/source/draw.brs" />
   <children>
     <Poster width="1280" height="720" uri="pkg:/images/bg.png" />

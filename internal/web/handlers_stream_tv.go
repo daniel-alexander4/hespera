@@ -181,6 +181,7 @@ func (h *Handler) tvPlaybackSession(w http.ResponseWriter, r *http.Request) {
 
 	mi := playback.FromProbe(&probe, src.container, src.size, aud, sub)
 	profile, clientKey := sessionProfile(r, client, "tvPlaybackSession")
+	profile = profile.WithCodecs(q.Get("can"))
 	out := playback.Decide(profile, mi, mode)
 	if autoSub && out.SubtitleBurnIn {
 		// A default setting must never trigger a transcode. The auto pick is
@@ -420,7 +421,8 @@ var hlsAssetName = regexp.MustCompile(`^(index\.m3u8|seg\d+\.ts)$`)
 
 // hlsMaxHeight is the segment-transcode downscale ceiling. One constant for the
 // playlist and the segment so the v=<cache key> on each segment URL
-// (VODPlaylist) names the segments EnsureSegment actually builds.
+// (VODPlaylist) names the segments EnsureSegment actually builds. A client
+// profile may set a lower one for TV (hlsHeight).
 const hlsMaxHeight = 1080
 
 // streamTVHLS serves a segment-on-demand HLS asset for a file. The manifest is a
@@ -476,7 +478,7 @@ func (h *Handler) streamTVHLS(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodHead {
 			return
 		}
-		fmt.Fprint(w, video.VODPlaylist(dur, clean, st.ModTime(), st.Size(), hlsMaxHeight, atoiDefault(r.URL.Query().Get("aud"), 0)))
+		fmt.Fprint(w, segmentsForClient(video.VODPlaylist(dur, clean, st.ModTime(), st.Size(), hlsHeight(r), atoiDefault(r.URL.Query().Get("aud"), 0)), r))
 		return
 	}
 
@@ -493,7 +495,7 @@ func (h *Handler) streamTVHLS(w http.ResponseWriter, r *http.Request) {
 	var probe video.ProbeResult
 	_ = json.Unmarshal([]byte(src.streamJSON), &probe)
 	aud := atoiDefault(r.URL.Query().Get("aud"), 0)
-	segPath, err := video.EnsureSegment(r.Context(), h.tvHLSCacheRoot(), clean, st.ModTime(), st.Size(), hlsMaxHeight, index, dur, audioChannels(&probe, aud), aud)
+	segPath, err := video.EnsureSegment(r.Context(), h.tvHLSCacheRoot(), clean, st.ModTime(), st.Size(), hlsHeight(r), index, dur, audioChannels(&probe, aud), aud)
 	if err != nil {
 		if r.Context().Err() != nil {
 			return // client gave up while the segment built

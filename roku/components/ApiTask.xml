@@ -2,10 +2,13 @@
 <!-- One request to the server, off the render thread. Set request, then control = "run". -->
 <component name="ApiTask" extends="Task">
   <interface>
-    <!-- { url, body (optional: sent as a JSON POST) } plus anything the asker wants back -->
+    <!-- { url } plus, when wanted: body, sent as a JSON POST; form, sent as a form POST; captions: true, for a
+         WebVTT file, which the server may take a minute to make; and anything the asker wants back -->
     <field id="request" type="assocarray" />
-    <!-- { request, code, reason, hespera (the server's version, "" when it isn't one), data } -->
+    <!-- { request, code, reason, hespera (the server's version, "" when it isn't one), data, cues } -->
     <field id="response" type="assocarray" alwaysNotify="true" />
   </interface>
   <script type="text/brightscript" uri="ApiTask.brs" />
+  <script type="text/brightscript" uri="pkg:/source/logic.brs" />
+  <script type="text/brightscript" uri="pkg:/source/video.brs" />
 </component>

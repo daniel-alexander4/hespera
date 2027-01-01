@@ -10,6 +10,10 @@ sub init()
     ' The home page's and the music page's last answers: other pages show parts of them.
     m.front = invalid
     m.music = invalid
+    m.tv = invalid
+    m.tvLibrary = ""
+    ' The page being loaded again in place, with what changed on it.
+    m.fresh = invalid
     ' The library picked on the music page; "" for the first one.
     m.library = ""
     m.reports = []
@@ -53,19 +57,21 @@ end sub
 
 ' --- Requests ---
 
-sub ask(path as string, kind as string, note as dynamic)
+sub ask(path as string, kind as string, note as dynamic, form = invalid as dynamic)
     m.waitId = m.waitId + 1
+    m.fresh = invalid
     m.loading.visible = true
     m.top.findNode("run").control = "start"
     m.wait = CreateObject("roSGNode", "ApiTask")
     m.wait.observeField("response", "onAnswer")
-    m.wait.request = { url: m.top.server + path, kind: kind, note: note, id: m.waitId }
+    m.wait.request = { url: m.top.server + path, kind: kind, note: note, id: m.waitId, path: path, form: form }
     m.wait.control = "run"
 end sub
 
 sub stopWaiting()
     m.waitId = m.waitId + 1
     m.wait = invalid
+    m.fresh = invalid
     m.loading.visible = false
     m.top.findNode("run").control = "stop"
 end sub
@@ -73,6 +79,7 @@ end sub
 sub onAnswer(event as object)
     answer = event.getData()
     if answer.request.id <> m.waitId then return
+    fresh = m.fresh
     stopWaiting()
     kind = answer.request.kind
     note = answer.request.note
@@ -89,6 +96,13 @@ sub onAnswer(event as object)
     end if
 
     data = answer.data
+    if fresh <> invalid
+        if data = invalid then return
+        fresh.stale = false
+        keep(kind, data)
+        fresh.callFunc("renew", pageFor(kind, data, note))
+        return
+    end if
     if data = invalid
         if kind = "home"
             if answer.code = 200
@@ -103,10 +117,26 @@ sub onAnswer(event as object)
         return
     end if
 
-    if kind = "home"
-        m.front = data
-        clearPages()
-        show(HomePage(data, m.version))
+    keep(kind, data)
+    page = pageFor(kind, data, note)
+    if page <> invalid
+        if kind = "home" then clearPages()
+        if note = "again" then pop(true)
+        view = show(page, kind)
+        view.addFields({ source: { path: answer.request.path, kind: kind, note: note }, stale: false })
+    else if kind = "watch"
+        watch(data, note)
+    else if kind = "marked"
+        markStale()
+        renewTop()
+    else if kind = "status"
+        tell(data.title, data.text)
+    else if kind = "tvlisting"
+        pop(true)
+        view = show(TvPage(m.tv, "shows", data), "tv")
+        view.addFields({ listing: note })
+        view.extent = { page: 1, pages: data.totalPages }
+        view.observeField("wantPage", "onWantPage")
     else if kind = "music"
         m.music = data
         if note = "again" then pop()
@@ -119,9 +149,14 @@ sub onAnswer(event as object)
         view.observeField("wantPage", "onWantPage")
     else if kind = "page"
         note.view.extent = { page: data.page, pages: data.totalPages }
-        shape = "artist"
-        if note.showing = "albums" then shape = "album"
-        note.view.more = { cards: ServerCards(data.cards, shape, 160) }
+        if note.showing = "shows"
+            cards = OpenCards(data.cards, 160)
+        else
+            shape = "artist"
+            if note.showing = "albums" then shape = "album"
+            cards = ServerCards(data.cards, shape, 160)
+        end if
+        note.view.more = { cards: cards }
     else if kind = "artist"
         show(ArtistPage(data))
     else if kind = "album"
@@ -132,6 +167,67 @@ sub onAnswer(event as object)
     else if kind = "queue"
         playQueue(data.tracks, note)
     end if
+end sub
+
+' The pages that are one answer from the server, and can be loaded again in
+' place when watching something has changed them.
+function pageFor(kind as string, data as object, note as dynamic) as dynamic
+    if kind = "home" then return HomePage(data, m.version)
+    if kind = "tv" then return TvPage(data, "recent")
+    if kind = "show" then return ShowPage(data)
+    if kind = "season" then return SeasonPage(data, note.ToInt())
+    return invalid
+end function
+
+sub keep(kind as string, data as object)
+    if kind = "home" then m.front = data
+    if kind = "tv" then m.tv = data
+end sub
+
+sub markStale()
+    for each view in m.stack
+        if view.source <> invalid then view.stale = true
+    end for
+end sub
+
+sub renewTop()
+    view = topPage()
+    if view.stale <> true then return
+    ask(view.source.path, view.source.kind, view.source.note)
+    m.fresh = view
+end sub
+
+' --- Watching ---
+
+sub watch(info as object, note as object)
+    ' One thing plays at a time: the music stops first.
+    m.player.command = "stop"
+    data = { info: info, begin: note.begin, server: m.top.server, options: m.top.options }
+    if onVideo()
+        topPage().data = data
+        return
+    end if
+    view = CreateObject("roSGNode", "VideoView")
+    view.observeField("post", "onPost")
+    view.observeField("option", "onOption")
+    view.data = data
+    push(view)
+end sub
+
+function onVideo() as boolean
+    return m.stack.Count() > 0 and topPage().subtype() = "VideoView"
+end function
+
+sub onPost(event as object)
+    send(event.getData())
+end sub
+
+sub onOption(event as object)
+    option = event.getData()
+    options = m.top.options
+    options[option.name] = option.value
+    m.top.options = options
+    m.top.saveOption = option
 end sub
 
 sub askHome()
@@ -157,10 +253,18 @@ sub onWantPage(event as object)
     end if
     view = event.getRoSGNode()
     note = { view: view, showing: view.listing.showing }
-    ask(listPath(note.showing) + "page=" + event.getData().ToStr() + libraryParam("&"), "page", note)
+    chosen = libraryParam("&")
+    if note.showing = "shows" then chosen = tvLibraryParam("&")
+    ask(listPath(note.showing) + "page=" + event.getData().ToStr() + chosen, "page", note)
 end sub
 
+function tvLibraryParam(separator as string) as string
+    if m.tvLibrary = "" then return ""
+    return separator + "library=" + m.tvLibrary
+end function
+
 function listPath(showing as string) as string
+    if showing = "shows" then return "/tv?grid=1&"
     if showing = "albums" then return "/music/albums?"
     return "/music?grid=1&"
 end function
@@ -185,10 +289,38 @@ sub act(action as string)
         ask("/music/artist/" + parts[1], "artist", "")
     else if kind = "album"
         ask("/music/album/" + parts[1], "album", "")
+    else if kind = "tv"
+        toHome()
+        ask("/tv" + tvLibraryParam("?"), "tv", "")
+    else if kind = "tvlibrary"
+        m.tvLibrary = parts[1]
+        if m.tvLibrary = "0" then m.tvLibrary = ""
+        ask("/tv" + tvLibraryParam("?"), "tv", "again")
+    else if kind = "tvtab"
+        if parts[1] = "recent"
+            ask("/tv" + tvLibraryParam("?"), "tv", "again")
+        else
+            ask(listPath("shows") + "page=1" + tvLibraryParam("&"), "tvlisting", { showing: "shows" })
+        end if
+    else if kind = "show"
+        ask("/tv/series/" + parts[1], "show", "")
+    else if kind = "season"
+        ' Text, like every other page's note: a Roku stops on comparing the two.
+        file = ""
+        if parts.Count() > 3 then file = parts[3]
+        ask("/tv/season/?series=" + parts[2] + "&season=" + parts[1], "season", file)
+    else if kind = "watch"
+        ask("/tv/player?file=" + parts[1], "watch", { begin: parts.Count() > 2 })
+    else if kind = "mark"
+        form = "watched=" + parts[1] + "&season=" + parts[3] + "&series=" + parts[4]
+        if parts[2] <> "0" then form = form + "&file=" + parts[2]
+        ask("/tv/mark-watched", "marked", "", form)
+    else if kind = "status"
+        ask("/tv/status?series=" + parts[1], "status", "")
+    else if kind = "elsewhere"
+        tell(Mid(action, 11), "This show isn't in your library.")
     else if kind = "music"
-        while m.stack.Count() > 1
-            pop()
-        end while
+        toHome()
         ask("/music" + libraryParam("?"), "music", "")
     else if kind = "library"
         m.library = parts[1]
@@ -206,9 +338,7 @@ sub act(action as string)
     else if kind = "menu"
         openMenu()
     else if kind = "section"
-        while m.stack.Count() > 1
-            pop()
-        end while
+        toHome()
         show(SectionPage(parts[1], m.front))
     else if kind = "settings"
         show(SettingsPage(m.top.server))
@@ -313,12 +443,25 @@ sub push(page as object)
     onNowPlaying()
 end sub
 
-sub pop()
+' passing: another page is about to cover the one this uncovers.
+sub pop(passing = false as boolean)
+    watched = onVideo()
+    if watched
+        topPage().callFunc("leave")
+        markStale()
+    end if
     m.pages.removeChild(m.stack.Pop())
     if m.stack.Count() = 0 then return
     lookAtTop()
     topPage().callFunc("takeFocus")
     onNowPlaying()
+    if not passing then renewTop()
+end sub
+
+sub toHome()
+    while m.stack.Count() > 1
+        pop(true)
+    end while
 end sub
 
 ' Only the top page shows, and what is under it when it leaves that in sight.
@@ -331,6 +474,7 @@ sub lookAtTop()
 end sub
 
 sub clearPages()
+    if onVideo() then topPage().callFunc("leave")
     m.stack = []
     m.pages.removeChildrenIndex(m.pages.getChildCount(), 0)
 end sub
@@ -358,8 +502,14 @@ sub onNowPlaying()
 end sub
 
 sub onListened(event as object)
+    send({ path: "/music/play-event", body: FormatJson(event.getData()) })
+end sub
+
+' Something the server should know, that nothing here waits for.
+sub send(what as object)
     task = CreateObject("roSGNode", "ApiTask")
-    task.request = { url: m.top.server + "/music/play-event", body: FormatJson(event.getData()) }
+    what.url = m.top.server + what.path
+    task.request = what
     task.control = "run"
     ' Held so it isn't dropped mid-send; a few back is long done.
     m.reports.Push(task)
@@ -436,7 +586,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
             closeMenu()
             return true
         end if
-        if m.wait <> invalid and m.stack.Count() > 0
+        if m.wait <> invalid and m.fresh = invalid and m.stack.Count() > 0
             stopWaiting()
             return true
         end if

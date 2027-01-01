@@ -184,6 +184,9 @@ sub choose(line as integer, item as integer, glide as boolean)
     end if
     slideTo(glide)
     paint(true)
+    name = ""
+    if m.lines[line].name <> invalid then name = m.lines[line].name
+    if m.top.at <> name then m.top.at = name
     if m.top.extent <> invalid and m.asked = m.top.extent.page and m.asked < m.top.extent.pages and line > m.lines.Count() - 5
         m.asked = m.asked + 1
         m.top.wantPage = m.asked
@@ -341,6 +344,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
     else if key = "OK"
         if m.line < 0 then return true
         action = m.lines[m.line].items[m.item].action
+        if slept and m.top.sleepAction <> "" then action = m.top.sleepAction
         if action = "engage"
             engage(not m.engaged)
         else if Left(action, 4) = "era:"
@@ -363,13 +367,37 @@ sub takeFocus(_unused = invalid as dynamic)
 end sub
 
 sub renew(page as object)
+    item = m.item
+    if m.line >= 0 and m.line < page.lines.Count() then item = SameButton(m.lines[m.line].items, m.item, page.lines[m.line].items)
     m.page = page
     m.lines = page.lines
     for each key in m.drawn.Keys()
         forget(key.ToInt())
     end for
+    m.clock = invalid
+    m.seek = invalid
+    m.named = {}
+    if m.line < 0
+        drawNear()
+        return
+    end if
+    ' What was selected may be gone: the nearest thing before it, else the first.
+    line = m.line
+    if line >= m.lines.Count() then line = m.lines.Count() - 1
+    while line > 0 and itemFrom(line, 0, 1) < 0
+        line = line - 1
+    end while
+    while line < m.lines.Count() - 1 and itemFrom(line, 0, 1) < 0
+        line = line + 1
+    end while
+    if item >= m.lines[line].items.Count() then item = m.lines[line].items.Count() - 1
+    if itemFrom(line, item, -1) >= 0 then item = itemFrom(line, item, -1) else item = itemFrom(line, 0, 1)
+    if item < 0 then return
     drawNear()
-    if m.line >= 0 then paint(true)
+    m.line = line
+    m.item = item
+    choose(line, item, false)
+    tellTime()
 end sub
 
 sub change(what as object)

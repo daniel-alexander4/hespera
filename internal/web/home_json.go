@@ -9,8 +9,9 @@ type homeCard struct {
 	Title    string `json:"title"`
 	Subtitle string `json:"subtitle"`
 	Art      string `json:"art"`
-	// Open is what the card leads to: "artist:12", "album:5", or only the
-	// section it belongs to (tv, movies, books, audiobooks).
+	// Open is what the card leads to: "artist:12", "album:5", "show:849",
+	// "season:2:849" (the season, then the show, then the episode file to land on
+	// when there is one), or only the section it belongs to (movies, books, audiobooks).
 	Open     string     `json:"open"`
 	Poster   bool       `json:"poster"` // a tall 2:3 picture, not a square one
 	Progress int        `json:"progress"`
@@ -68,7 +69,7 @@ func continueCard(c continueItem) homeCard {
 	if c.Kind == "movie" {
 		return homeCard{Title: c.Title, Subtitle: dotted(c.Year, "Resume"), Art: fmt.Sprintf("/art/movie/poster/%d", c.TMDBID), Open: "movies", Poster: true}
 	}
-	card := homeCard{Title: c.Title, Subtitle: c.Year, Open: "tv", Poster: true}
+	card := homeCard{Title: c.Title, Subtitle: c.Year, Open: openSeason(c.SeriesID, c.SeasonNumber, c.NextFileID), Poster: true}
 	if c.HasPoster {
 		card.Art = "/art/tv/poster/" + c.SeriesID
 	}
@@ -80,13 +81,13 @@ func continueCard(c continueItem) homeCard {
 		}
 		card.Subtitle = dotted(verb, fmt.Sprintf("S%dE%d", c.SeasonNumber, c.NextEpisode))
 	case c.NextAirs != "":
-		card.Subtitle = c.NextAirs
+		card.Subtitle, card.Open = c.NextAirs, "show:"+c.SeriesID
 	}
 	return card
 }
 
 func releasedCard(r releaseItem) homeCard {
-	open := "tv"
+	open := openSeason(r.SeriesID, r.Season, 0)
 	if r.Kind == "movie" {
 		open = "movies"
 	}
@@ -94,7 +95,7 @@ func releasedCard(r releaseItem) homeCard {
 }
 
 func showCard(s tvSeriesRow) homeCard {
-	c := homeCard{Title: s.Name, Subtitle: s.Year, Open: "tv", Poster: true, Pills: homePills(s.Pills)}
+	c := homeCard{Title: s.Name, Subtitle: s.Year, Open: "show:" + s.SeriesID, Poster: true, Pills: homePills(s.Pills)}
 	if s.PosterPath != "" {
 		c.Art = "/art/tv/poster/" + s.SeriesID
 	}

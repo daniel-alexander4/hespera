@@ -42,10 +42,30 @@ func withClientHint(u, key string) string {
 	return u + sep + "client=" + url.QueryEscape(key)
 }
 
+// hlsHeight is the tallest picture a conversion is made at for this request's
+// client. The playlist and the segments must both use it: it is part of the
+// segments' cache key.
+func hlsHeight(r *http.Request) int {
+	if n := streamRequestProfile(r).HLSMaxHeight; n > 0 {
+		return n
+	}
+	return hlsMaxHeight
+}
+
+// segmentsForClient puts the client onto each segment address of a playlist made
+// at the client's own height, or the segments would be made at the server's. Any
+// other client's playlist is unchanged.
+func segmentsForClient(playlist string, r *http.Request) string {
+	key, ok := playback.ClientKey(r.URL.Query().Get("client"))
+	if !ok || hlsHeight(r) == hlsMaxHeight {
+		return playlist
+	}
+	return strings.ReplaceAll(playlist, ".ts?", ".ts?client="+url.QueryEscape(key)+"&")
+}
+
 // streamRequestProfile is the profile a stream request plans for: the ?client=
 // hint the session put on its URL, else the request's User-Agent. Used by
-// remuxAudioPlan, the one stream-side consumer of a profile (burn-in and HLS
-// playlists/segments make no profile-dependent decision).
+// remuxAudioPlan and hlsHeight (burn-in makes no profile-dependent decision).
 func streamRequestProfile(r *http.Request) playback.ClientProfile {
 	profile, _ := playback.Profile(r.URL.Query().Get("client"), r.UserAgent())
 	return profile

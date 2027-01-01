@@ -30,7 +30,7 @@ func getMusic(t *testing.T, h *Handler, path string, header ...string) *httptest
 
 // The sample files under roku/test/data are what the Roku app's tests parse, so
 // a renamed or dropped field fails here first. Rewrite them with
-// UPDATE_ROKU_DATA=1 go test ./internal/web -run TestMusicJSONContract
+// UPDATE_ROKU_DATA=1 go test ./internal/web -run JSONContract
 func TestMusicJSONContract(t *testing.T) {
 	h, db := newTestHandler(t)
 	libID, artistID, albumID, trackID := seedMusicData(t, db)
@@ -53,7 +53,7 @@ func TestMusicJSONContract(t *testing.T) {
 	exec(`INSERT INTO libraries (id, name, type, root_path) VALUES (50, 'Films', 'movies', '/films')`)
 	exec(`INSERT INTO movie_files (library_id, abs_path, guessed_title, tmdb_id, match_status) VALUES (50, '/films/f.mkv', 'Film', 603, 'matched')`)
 
-	for name, path := range map[string]string{
+	checkRokuData(t, h, map[string]string{
 		"front":   "/",
 		"home":    "/music",
 		"artists": "/music?grid=1&page=1",
@@ -62,7 +62,14 @@ func TestMusicJSONContract(t *testing.T) {
 		"album":   "/music/album/1",
 		"queue":   "/music/queue?album=1",
 		"search":  "/search?q=test&limit=5",
-	} {
+	})
+}
+
+// checkRokuData compares each page's JSON with its sample file, or writes the
+// file under UPDATE_ROKU_DATA.
+func checkRokuData(t *testing.T, h *Handler, pages map[string]string) {
+	t.Helper()
+	for name, path := range pages {
 		rec := getMusic(t, h, path, "Accept", "application/json")
 		var got bytes.Buffer
 		if err := json.Indent(&got, bytes.TrimSpace(rec.Body.Bytes()), "", "  "); err != nil {
@@ -101,7 +108,8 @@ func TestMusicPagesStayHTMLForTheBrowser(t *testing.T) {
 	}
 	<-h.displayBootDone
 	seedMusicData(t, db)
-	for _, path := range []string{"/", "/music", "/music?grid=1&page=1", "/music/albums", "/music/artist/1", "/music/album/1"} {
+	seedRokuShow(t, db)
+	for _, path := range []string{"/", "/music", "/music?grid=1&page=1", "/music/albums", "/music/artist/1", "/music/album/1", "/tv", "/tv?grid=1&page=1", "/tv/series/849", "/tv/season/?series=849&season=1", "/tv/player?file=1"} {
 		for _, header := range [][]string{
 			{"X-Requested-With", "XMLHttpRequest"},
 			{"Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"},
@@ -132,6 +140,7 @@ func TestMusicJSONEmptyLists(t *testing.T) {
 		t.Errorf("the artists page with no music library: %s", body)
 	}
 	seedMusicData(t, db)
+	check("no TV library", "/tv", "/tv?grid=1&page=1")
 	check("nothing played, no playlists, no compilations", "/", "/music", "/music/artist/1")
 }
 
