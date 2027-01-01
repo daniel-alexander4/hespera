@@ -35,6 +35,7 @@ sub startTrack(index as integer, soon = false as boolean)
     m.last = 0
     m.top.position = 0
     m.top.duration = 0
+    Took(m.steps, "clock")
     if index < 0 or index >= m.tracks.Count()
         finish()
         return
@@ -117,7 +118,13 @@ sub onPosition()
     now = m.audio.position
     ' Only time that passed is listening; a seek is a jump.
     stepped = now - m.last
-    if stepped > 0 and stepped <= 3 then m.heard = m.heard + stepped
+    if stepped > 0 and stepped <= 3
+        m.heard = m.heard + stepped
+        ' Told to play while it plays, the TV's sound node says nothing (after
+        ' Next), nor about a length equal to the last song's.
+        if m.top.status = "buffering" then m.top.status = "playing"
+        if m.top.duration <= 0 then m.top.duration = m.audio.duration
+    end if
     m.last = now
     m.top.position = now
     if m.heard >= 2 then m.failures = 0

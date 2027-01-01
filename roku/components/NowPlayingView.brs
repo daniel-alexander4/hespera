@@ -79,10 +79,12 @@ sub onStatus()
     icon = "pause"
     if status = "paused" or status = "stopped" then icon = "play"
     m.controls.callFunc("change", { name: "toggle", icon: icon })
-    wake()
+    ' One song following another leaves them hidden.
+    if icon = "play" or not m.controls.asleep then wake()
 end sub
 
 sub onTime()
+    if m.controls.asleep then return
     player = m.top.player
     text = FormatTime(player.position)
     part = 0
@@ -105,21 +107,24 @@ end sub
 sub wake()
     if m.controls.asleep
         m.controls.asleep = false
-        slide(720, 569, 0, 1)
+        onTime()
+        slide(569, 1)
     end if
     m.idle.control = "stop"
     m.idle.control = "start"
 end sub
 
 sub doze()
-    if m.controls.asleep or m.panel <> invalid or m.top.player.status <> "playing" then return
+    status = m.top.player.status
+    if m.controls.asleep or m.panel <> invalid or status = "paused" or status = "stopped" then return
     m.controls.asleep = true
-    slide(569, 720, 1, 0)
+    slide(720, 0)
 end sub
 
-sub slide(a as integer, b as integer, c as float, d as float)
-    m.top.findNode("bars").keyValue = [[0, a], [0, b]]
-    m.top.findNode("fade").keyValue = [c, d]
+sub slide(y as integer, seen as float)
+    m.top.findNode("slide").control = "stop"
+    m.top.findNode("bars").keyValue = [m.top.findNode("bar").translation, [0, y]]
+    m.top.findNode("fade").keyValue = [m.controls.opacity, seen]
     m.top.findNode("slide").control = "start"
 end sub
 

@@ -81,6 +81,23 @@ test('skipping through songs opens only the one it stops on', () => {
   for (const n of ['onState', 'onPosition', 'onDuration']) assert.match(body(player, n), /m\.settling\b/, n + ' would report the song before as this one');
 });
 
+test('the buttons leave while a song or a show plays', () => {
+  const music = component('NowPlayingView');
+  const video = component('VideoView');
+  // The TV does not always say "playing": hiding may only wait for what is surely not playing.
+  assert.doesNotMatch(body(music, 'doze'), /"playing"|"buffering"/);
+  assert.match(body(music, 'doze'), /status = "paused" or status = "stopped"/);
+  assert.doesNotMatch(body(video, 'doze'), /m\.status/);
+  assert.match(body(video, 'doze'), /m\.paused/);
+  // The next song, or the end of a wait, must not bring them back.
+  assert.match(body(music, 'onStatus'), /if icon = "play" or not m\.controls\.asleep then wake\(\)/);
+  assert.match(body(video, 'onState'), /if state <> "playing" or not m\.controls\.asleep then wake\(\)/);
+  before(body(component('Player'), 'onPosition'), 'stepped <= 3', 'm.top.status = "playing"', 'the last song\'s place would count');
+  // Hidden, they are not redrawn every second; back, they show the time at once.
+  before(body(music, 'wake'), 'asleep = false', 'onTime()', 'the old time would show');
+  before(body(video, 'wake'), 'asleep = false', 'showTime(m.shown)', 'the old time would show');
+});
+
 test('reports share one thread, and none is lost before it listens', () => {
   const main = component('MainScene');
   assert.doesNotMatch(body(main, 'send'), /CreateObject/);

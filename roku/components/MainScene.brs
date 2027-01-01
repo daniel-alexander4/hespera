@@ -21,6 +21,7 @@ sub init()
     m.reporter = m.top.findNode("reporter")
     m.reporter.observeField("ready", "onReporter")
     m.reporter.control = "run"
+    m.top.findNode("soon").observeField("fire", "openPlayer")
     ' The one request being waited for; an answer to any other is dropped.
     m.wait = invalid
     m.waitId = 0
@@ -381,15 +382,24 @@ sub playQueue(tracks as object, note as object)
         return
     end if
     if note.shuffle then tracks = Shuffled(tracks)
+    Took(m.steps, "songs")
     m.player.play = { tracks: tracks, index: IndexOfTrack(tracks, note.start) }
-    openPlayer()
+    Took(m.steps, "player")
+    ' Its page is the next piece of work, not more of this one: together they
+    ' were 2 seconds on a real TV, which stops the app at 3.
+    m.top.findNode("soon").control = "start"
 end sub
 
 sub openPlayer()
     if m.player.track = invalid or onPlayerPage() then return
+    m.steps = StartSteps("player page")
     page = CreateObject("roSGNode", "NowPlayingView")
+    Took(m.steps, "made")
     page.player = m.player
+    Took(m.steps, "filled")
     push(page)
+    Took(m.steps, "shown")
+    EndSteps(m.steps)
 end sub
 
 ' The menu slides in from the left on every page but the player.

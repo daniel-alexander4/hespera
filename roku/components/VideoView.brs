@@ -71,6 +71,7 @@ sub onData()
     m.autoDone = {}
     m.stalls = 0
     m.status = ""
+    m.shown = 0
     look = CaptionLook(m.info.captions)
     m.look = look
     m.top.findNode("captionBack").color = look.back
@@ -177,7 +178,8 @@ sub onState(event as object)
     else
         if state = "playing" then setTrack()
         showToggle()
-        wake()
+        ' Coming back from a wait leaves them hidden.
+        if state <> "playing" or not m.controls.asleep then wake()
     end if
 end sub
 
@@ -583,6 +585,8 @@ sub drawControls()
 end sub
 
 sub showTime(position as float)
+    m.shown = position
+    if m.controls.asleep then return
     duration = length()
     part = 0
     if duration > 0 then part = position / duration
@@ -622,6 +626,7 @@ sub wake()
     if m.panel <> invalid and m.showing <> "tracks" then return
     if m.controls.asleep
         m.controls.asleep = false
+        showTime(m.shown)
         m.top.findNode("skip").visible = false
         fadeTo(1)
         if m.words <> "" then placeWords()
@@ -631,7 +636,7 @@ sub wake()
 end sub
 
 sub doze()
-    if m.controls.asleep or m.panel <> invalid or m.paused or m.scan <> invalid or not m.playing or m.status <> "playing" then return
+    if m.controls.asleep or m.panel <> invalid or m.paused or m.scan <> invalid or not m.playing then return
     m.controls.asleep = true
     m.top.findNode("skip").visible = m.segment >= 0
     fadeTo(0)

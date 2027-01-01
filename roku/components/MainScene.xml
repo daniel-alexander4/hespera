@@ -33,5 +33,6 @@
     </Animation>
     <Player id="player" />
     <Reporter id="reporter" />
+    <Timer id="soon" duration="0.05" />
   </children>
 </component>
