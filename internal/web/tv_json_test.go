@@ -7,6 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os/exec"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -131,6 +134,43 @@ func TestRokuConversionHeight(t *testing.T) {
 	got := segmentsForClient(list, req("?client=roku"))
 	if strings.Count(got, ".ts?client=roku&aud=2&v=abc") != 2 {
 		t.Errorf("segments don't name the client:\n%s", got)
+	}
+}
+
+// The same, as the TV meets it: the first segment of each playlist, converted
+// and measured.
+func TestRokuSegmentsAreMadeAt720(t *testing.T) {
+	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(tool + " not installed")
+		}
+	}
+	h, db := newTestHandler(t)
+	seedRokuShow(t, db)
+	clip := filepath.Join(h.cfg.MediaRoot, "e1.mkv")
+	if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=1920x1080:r=5:d=1", "-c:v", "libx264", "-preset", "ultrafast", clip).CombinedOutput(); err != nil {
+		t.Skipf("can't make a clip: %v %s", err, out)
+	}
+	if _, err := db.Exec(`UPDATE tv_series_files SET abs_path = ?, stream_info_json = ? WHERE id = 1`, clip,
+		`{"format":{"duration":"1"},"streams":[{"codec_type":"video","codec_name":"h264","width":1920,"height":1080}]}`); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) []byte {
+		rec := httptest.NewRecorder()
+		h.Router().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != 200 {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+		return rec.Body.Bytes()
+	}
+	for q, want := range map[string]string{"": "1080", "?client=roku": "720"} {
+		segment := regexp.MustCompile(`(?m)^seg\S+`).Find(get("/stream/tv-hls/1/index.m3u8" + q))
+		made := exec.Command("ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=height", "-of", "csv=p=0", "-")
+		made.Stdin = strings.NewReader(string(get("/stream/tv-hls/1/" + string(segment))))
+		out, err := made.Output()
+		if got := strings.Trim(strings.TrimSpace(strings.Split(string(out), "\n")[0]), ","); err != nil || got != want {
+			t.Errorf("%q: a segment %s lines tall (%v), want %s", q, got, err, want)
+		}
 	}
 }
 
