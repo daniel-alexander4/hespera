@@ -537,16 +537,7 @@ func (h *Handler) movieArt(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	f, err := os.Open(clean)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	defer f.Close()
-	w.Header().Set("Content-Type", artMIMEFromExt(clean))
-	w.Header().Set("X-Content-Type-Options", "nosniff") // manual uploads serve user bytes
-	w.Header().Set("Cache-Control", "no-cache")
-	_, _ = io.Copy(w, f)
+	h.serveArtFile(w, r, clean)
 }
 
 // moviesMatch enqueues a movie_match job for a library. Mirrors tvMatch.

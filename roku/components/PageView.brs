@@ -4,6 +4,7 @@ sub init()
     m.hold.observeField("fire", "onHold")
     m.tick = m.top.findNode("tick")
     m.tick.observeField("fire", "tellTime")
+    m.top.observeField("visible", "onSeen")
     m.lines = []
     ' What is on the screen, by line number: { node, inner, offset, spots }.
     m.drawn = {}
@@ -72,8 +73,30 @@ sub onData()
         return
     end if
     choose(line, item, false)
+    onSeen()
+end sub
+
+' Only a clock that is in sight runs.
+sub onSeen()
+    m.tick.control = "stop"
+    if not m.top.visible or m.clock = invalid then return
     tellTime()
     m.tick.control = "start"
+end sub
+
+sub onParked()
+    if m.top.parked
+        for each key in m.drawn.Keys()
+            forget(key.ToInt())
+        end for
+        m.clock = invalid
+        m.seek = invalid
+        m.named = {}
+    else
+        drawNear()
+        if m.line >= 0 then choose(m.line, m.item, false)
+        onSeen()
+    end if
 end sub
 
 sub onMore()
@@ -98,6 +121,7 @@ function numberText(i as integer) as string
 end function
 
 sub drawNear()
+    if m.top.parked then return
     for i = 0 to m.lines.Count() - 1
         line = m.lines[i]
         tall = line.h
@@ -198,6 +222,7 @@ sub slideTo(glide as boolean)
     line = m.lines[m.line]
     if line.scrolls <> true then return
     d = m.drawn[numberText(m.line)]
+    if d = invalid then return
     x = 31
     for i = 0 to m.item - 1
         x = x + line.items[i].w + line.gap
@@ -332,10 +357,14 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return false
     end if
     slept = m.top.asleep
+    m.steps = StartSteps("key " + key)
     m.top.touched = true
+    Took(m.steps, "waking")
     if arrow
         if slept or m.line < 0 then return true
         act(key, false)
+        Took(m.steps, "moving")
+        EndSteps(m.steps)
         ' The page may have gone, or handed the keys on.
         m.held = key
         m.hold.duration = 0.45
@@ -352,6 +381,8 @@ function onKeyEvent(key as string, press as boolean) as boolean
         else
             m.top.action = action
         end if
+        Took(m.steps, action)
+        EndSteps(m.steps)
         return true
     else if key = "back" and m.engaged
         engage(false)
@@ -397,7 +428,19 @@ sub renew(page as object)
     m.line = line
     m.item = item
     choose(line, item, false)
-    tellTime()
+    onSeen()
+end sub
+
+sub remark(what as object)
+    for i = 0 to what.rows.Count() - 1
+        line = what.first + i
+        m.lines[line].items = [what.rows[i]]
+        if m.drawn[numberText(line)] <> invalid
+            forget(line)
+            drawLine(line)
+            if line = m.line then paint(true)
+        end if
+    end for
 end sub
 
 sub change(what as object)

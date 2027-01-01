@@ -508,17 +508,37 @@ function QueuePage(tracks as object, index as integer) as object
         Merge(SmallButton("", "x", "back"), { x: 1204, w: 53, h: 32 })
     ], 32, 17)
     for i = 0 to tracks.Count() - 1
-        t = tracks[i]
-        text = t.title
-        if t.artist <> "" then text = t.artist + " - " + t.title
-        mark = ""
-        if i < index then mark = "check"
-        if i = index then mark = "play"
-        row = { kind: "queued", x: 739, w: 518, h: 39, text: text, icon: mark, stripe: i mod 2 = 0, action: "jump:" + i.ToStr() }
-        if i = index then row.start = true
-        AddLine(page, [row], 39, 0)
+        AddLine(page, [QueueRow(tracks[i], i, index)], 39, 0)
     end for
     return page
+end function
+
+' Song i of the queue while the one at index plays. Its line is i + 1: the
+' heading is the first.
+function QueueRow(t as object, i as integer, index as integer) as object
+    text = t.title
+    if t.artist <> "" then text = t.artist + " - " + t.title
+    mark = ""
+    if i < index then mark = "check"
+    if i = index then mark = "play"
+    row = { kind: "queued", x: 739, w: 518, h: 39, text: text, icon: mark, stripe: i mod 2 = 0, action: "jump:" + i.ToStr() }
+    if i = index then row.start = true
+    return row
+end function
+
+' The rows whose mark changes when the song goes from one place to another.
+function QueueChange(tracks as object, was as integer, index as integer) as object
+    first = was
+    last = index
+    if index < was
+        first = index
+        last = was
+    end if
+    rows = []
+    for i = first to last
+        rows.Push(QueueRow(tracks[i], i, index))
+    end for
+    return { first: first + 1, rows: rows }
 end function
 
 ' --- The years slider: a window of years over a tape ---

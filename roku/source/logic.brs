@@ -46,6 +46,25 @@ function FormatTime(seconds as float) as string
     return minutes.ToStr() + ":" + rest
 end function
 
+' What to print about work that took this long, "" when it was quick enough.
+function SlowLine(what as string, parts as object, ms as integer) as string
+    if ms < 250 then return ""
+    return "hespera: slow, " + what + " took " + ms.ToStr() + " ms: " + parts.Join(", ")
+end function
+
+' The server's pictures are asked for in a TV's size. An older server sends the
+' full one. Some pictures live elsewhere: a film or an artist that isn't in the
+' library.
+function ArtUrl(art as string, server as string) as string
+    if Left(art, 5) = "/art/"
+        mark = "?"
+        if Instr(1, art, "?") > 0 then mark = "&"
+        art = art + mark + "size=tv"
+    end if
+    if Left(art, 1) = "/" then return server + art
+    return art
+end function
+
 ' The server drops a play under 15 seconds, so it isn't sent.
 function ShouldReport(playedMs as integer, completed as boolean) as boolean
     return completed or playedMs >= 15000

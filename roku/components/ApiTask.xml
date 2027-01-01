@@ -9,6 +9,7 @@
     <field id="response" type="assocarray" alwaysNotify="true" />
   </interface>
   <script type="text/brightscript" uri="ApiTask.brs" />
+  <script type="text/brightscript" uri="pkg:/source/http.brs" />
   <script type="text/brightscript" uri="pkg:/source/logic.brs" />
   <script type="text/brightscript" uri="pkg:/source/video.brs" />
 </component>

@@ -11,8 +11,6 @@
     <field id="seekBy" type="integer" alwaysNotify="true" onChange="onSeekBy" />
     <!-- in: the song in the queue to go to -->
     <field id="jump" type="integer" alwaysNotify="true" onChange="onJump" />
-    <!-- out: the queue -->
-    <field id="tracks" type="array" />
     <!-- out: a finished listen to report: { track_id, played_ms, completed, source } -->
     <field id="listened" type="assocarray" alwaysNotify="true" />
     <field id="track" type="assocarray" />
@@ -26,7 +24,9 @@
   </interface>
   <script type="text/brightscript" uri="Player.brs" />
   <script type="text/brightscript" uri="pkg:/source/logic.brs" />
+  <script type="text/brightscript" uri="pkg:/source/steps.brs" />
   <children>
     <Audio id="audio" notificationInterval="1" />
+    <Timer id="settle" duration="0.3" />
   </children>
 </component>

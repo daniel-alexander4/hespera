@@ -193,6 +193,9 @@ they only parse filenames/tags and probe streams. Matchers
 
 ### Derived artifacts
 - Album/artist art under `DataDir/thumbs/music`, referenced by `art_path`.
+  The small copies the Roku app is sent (`?size=tv`, every `/art/` picture) are
+  under `DataDir/cache/tv-art`: made on demand, keyed by the original's path,
+  date and size, capped at 512 MB, and safe to delete.
   - Embedded art filename: `sha1("lib=<id> artist=<id> album=<id>")`.
   - Cover Art Archive filename: `sha1("caa-" + releaseGroupID)`.
   - Manual upload (`POST /music/album/art`): **album-id-keyed**, survives rescan.

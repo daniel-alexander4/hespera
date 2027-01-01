@@ -16,7 +16,11 @@ sub init()
     m.fresh = invalid
     ' The library picked on the music page; "" for the first one.
     m.library = ""
+    ' What the reporter isn't ready for yet.
     m.reports = []
+    m.reporter = m.top.findNode("reporter")
+    m.reporter.observeField("ready", "onReporter")
+    m.reporter.control = "run"
     ' The one request being waited for; an answer to any other is dropped.
     m.wait = invalid
     m.waitId = 0
@@ -82,6 +86,13 @@ sub onAnswer(event as object)
     fresh = m.fresh
     stopWaiting()
     kind = answer.request.kind
+    m.steps = StartSteps("opening " + kind)
+    take(answer, kind, fresh)
+    Took(m.steps, "all")
+    EndSteps(m.steps)
+end sub
+
+sub take(answer as object, kind as string, fresh as dynamic)
     note = answer.request.note
 
     if kind = "health"
@@ -459,9 +470,18 @@ sub pop(passing = false as boolean)
 end sub
 
 sub toHome()
+    if m.stack.Count() < 2 then return
+    ' All at once: uncovering each page on the way would draw it for nothing.
+    if onVideo()
+        topPage().callFunc("leave")
+        markStale()
+    end if
     while m.stack.Count() > 1
-        pop(true)
+        m.pages.removeChild(m.stack.Pop())
     end while
+    lookAtTop()
+    topPage().callFunc("takeFocus")
+    onNowPlaying()
 end sub
 
 ' Only the top page shows, and what is under it when it leaves that in sight.
@@ -469,6 +489,11 @@ sub lookAtTop()
     seen = true
     for i = m.stack.Count() - 1 to 0 step -1
         m.stack[i].visible = seen
+        ' The page under the top one keeps its pictures, for a quick Back.
+        if m.stack[i].subtype() = "PageView"
+            park = not seen and i < m.stack.Count() - 2
+            if m.stack[i].parked <> park then m.stack[i].parked = park
+        end if
         if not m.stack[i].over then seen = false
     end for
 end sub
@@ -507,13 +532,15 @@ end sub
 
 ' Something the server should know, that nothing here waits for.
 sub send(what as object)
-    task = CreateObject("roSGNode", "ApiTask")
     what.url = m.top.server + what.path
-    task.request = what
-    task.control = "run"
-    ' Held so it isn't dropped mid-send; a few back is long done.
-    m.reports.Push(task)
-    if m.reports.Count() > 4 then m.reports.Shift()
+    if m.reporter.ready then m.reporter.post = what else m.reports.Push(what)
+end sub
+
+sub onReporter()
+    for each what in m.reports
+        m.reporter.post = what
+    end for
+    m.reports = []
 end sub
 
 ' --- Dialogs ---

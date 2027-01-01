@@ -8,19 +8,29 @@ sub init()
     m.heard = 0
     m.last = 0
     m.playing = false
+    ' A song picked with Next or Previous that isn't asked for yet.
+    m.settling = false
+    m.settle = m.top.findNode("settle")
+    m.settle.observeField("fire", "onSettled")
 end sub
 
 sub onPlay()
     report(false)
-    m.tracks = m.top.play.tracks
+    ' Read once: each read of a field copies the whole queue.
+    play = m.top.play
+    m.tracks = play.tracks
     m.top.count = m.tracks.Count()
-    m.top.tracks = m.tracks
     m.failures = 0
     m.top.notice = ""
-    startTrack(m.top.play.index)
+    startTrack(play.index)
 end sub
 
-sub startTrack(index as integer)
+' soon: the song shows at once and is asked for a moment later, so that pressing
+' Next five times opens one song, not five.
+sub startTrack(index as integer, soon = false as boolean)
+    m.steps = StartSteps("song change")
+    m.settle.control = "stop"
+    m.settling = false
     m.heard = 0
     m.last = 0
     m.top.position = 0
@@ -29,29 +39,54 @@ sub startTrack(index as integer)
         finish()
         return
     end if
-    track = m.tracks[index]
+    m.playing = true
+    m.top.index = index
+    Took(m.steps, "place")
+    m.top.track = m.tracks[index]
+    Took(m.steps, "page")
+    m.top.status = "buffering"
+    if soon
+        m.settling = true
+        m.settle.control = "start"
+    else
+        openTrack()
+    end if
+    Took(m.steps, "sound")
+    EndSteps(m.steps)
+end sub
+
+sub onSettled()
+    if not m.settling then return
+    m.settling = false
+    m.steps = StartSteps("opening a song")
+    openTrack()
+    Took(m.steps, "sound")
+    EndSteps(m.steps)
+end sub
+
+sub openTrack()
+    track = m.tracks[m.top.index]
     content = CreateObject("roSGNode", "ContentNode")
     content.url = m.top.server + "/stream/track/" + track.id.ToStr()
     content.title = track.title
     format = StreamFormat(track.mime)
     if format <> "" then content.streamFormat = format
-    m.playing = true
-    m.top.index = index
-    m.top.track = track
-    m.top.status = "buffering"
     m.audio.content = content
     m.audio.control = "play"
 end sub
 
 ' The end of the queue, or a stop. The last song stays on show.
 sub finish()
+    m.settle.control = "stop"
+    m.settling = false
     m.playing = false
     m.audio.control = "stop"
     m.top.status = "stopped"
 end sub
 
 sub onState(event as object)
-    if not m.playing then return
+    ' While a pick settles the song before it is still heard, and says nothing.
+    if not m.playing or m.settling then return
     state = event.getData()
     if state = "finished"
         report(true)
@@ -78,7 +113,7 @@ sub failed()
 end sub
 
 sub onPosition()
-    if not m.playing then return
+    if not m.playing or m.settling then return
     now = m.audio.position
     ' Only time that passed is listening; a seek is a jump.
     stepped = now - m.last
@@ -89,6 +124,7 @@ sub onPosition()
 end sub
 
 sub onDuration()
+    if m.settling then return
     m.top.duration = m.audio.duration
 end sub
 
@@ -109,6 +145,8 @@ sub onCommand()
             m.failures = 0
             m.top.notice = ""
             startTrack(m.top.index)
+        else if m.settling
+            finish()
         else if m.top.status = "paused"
             m.audio.control = "resume"
         else
@@ -116,13 +154,13 @@ sub onCommand()
         end if
     else if command = "next"
         report(false)
-        if m.top.index + 1 < m.tracks.Count() then startTrack(m.top.index + 1)
+        if m.top.index + 1 < m.tracks.Count() then startTrack(m.top.index + 1, true)
     else if command = "prev"
         if m.top.position > 5 or m.top.index = 0
             seekTo(0)
         else
             report(false)
-            startTrack(m.top.index - 1)
+            startTrack(m.top.index - 1, true)
         end if
     else if command = "stop"
         report(false)

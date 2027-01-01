@@ -14,6 +14,7 @@
   <script type="text/brightscript" uri="pkg:/source/pages.brs" />
   <script type="text/brightscript" uri="pkg:/source/tvpages.brs" />
   <script type="text/brightscript" uri="pkg:/source/draw.brs" />
+  <script type="text/brightscript" uri="pkg:/source/steps.brs" />
   <children>
     <Poster width="1280" height="720" uri="pkg:/images/bg.png" />
     <Group id="pages" />
@@ -31,5 +32,6 @@
       <FloatFieldInterpolator key="[0,1]" keyValue="[60,1240]" fieldToInterp="loading.width" />
     </Animation>
     <Player id="player" />
+    <Reporter id="reporter" />
   </children>
 </component>

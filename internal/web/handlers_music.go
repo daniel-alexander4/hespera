@@ -2247,21 +2247,11 @@ func (h *Handler) albumArt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	f, err := os.Open(clean)
-	if err != nil {
+	if _, err := os.Stat(clean); err != nil {
 		h.serveStaticImageFallback(w, r, "missing.album.webp", "image/webp")
 		return
 	}
-	defer f.Close()
-
-	ct := artMIMEFromExt(clean)
-	w.Header().Set("Content-Type", ct)
-	// Manually-uploaded art is user-controlled bytes; prevent any content-type
-	// sniffing (e.g. a PNG/JS polyglot) from being interpreted as anything but
-	// the declared image type.
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "no-cache")
-	_, _ = io.Copy(w, f)
+	h.serveArtFile(w, r, clean)
 }
 
 func (h *Handler) artistArt(w http.ResponseWriter, r *http.Request) {
@@ -2296,18 +2286,7 @@ func (h *Handler) artistArt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	f, err := os.Open(clean)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	defer f.Close()
-
-	ct := artMIMEFromExt(clean)
-	w.Header().Set("Content-Type", ct)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "no-cache")
-	_, _ = io.Copy(w, f)
+	h.serveArtFile(w, r, clean)
 }
 
 func (h *Handler) serveStaticImageFallback(w http.ResponseWriter, r *http.Request, fileName, contentType string) {

@@ -398,9 +398,7 @@ function AddArt(spot as object, art as string, server as string, x as integer, y
     poster.loadWidth = w
     poster.loadHeight = h
     poster.loadDisplayMode = "scaleToZoom"
-    ' Some pictures live elsewhere: a film or an artist that isn't in the library.
-    if Left(art, 1) = "/" then art = server + art
-    poster.uri = art
+    poster.uri = ArtUrl(art, server)
     return poster
 end function
 

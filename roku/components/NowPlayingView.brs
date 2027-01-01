@@ -11,6 +11,9 @@ sub init()
     m.album = AddText(column, "", 24, false, "muted", 0, 0, 768, 0)
     m.notice = AddText(column, "", 18, false, "warn", 0, 0, 768, 0)
     m.panel = invalid
+    m.covered = ""
+    m.later = m.top.findNode("later")
+    m.later.observeField("fire", "drawCover")
     m.controls.data = { page: ControlsPage(), server: "" }
     m.controls.observeField("action", "onAction")
     m.controls.observeField("touched", "wake")
@@ -25,6 +28,7 @@ sub onPlayer()
     player.observeFieldScoped("duration", "onTime")
     player.observeFieldScoped("notice", "onNotice")
     onTrack()
+    drawCover()
     onStatus()
     onTime()
     onNotice()
@@ -42,12 +46,32 @@ sub onTrack()
     say(m.title, track.title, 62, true)
     say(m.artist, track.artist, 37, false)
     say(m.album, track.album, 24, false)
+    ' The cover waits until the pressing stops.
+    m.later.control = "stop"
+    m.later.control = "start"
+    ' Never opened anew: that would throw whoever is looking through it back to
+    ' this song. Nor redrawn whole: 500 rows took half a second, for two marks.
+    if m.panel <> invalid and m.showing = "queue"
+        m.panel.callFunc("remark", QueueChange(m.queue, m.listed, player.index))
+        m.listed = player.index
+    end if
+end sub
+
+sub drawCover()
+    track = m.top.player.track
+    if track = invalid then return
+    m.later.control = "stop"
+    art = "/art/album/" + track.albumId.ToStr()
+    if art = m.covered then return
+    m.covered = art
+    m.steps = StartSteps("cover")
     cover = m.top.findNode("cover")
     cover.removeChildrenIndex(cover.getChildCount(), 0)
-    spot = DrawItem(cover, { kind: "picture", art: "/art/album/" + track.albumId.ToStr(), icon: "disc", w: 408, h: 403 }, 0, player.server)
+    Took(m.steps, "old one")
+    spot = DrawItem(cover, { kind: "picture", art: art, icon: "disc", w: 408, h: 403 }, 0, m.top.player.server)
     spot.corners.blendColor = GradientAt(54)
-    ' Never opened anew: that would throw whoever is looking through it back to this song.
-    if m.panel <> invalid and m.showing = "queue" then m.panel.callFunc("renew", QueuePage(player.tracks, player.index))
+    Took(m.steps, "new one")
+    EndSteps(m.steps)
 end sub
 
 sub onStatus()
@@ -131,7 +155,13 @@ sub onAction(event as object)
 end sub
 
 sub openQueue()
-    openPanel(QueuePage(m.top.player.tracks, m.top.player.index), "queue")
+    m.steps = StartSteps("song list")
+    m.queue = m.top.player.play.tracks
+    m.listed = m.top.player.index
+    Took(m.steps, "songs")
+    openPanel(QueuePage(m.queue, m.listed), "queue")
+    Took(m.steps, "rows")
+    EndSteps(m.steps)
 end sub
 
 sub openPanel(page as object, showing as string)

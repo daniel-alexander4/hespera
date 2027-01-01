@@ -42,8 +42,9 @@ test('focus is asked about before anything that may hold it is removed', () => {
 test('a song change marks the open list, it never opens it anew', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'components', 'NowPlayingView.brs'), 'utf8');
   const onTrack = /^sub onTrack\(\)$([\s\S]*?)^end sub$/m.exec(src)[1];
-  assert.match(onTrack, /callFunc\("renew"/);
+  assert.match(onTrack, /callFunc\("remark"/);
   assert.doesNotMatch(onTrack, /openQueue|openPanel/, 'the ring would jump back to the song playing');
+  assert.doesNotMatch(onTrack, /QueuePage|DrawItem|\.tracks/, 'the TV stops the app after 3 seconds here: 500 rows, a cover and the whole queue stay out of it');
 });
 
 // The order of things in VideoView.brs and MainScene.brs that no interpreter here can run.
@@ -65,6 +66,32 @@ test('the music stops before a show starts, and a show saves its place before it
   before(body(main, 'watch'), 'm.player.command = "stop"', 'topPage().data = data', 'both would play');
   before(body(main, 'pop'), 'callFunc("leave")', 'm.pages.removeChild', 'the place is lost with the view');
   before(body(component('VideoView'), 'leave'), 'save()', 'm.playing = false', 'nothing is saved once it has stopped');
+});
+
+test('skipping through songs opens only the one it stops on', () => {
+  const player = component('Player');
+  const command = body(player, 'onCommand');
+  assert.match(command, /startTrack\(m\.top\.index \+ 1, true\)/);
+  assert.match(command, /startTrack\(m\.top\.index - 1, true\)/);
+  // A song that ends, or won't play, is followed at once.
+  for (const n of ['onState', 'failed']) assert.match(body(player, n), /startTrack\(m\.top\.index \+ 1\)/);
+  const start = body(player, 'startTrack');
+  before(start, 'm.settling = false', 'openTrack()', 'an older pick would still be waiting');
+  assert.doesNotMatch(start, /m\.audio\.(content|control) = "?(content|play)/, 'only openTrack asks for a song');
+  for (const n of ['onState', 'onPosition', 'onDuration']) assert.match(body(player, n), /m\.settling\b/, n + ' would report the song before as this one');
+});
+
+test('reports share one thread, and none is lost before it listens', () => {
+  const main = component('MainScene');
+  assert.doesNotMatch(body(main, 'send'), /CreateObject/);
+  before(body(main, 'init'), 'observeField("ready", "onReporter")', 'm.reporter.control = "run"', 'ready could be missed');
+  before(body(component('Reporter'), 'Listen'), 'observeField("post", port)', 'm.top.ready = true', 'the first reports would be lost');
+});
+
+test('going home saves the place and draws no page on the way', () => {
+  const home = body(component('MainScene'), 'toHome');
+  before(home, 'callFunc("leave")', 'removeChild', 'the place is lost with the view');
+  assert.ok(home.indexOf('lookAtTop()') > home.indexOf('end while'));
 });
 
 test('a file that fails is retried converted once, then says so', () => {

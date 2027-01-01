@@ -13,6 +13,7 @@
   <script type="text/brightscript" uri="pkg:/source/pages.brs" />
   <script type="text/brightscript" uri="pkg:/source/tvpages.brs" />
   <script type="text/brightscript" uri="pkg:/source/draw.brs" />
+  <script type="text/brightscript" uri="pkg:/source/steps.brs" />
   <children>
     <Group id="cover" translation="[31,52]" />
     <LayoutGroup id="words" translation="[481,253]" vertAlignment="center" itemSpacings="[6,12,14]" />
@@ -23,6 +24,7 @@
     <Rectangle id="shade" width="1280" height="720" color="0x0000008C" visible="false" />
     <Group id="over" />
     <Timer id="idle" duration="6" />
+    <Timer id="later" duration="0.3" />
     <Animation id="slide" duration="0.25" easeFunction="outQuad">
       <Vector2DFieldInterpolator id="bars" key="[0,1]" fieldToInterp="bar.translation" />
       <FloatFieldInterpolator id="fade" key="[0,1]" fieldToInterp="controls.opacity" />

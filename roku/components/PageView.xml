@@ -28,6 +28,10 @@
     <function name="change" />
     <!-- the same page with other marks on its lines: the ring and the scroll stay where they are -->
     <function name="renew" />
+    <!-- { first, rows }: new items for lines of one item each, from line first; the rest stays as it is -->
+    <function name="remark" />
+    <!-- in: nothing is drawn while true. For a page well under the top one: its pictures leave the memory -->
+    <field id="parked" type="boolean" value="false" onChange="onParked" />
     <!-- how far along the seek bar is, 0 to 1 -->
     <function name="seekTo" />
   </interface>
@@ -36,6 +40,7 @@
   <script type="text/brightscript" uri="pkg:/source/tvpages.brs" />
   <script type="text/brightscript" uri="pkg:/source/draw.brs" />
   <script type="text/brightscript" uri="pkg:/source/logic.brs" />
+  <script type="text/brightscript" uri="pkg:/source/steps.brs" />
   <children>
     <Group id="back" />
     <Group id="roll" />

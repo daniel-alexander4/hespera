@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Tells the server what nothing here waits for: plays, saved places, choices. One thread for as long as the app
+     runs, in order; a thread for each report was one every ten seconds of a show. -->
+<component name="Reporter" extends="Task">
+  <interface>
+    <!-- in, once ready: { url, body or form } -->
+    <field id="post" type="assocarray" alwaysNotify="true" />
+    <!-- out: it is listening; anything posted before would be lost -->
+    <field id="ready" type="boolean" value="false" />
+  </interface>
+  <script type="text/brightscript" uri="Reporter.brs" />
+  <script type="text/brightscript" uri="pkg:/source/http.brs" />
+  <script type="text/brightscript" uri="pkg:/source/logic.brs" />
+  <script type="text/brightscript" uri="pkg:/source/video.brs" />
+</component>

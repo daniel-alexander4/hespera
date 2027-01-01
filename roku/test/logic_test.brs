@@ -221,6 +221,26 @@ sub lists()
     loose[1].artist = ""
     row = QueuePage(loose, 0).lines[2].items[0]
     eq("a song to come, with no artist", [row.icon, row.text], ["", "Track 2"])
+    many = []
+    for i = 0 to 9
+        many.Push({ title: i.ToStr(), artist: "" })
+    end for
+    ' The rows a song change marks, put over the old list, make the new one.
+    for each move in [[2, 3], [7, 2], [0, 9], [4, 4]]
+        old = QueuePage(many, move[0])
+        change = QueueChange(many, move[0], move[1])
+        for i = 0 to change.rows.Count() - 1
+            old.lines[change.first + i].items = [change.rows[i]]
+        end for
+        eq("song list after a change", old.lines, QueuePage(many, move[1]).lines)
+    end for
+    eq("one step marks two rows", QueueChange(many, 2, 3).rows.Count(), 2)
+    eq("a cover", ArtUrl("/art/album/7", "http://s"), "http://s/art/album/7?size=tv")
+    eq("a backdrop", ArtUrl("/art/tv/backdrop/7?v=3", "http://s"), "http://s/art/tv/backdrop/7?v=3&size=tv")
+    eq("a server picture that isn't art", ArtUrl("/static/x.webp", "http://s"), "http://s/static/x.webp")
+    eq("a picture from elsewhere", ArtUrl("https://e/p.jpg", "http://s"), "https://e/p.jpg")
+    eq("quick work says nothing", SlowLine("x", ["a 1"], 249), "")
+    eq("slow work names its parts", SlowLine("song change", ["place 1", "page 299"], 300), "hespera: slow, song change took 300 ms: place 1, page 299")
 end sub
 
 sub years()

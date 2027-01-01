@@ -51,6 +51,7 @@ func (h *Handler) pruneTVCacheOnce() {
 	// (serving touches the dir); dead sets are reclaimed by the trickplay
 	// job's orphan sweep, not by age.
 	_ = video.PruneCache(h.trickplayCacheRoot(), h.cfg.TrickplayCacheMaxBytes, 0)
+	_ = video.PruneCache(h.tvArtCacheRoot(), tvArtCacheMaxBytes, 0)
 }
 
 type tvFileSource struct {
