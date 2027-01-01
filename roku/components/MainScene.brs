@@ -396,6 +396,7 @@ sub openPlayer()
     page = CreateObject("roSGNode", "NowPlayingView")
     Took(m.steps, "made")
     page.player = m.player
+    page.callFunc("follow")
     Took(m.steps, "filled")
     push(page)
     Took(m.steps, "shown")

@@ -81,6 +81,20 @@ test('skipping through songs opens only the one it stops on', () => {
   for (const n of ['onState', 'onPosition', 'onDuration']) assert.match(body(player, n), /m\.settling\b/, n + ' would report the song before as this one');
 });
 
+test('no component watches a field that holds a node', () => {
+  // A TV calls such an onChange for every change inside the node. The simulator does not, so only this sees it.
+  const dir = path.join(__dirname, '..', 'components');
+  let nodes = 0;
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.xml'))) {
+    for (const field of fs.readFileSync(path.join(dir, file), 'utf8').match(/<field\b[^>]*type="node"[^>]*>/g) || []) {
+      nodes++;
+      assert.doesNotMatch(field, /onChange/, file);
+    }
+  }
+  assert.ok(nodes > 0, 'found no node field: the search is broken');
+  before(body(component('MainScene'), 'openPlayer'), 'page.player = m.player', 'page.callFunc("follow")', 'the page would show nothing');
+});
+
 test('the buttons leave while a song or a show plays', () => {
   const music = component('NowPlayingView');
   const video = component('VideoView');

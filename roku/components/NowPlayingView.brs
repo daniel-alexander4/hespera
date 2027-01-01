@@ -20,7 +20,10 @@ sub init()
     m.idle.observeField("fire", "doze")
 end sub
 
-sub onPlayer()
+' Once for each page: run again, it adds its watchers again. As the player
+' field's onChange it ran every second on a TV, 180 redraws a second after 3
+' minutes, until the TV stopped the app.
+sub follow(_unused = invalid as dynamic)
     player = m.top.player
     player.observeFieldScoped("track", "onTrack")
     player.observeFieldScoped("status", "onStatus")

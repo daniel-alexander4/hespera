@@ -2,7 +2,10 @@
 <!-- The player page. Its buttons, the Playlist menu and the song list are PageViews; this lays them over the cover. -->
 <component name="NowPlayingView" extends="Group">
   <interface>
-    <field id="player" type="node" onChange="onPlayer" />
+    <!-- Never an onChange here: on a TV a field that holds a node reports every change inside that node too. -->
+    <field id="player" type="node" />
+    <!-- once, after player is set -->
+    <function name="follow" />
     <field id="action" type="string" alwaysNotify="true" />
     <field id="library" type="string" />
     <field id="over" type="boolean" value="false" />
